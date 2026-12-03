@@ -110,6 +110,10 @@ const OFFLINE_GRACE: Duration = Duration::from_secs(8);
 /// stays shown that long, so Next and Previous keep the music popup open.
 const TRACK_GAP_TIMER: usize = 8;
 const TRACK_GAP: Duration = Duration::from_secs(4);
+/// Brief dwell before hovering the notch/island expands its popup, so passing
+/// through the top edge does not flash it open.
+const ISLAND_HOVER_TIMER: usize = 9;
+const ISLAND_HOVER_DELAY_MS: u32 = 150;
 const ACCESSORIES_CHANGED: u32 = WM_APP + 30;
 
 const CLOCK_TIMER: usize = 1;
@@ -197,6 +201,8 @@ enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuBarWidgets {
     pub island_style: IslandStyle,
+    /// Expand the music or AI usage island on hover (`Config::menu_bar_island_hover_expand`).
+    pub island_hover_expand: bool,
     /// The notification bell at the right end (`Config::menu_bar_notifications`).
     pub notifications: bool,
     /// CPU, memory and network speed (`Config::menu_bar_system_monitor`).
@@ -207,6 +213,7 @@ impl Default for MenuBarWidgets {
     fn default() -> Self {
         Self {
             island_style: IslandStyle::Notch,
+            island_hover_expand: false,
             notifications: false,
             system_monitor: false,
         }
@@ -609,6 +616,8 @@ pub struct MenuBar {
     usage_viewport: Option<UsageViewport>,
     suppress_volume_release: bool,
     panel: Option<Island>,
+    /// Island trigger the pointer is dwelling on while waiting for `ISLAND_HOVER_TIMER`.
+    hover_island: Option<Island>,
     visual_height: i32,
     triggers_span: Span,
     panel_span: Span,
@@ -659,6 +668,7 @@ pub enum MirrorEvent {
     CaptureLost,
     PointerMoved(f32, f32),
     CheckPointer,
+    IslandHover,
     FinishHide(Option<usize>),
     Scroll(POINT, i16),
     VolumeFlush,

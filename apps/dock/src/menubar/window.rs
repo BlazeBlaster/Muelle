@@ -21,8 +21,8 @@ use crate::app;
 
 use super::{
     ACCESSORIES_CHANGED, AUDIO_CHANGED, AUDIO_TICK, AUDIO_TICK_PENDING, BLUETOOTH_CHANGED,
-    DISMISS_ISLAND, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, MEDIA_CHANGED, MONITOR_TIMER,
-    MUSIC_FOCUS_LOST, MirrorEvent, POINTER_TIMER, PROGRESS_TIMER, REGISTRY_CHANGED,
+    DISMISS_ISLAND, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, ISLAND_HOVER_TIMER, MEDIA_CHANGED,
+    MONITOR_TIMER, MUSIC_FOCUS_LOST, MirrorEvent, POINTER_TIMER, PROGRESS_TIMER, REGISTRY_CHANGED,
     SPI_SETWORKAREA, STATUS_CHANGED, TICK, TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED,
     TRAY_REGISTRY_CHANGED, USAGE_CHANGED, VOLUME_CAPTURE_LOST, VOLUME_TIMER, WM_MOUSELEAVE,
     WM_POWERBROADCAST,
@@ -137,6 +137,7 @@ pub(super) unsafe extern "system" fn mirror_proc(
             return unsafe { DefWindowProcW(hwnd, msg, w, l) };
         }
         WM_TIMER if w.0 == POINTER_TIMER => MirrorEvent::CheckPointer,
+        WM_TIMER if w.0 == ISLAND_HOVER_TIMER => MirrorEvent::IslandHover,
         WM_TIMER if w.0 == HIDE_ANIMATION_TIMER => MirrorEvent::FinishHide(None),
         WM_TIMER if w.0 == VOLUME_TIMER => MirrorEvent::VolumeFlush,
         WM_TIMER if w.0 == PROGRESS_TIMER => MirrorEvent::ProgressTick,
@@ -226,6 +227,7 @@ pub(super) unsafe extern "system" fn bar_proc(
             return unsafe { DefWindowProcW(hwnd, msg, w, l) };
         }
         WM_TIMER if w.0 == POINTER_TIMER => app::menu_bar_check_pointer(),
+        WM_TIMER if w.0 == ISLAND_HOVER_TIMER => app::menu_bar_island_hover_tick(),
         WM_TIMER if w.0 == VOLUME_TIMER => app::menu_bar_volume_flush(),
         WM_TIMER if w.0 == PROGRESS_TIMER => app::menu_bar_progress_tick(),
         WM_TIMER if w.0 == MONITOR_TIMER => app::menu_bar_monitor_tick(),

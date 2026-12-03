@@ -73,6 +73,8 @@
   "islandStyleHint": "মাঝখানে নচ বা স্ট্যাটাস আইকনের পাশে বাবল।",
   "islandStyleNotch": "নচ",
   "islandStyleBubble": "বাবল",
+  "islandHoverExpand": "হোভারে প্রসারিত করুন",
+  "islandHoverExpandHint": "পয়েন্টার রাখলে নচ বা বাবল নিজেই খুলে যায়।",
   "accessoryBattery": "আনুষঙ্গিক ডিভাইসের ব্যাটারি",
   "accessoryBatteryHint": "সমর্থিত মাউস ও হেডসেটের চার্জ দেখায়।",
   "menuBarSystemMonitor": "সিস্টেম মনিটর",

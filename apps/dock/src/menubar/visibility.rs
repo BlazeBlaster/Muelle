@@ -29,8 +29,9 @@ use windows_numerics::{Vector2, Vector3};
 use crate::{edge_watch, gfx::Gfx};
 
 use super::{
-    ExitAnimation, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, HIDE_FALLBACK_MS, HIDE_MS, Island,
-    MenuBar, POINTER_CHECK_MS, POINTER_TIMER, REVEAL_MS,
+    ExitAnimation, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, HIDE_FALLBACK_MS, HIDE_MS,
+    ISLAND_HOVER_DELAY_MS, ISLAND_HOVER_TIMER, Island, IslandAction, MenuBar, POINTER_CHECK_MS,
+    POINTER_TIMER, REVEAL_MS,
     controls::primary_button_pressed,
     window::{ISLAND_HOOK_WINDOW, hit_zones, outside_click_proc},
 };
@@ -40,6 +41,9 @@ impl MenuBar {
     pub fn hover(&mut self, gfx: &Gfx, inside: bool) -> Result<()> {
         if (self.volume_drag.is_some() || self.seeking()) && !inside {
             return Ok(());
+        }
+        if !inside {
+            self.cancel_island_hover();
         }
         if !inside && self.panel.take().is_some() {
             self.refresh(gfx)?;
@@ -270,10 +274,109 @@ impl MenuBar {
         if self.panel.is_some() && (x < span.left || x >= span.right) {
             self.dismiss_island(gfx)?;
         }
+        self.update_island_hover(x, y)?;
         self.hover(gfx, true)
     }
 
+    pub(super) fn cancel_island_hover(&mut self) {
+        if self.hover_island.take().is_some() {
+            // SAFETY: Killing a timer owned by our live window.
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), ISLAND_HOVER_TIMER);
+            }
+        }
+    }
+
+    fn hovered_island_trigger(&self, x: f32, y: f32) -> Option<Island> {
+        self.island_hits.iter().find_map(|hit| match hit.action {
+            IslandAction::Toggle(island) if hit.at(x, y) => Some(island),
+            _ => None,
+        })
+    }
+
+    fn update_island_hover(&mut self, x: f32, y: f32) -> Result<()> {
+        if !self.widgets.island_hover_expand || self.panel == Some(Island::Volume) {
+            self.cancel_island_hover();
+            return Ok(());
+        }
+        let target = self.hovered_island_trigger(x, y);
+        match target {
+            Some(island) if self.panel != Some(island) => {
+                if self.hover_island != Some(island) {
+                    self.hover_island = Some(island);
+                    let mut track = TRACKMOUSEEVENT {
+                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: self.hwnd,
+                        dwHoverTime: 0,
+                    };
+                    // SAFETY: `track` describes our live window, and the timer belongs to it.
+                    unsafe {
+                        let _ = TrackMouseEvent(&mut track);
+                        SetTimer(
+                            Some(self.hwnd),
+                            ISLAND_HOVER_TIMER,
+                            ISLAND_HOVER_DELAY_MS,
+                            None,
+                        );
+                    }
+                }
+            }
+            _ => self.cancel_island_hover(),
+        }
+        Ok(())
+    }
+
+    /// Expands the island after the pointer dwells on its trigger.
+    pub fn island_hover_tick(&mut self, gfx: &Gfx) -> Result<()> {
+        let Some(island) = self.hover_island.take() else {
+            return Ok(());
+        };
+        // SAFETY: One-shot timer owned by our live window.
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), ISLAND_HOVER_TIMER);
+        }
+        if !self.widgets.island_hover_expand
+            || !self.visible
+            || (self.auto_hide && !self.revealed)
+            || self.seeking()
+            || self.volume_drag.is_some()
+            || self.panel == Some(island)
+            || self.panel == Some(Island::Volume)
+        {
+            return Ok(());
+        }
+        let mut point = POINT::default();
+        // SAFETY: Read-only cursor query in the same DPI context as `bounds`.
+        unsafe { GetCursorPos(&mut point)? };
+        self.island_hover_expand_at(gfx, island, point)
+    }
+
+    pub(super) fn island_hover_expand_at(
+        &mut self,
+        gfx: &Gfx,
+        island: Island,
+        point: POINT,
+    ) -> Result<()> {
+        let x = (point.x - self.bounds.left) as f32;
+        let y = (point.y - self.bounds.top) as f32;
+        if self.hovered_island_trigger(x, y) != Some(island) {
+            return Ok(());
+        }
+        self.panel = Some(island);
+        let mut track = TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: self.hwnd,
+            dwHoverTime: 0,
+        };
+        // SAFETY: `track` describes our live window.
+        unsafe { TrackMouseEvent(&mut track)? };
+        self.refresh(gfx)
+    }
+
     pub fn dismiss_island(&mut self, gfx: &Gfx) -> Result<()> {
+        self.cancel_island_hover();
         self.cancel_progress();
         self.release_volume(None)?;
         if self.panel.take().is_some() {

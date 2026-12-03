@@ -73,6 +73,8 @@
   "islandStyleHint": "Centered notch or bubble beside the status icons.",
   "islandStyleNotch": "Notch",
   "islandStyleBubble": "Bubble",
+  "islandHoverExpand": "Expand on hover",
+  "islandHoverExpandHint": "Open the notch or bubble when resting the pointer on it.",
   "accessoryBattery": "Accessory battery",
   "accessoryBatteryHint": "Shows the charge of supported mice and headsets.",
   "menuBarSystemMonitor": "System monitor",

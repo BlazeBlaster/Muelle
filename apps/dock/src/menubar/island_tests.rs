@@ -2041,3 +2041,59 @@ fn a_track_between_videos_stays_shown_only_for_the_gap() {
     assert_eq!(track_gap_left(TRACK_GAP), None);
     assert_eq!(track_gap_left(TRACK_GAP * 2), None);
 }
+
+#[test]
+#[ignore = "Hidden compositor fixture; exercises island hover-expand without clicking"]
+fn hover_expand_arms_only_when_enabled_and_opens_when_pointer_stays_on_trigger() -> Result<()> {
+    use windows::Win32::System::WinRT::{
+        CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+        DispatcherQueueOptions,
+    };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    bar.set_visible(false)?;
+    bar.bounds = RECT {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 28,
+    };
+    bar.mirror = Some(super::Mirror {
+        display: bar.bounds,
+        source: None,
+    });
+    bar.island_hits = vec![IslandHit {
+        bounds: (860.0, 0.0, 1060.0, 28.0),
+        action: IslandAction::Toggle(Island::Music),
+    }];
+
+    // Disabled by default: hovering over the trigger does not arm expansion.
+    bar.pointer_moved(&gfx, 960.0, 14.0)?;
+    assert_eq!(bar.hover_island, None);
+    assert_eq!(bar.panel, None);
+
+    // Enable hover-to-expand.
+    bar.widgets.island_hover_expand = true;
+    bar.pointer_moved(&gfx, 960.0, 14.0)?;
+    assert_eq!(bar.hover_island, Some(Island::Music));
+
+    // Moving off the trigger cancels the pending hover timer.
+    bar.pointer_moved(&gfx, 200.0, 14.0)?;
+    assert_eq!(bar.hover_island, None);
+
+    // Dwelling on the trigger and firing at the same point opens the panel.
+    bar.pointer_moved(&gfx, 960.0, 14.0)?;
+    assert_eq!(bar.hover_island, Some(Island::Music));
+    bar.island_hover_expand_at(&gfx, Island::Music, POINT { x: 200, y: 14 })?;
+    assert_eq!(bar.panel, None, "must not open if cursor left before tick");
+    bar.island_hover_expand_at(&gfx, Island::Music, POINT { x: 960, y: 14 })?;
+    assert_eq!(bar.panel, Some(Island::Music));
+    Ok(())
+}

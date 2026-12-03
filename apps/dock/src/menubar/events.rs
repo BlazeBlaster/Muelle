@@ -205,6 +205,7 @@ impl MenuBar {
     }
 
     pub fn click(&mut self, gfx: &Gfx, x: f32, y: f32) -> Result<()> {
+        self.cancel_island_hover();
         if let Some(action) = self
             .island_hits
             .iter()

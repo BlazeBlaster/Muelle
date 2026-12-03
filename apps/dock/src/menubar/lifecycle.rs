@@ -192,6 +192,7 @@ impl MenuBar {
             usage_viewport: None,
             suppress_volume_release: false,
             panel: None,
+            hover_island: None,
             visual_height: 0,
             triggers_span: Span::default(),
             panel_span: Span::default(),
@@ -272,6 +273,7 @@ impl MenuBar {
 
     pub fn set_visible(&mut self, visible: bool) -> Result<()> {
         if !visible {
+            self.cancel_island_hover();
             self.keyboard = None;
             self.cancel_progress();
             self.release_volume(None)?;
@@ -610,8 +612,14 @@ impl MenuBar {
     }
 
     pub fn set_widgets(&mut self, gfx: &Gfx, widgets: MenuBarWidgets) -> Result<()> {
+        for mirror in &mut self.mirrors {
+            mirror.set_widgets(gfx, widgets)?;
+        }
         if self.widgets == widgets {
             return Ok(());
+        }
+        if !widgets.island_hover_expand {
+            self.cancel_island_hover();
         }
         self.widgets = widgets;
         self.refresh(gfx)

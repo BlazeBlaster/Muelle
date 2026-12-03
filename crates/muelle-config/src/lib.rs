@@ -105,6 +105,8 @@ pub struct Config {
     pub menu_bar_music: bool,
     /// Visual style and placement of the music and AI usage island in the menu bar.
     pub menu_bar_island_style: IslandStyle,
+    /// Expand the music or AI usage island automatically on pointer hover.
+    pub menu_bar_island_hover_expand: bool,
     /// A bell at the right end of the menu bar that opens the Windows
     /// notification center (issue #55). Off by default, so the bar looks as
     /// it always did; the clock opens notifications either way unless
@@ -572,6 +574,7 @@ impl Default for Config {
             ai_usage: true,
             menu_bar_music: true,
             menu_bar_island_style: IslandStyle::Notch,
+            menu_bar_island_hover_expand: false,
             menu_bar_notifications: false,
             menu_bar_system_monitor: false,
             menu_bar_all_displays: true,

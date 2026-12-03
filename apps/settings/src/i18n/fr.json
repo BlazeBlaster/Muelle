@@ -73,6 +73,8 @@
   "islandStyleHint": "Encoche centrale ou bulle près des icônes d’état.",
   "islandStyleNotch": "Encoche",
   "islandStyleBubble": "Bulle",
+  "islandHoverExpand": "Déplier au survol",
+  "islandHoverExpandHint": "Ouvre l'encoche ou la bulle lorsque le pointeur reste dessus.",
   "accessoryBattery": "Batterie des accessoires",
   "accessoryBatteryHint": "Charge des souris et casques compatibles.",
   "menuBarSystemMonitor": "Moniteur système",
