@@ -35,10 +35,69 @@ pub const WINDOW_CLASS: PCWSTR = w!("MuelleTaskband");
 /// in `lParam` (null to remove it). The caller may destroy the icon once the
 /// message returns: copy it before.
 pub const SET_OVERLAY_ICON: u32 = WM_USER + 79;
+/// `ITaskbarList3::SetProgressValue`: the button's window in `wParam`, how
+/// much is done in `lParam`, scaled to `0..=0xFFFF` whatever the app's own
+/// total.
+pub const SET_PROGRESS_VALUE: u32 = WM_USER + 64;
+/// `ITaskbarList3::SetProgressState`: the button's window in `wParam`, a
+/// `TBPF_*` flag in `lParam`.
+pub const SET_PROGRESS_STATE: u32 = WM_USER + 65;
 /// Every `ITaskbarList` call arrives in this range of messages (progress,
 /// thumbnail buttons, tabs...); answered with success, as the hidden
 /// taskbar would show none of them.
 pub const CALLS: std::ops::RangeInclusive<u32> = (WM_USER + 50)..=(WM_USER + 100);
+
+/// What a taskbar button's progress bar shows, as Explorer draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgressState {
+    /// Green on the taskbar: work going on.
+    Normal,
+    Paused,
+    Error,
+    /// Busy, with no fraction to show.
+    Indeterminate,
+}
+
+/// A taskbar button's progress bar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Progress {
+    pub state: ProgressState,
+    /// How much is done, from 0 to 1.
+    pub fraction: f32,
+}
+
+impl Progress {
+    /// The bar after `SetProgressState`, from `current`; `None` once the app
+    /// removes it (`TBPF_NOPROGRESS`).
+    pub fn with_state(current: Option<Progress>, flags: isize) -> Option<Progress> {
+        // TBPF_INDETERMINATE 1, TBPF_NORMAL 2, TBPF_ERROR 4, TBPF_PAUSED 8.
+        let state = match flags {
+            0 => return None,
+            flags if flags & 1 != 0 => ProgressState::Indeterminate,
+            flags if flags & 4 != 0 => ProgressState::Error,
+            flags if flags & 8 != 0 => ProgressState::Paused,
+            _ => ProgressState::Normal,
+        };
+        Some(Progress {
+            state,
+            fraction: current.map_or(0.0, |progress| progress.fraction),
+        })
+    }
+
+    /// The bar after `SetProgressValue` (`raw` as the message carries it).
+    /// As on the taskbar, a value shows the bar if it had none and ends an
+    /// indeterminate one; a paused or failed bar stays so.
+    pub fn with_value(current: Option<Progress>, raw: isize) -> Progress {
+        let state = match current.map(|progress| progress.state) {
+            None | Some(ProgressState::Indeterminate) => ProgressState::Normal,
+            Some(state) => state,
+        };
+        Progress {
+            state,
+            fraction: raw.clamp(0, 0xFFFF) as f32 / 65535.0,
+        }
+    }
+}
 
 fn tray() -> Option<HWND> {
     // SAFETY: Read-only lookup with a static class name.
@@ -127,6 +186,34 @@ mod tests {
     fn the_calls_cover_the_overlay_icon() {
         assert!(CALLS.contains(&SET_OVERLAY_ICON));
         assert_eq!(SET_OVERLAY_ICON, 0x400 + 79);
+        assert!(CALLS.contains(&SET_PROGRESS_VALUE) && CALLS.contains(&SET_PROGRESS_STATE));
+    }
+
+    #[test]
+    fn progress_follows_the_taskbars_rules() {
+        use ProgressState::*;
+        // A value alone shows a bar, scaled from the message's 0..=0xFFFF.
+        let started = Progress::with_value(None, 0x4ccc);
+        assert_eq!(started.state, Normal);
+        assert!((started.fraction - 0.3).abs() < 0.001);
+        // Out-of-range values are clamped.
+        assert_eq!(Progress::with_value(None, 0x1_0000).fraction, 1.0);
+        assert_eq!(Progress::with_value(None, -5).fraction, 0.0);
+        // A state keeps the fraction; paused and failed bars keep theirs.
+        let paused = Progress::with_state(Some(started), 8);
+        assert_eq!(
+            paused.map(|p| (p.state, p.fraction)),
+            Some((Paused, started.fraction))
+        );
+        assert_eq!(Progress::with_value(paused, 0x8000).state, Paused);
+        assert_eq!(Progress::with_state(None, 4).map(|p| p.state), Some(Error));
+        // A value ends an indeterminate bar.
+        let busy = Progress::with_state(None, 1);
+        assert_eq!(busy.map(|p| p.state), Some(Indeterminate));
+        assert_eq!(Progress::with_value(busy, 0).state, Normal);
+        // TBPF_NOPROGRESS removes it.
+        assert_eq!(Progress::with_state(Some(started), 0), None);
+        assert_eq!(Progress::with_state(None, 2).map(|p| p.state), Some(Normal));
     }
 
     #[test]

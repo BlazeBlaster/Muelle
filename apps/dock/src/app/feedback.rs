@@ -68,6 +68,28 @@ pub(super) fn entry_overlay(
     }
 }
 
+/// The progress bar an entry's app put on its taskbar button, if any (see
+/// `overlays`): for an app or a group, the first of its windows that has one.
+fn entry_progress(
+    windows: &[TrackedWindow],
+    entry: &Entry,
+) -> Option<muelle_shell::taskband::Progress> {
+    let of_apps = |ids: &[&str]| {
+        windows
+            .iter()
+            .filter(|window| ids.contains(&window.app_id.as_str()))
+            .map(|window| window.hwnd)
+            .collect::<Vec<_>>()
+    };
+    let hwnds = match entry.role {
+        Role::App => of_apps(&[entry.id.as_deref()?]),
+        Role::Group => of_apps(&entry.members.iter().map(String::as_str).collect::<Vec<_>>()),
+        Role::Window => vec![entry.id.as_deref().and_then(window_of)?],
+        _ => return None,
+    };
+    crate::overlays::progress_for(hwnds.into_iter())
+}
+
 /// The badge an entry's app keeps in Windows' notification platform, if
 /// any (issue #74): for a group, its first app that has one.
 fn entry_badge(
@@ -470,13 +492,14 @@ impl App {
         Ok(())
     }
 
-    /// Takes the taskbar's overlay calls while Windows shows taskbar badges,
-    /// so each app's unread count shows on its dock icon (see `overlays`);
-    /// gives them back to Explorer when they are turned off.
+    /// Takes the taskbar's calls, so each app's progress bar and, while
+    /// Windows shows taskbar badges, its unread count show on its dock icon
+    /// (see `overlays`). Overlays are only hidden when badges are off: the
+    /// progress bars still need the calls.
     pub(super) fn sync_taskband(&mut self) {
         let window = HWND(MAIN_WINDOW.load(Ordering::Relaxed) as *mut _);
+        crate::overlays::start(window);
         if self.attention_enabled {
-            crate::overlays::start(window);
             // The badges Windows keeps for apps, which never reach a window
             // of ours (Outlook and other web apps, Telegram...).
             if self.app_badges.is_none() {
@@ -484,7 +507,6 @@ impl App {
                     muelle_shell::app_badges::Watch::start(window, APP_BADGES_CHANGED);
             }
         } else {
-            crate::overlays::stop();
             self.app_badges = None;
             self.badge_counts.clear();
         }
@@ -646,6 +668,14 @@ impl App {
                 .scene
                 .set_overlays(&self.gfx, overlays.iter().cloned())?;
             stage.scene.set_counts(&self.gfx, counts.iter().copied())?;
+            // Not a badge: shown whatever Windows' badge setting says, as
+            // the taskbar does.
+            stage.scene.set_progress(
+                &self.gfx,
+                self.entries
+                    .iter()
+                    .map(|entry| entry_progress(&self.windows, entry)),
+            )?;
             stage.scene.set_attention(
                 &self.gfx,
                 self.entries.iter().zip(&native_overlays).zip(&counts).map(
