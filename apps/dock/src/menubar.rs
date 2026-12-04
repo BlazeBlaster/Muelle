@@ -114,6 +114,10 @@ const TRACK_GAP: Duration = Duration::from_secs(4);
 /// through the top edge does not flash it open.
 const ISLAND_HOVER_TIMER: usize = 9;
 const ISLAND_HOVER_DELAY_MS: u32 = 150;
+const PANEL_CLOSE_TIMER: usize = 10;
+const PANEL_CLOSE_MS: u32 = 140;
+const PANEL_CLOSE_FALLBACK_MS: u32 = PANEL_CLOSE_MS + 140;
+const PANEL_CLOSE_DONE: u32 = WM_APP + 36;
 const ACCESSORIES_CHANGED: u32 = WM_APP + 30;
 
 const CLOCK_TIMER: usize = 1;
@@ -618,6 +622,11 @@ pub struct MenuBar {
     panel: Option<Island>,
     /// Island trigger the pointer is dwelling on while waiting for `ISLAND_HOVER_TIMER`.
     hover_island: Option<Island>,
+    /// Retained container visual for the expanded island popup, used for smooth
+    /// GPU-composited open, switch, and close animations.
+    panel_visual: Option<ContainerVisual>,
+    panel_exit: Option<ExitAnimation>,
+    panel_epoch: usize,
     visual_height: i32,
     triggers_span: Span,
     panel_span: Span,
@@ -670,6 +679,7 @@ pub enum MirrorEvent {
     CheckPointer,
     IslandHover,
     FinishHide(Option<usize>),
+    FinishPanelClose(Option<usize>),
     Scroll(POINT, i16),
     VolumeFlush,
     ProgressTick,

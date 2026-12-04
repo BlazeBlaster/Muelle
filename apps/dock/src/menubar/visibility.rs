@@ -30,8 +30,9 @@ use crate::{edge_watch, gfx::Gfx};
 
 use super::{
     ExitAnimation, HIDE_ANIMATION_DONE, HIDE_ANIMATION_TIMER, HIDE_FALLBACK_MS, HIDE_MS,
-    ISLAND_HOVER_DELAY_MS, ISLAND_HOVER_TIMER, Island, IslandAction, MenuBar, POINTER_CHECK_MS,
-    POINTER_TIMER, REVEAL_MS,
+    ISLAND_HOVER_DELAY_MS, ISLAND_HOVER_TIMER, Island, IslandAction, MenuBar, PANEL_CLOSE_DONE,
+    PANEL_CLOSE_FALLBACK_MS, PANEL_CLOSE_MS, PANEL_CLOSE_TIMER, POINTER_CHECK_MS, POINTER_TIMER,
+    REVEAL_MS,
     controls::primary_button_pressed,
     window::{ISLAND_HOOK_WINDOW, hit_zones, outside_click_proc},
 };
@@ -45,8 +46,8 @@ impl MenuBar {
         if !inside {
             self.cancel_island_hover();
         }
-        if !inside && self.panel.take().is_some() {
-            self.refresh(gfx)?;
+        if !inside && self.panel.is_some() {
+            self.dismiss_island(gfx)?;
         }
         if !self.auto_hide || self.revealed == inside {
             return Ok(());
@@ -273,6 +274,10 @@ impl MenuBar {
         };
         if self.panel.is_some() && (x < span.left || x >= span.right) {
             self.dismiss_island(gfx)?;
+        } else if self.panel_exit.is_some() && self.panel.is_some() {
+            // Pointer moved back into the island/panel while it was closing:
+            // catch it mid-air and spring it smoothly back to full scale!
+            self.catch_closing_panel(gfx)?;
         }
         self.update_island_hover(x, y)?;
         self.hover(gfx, true)
@@ -375,10 +380,143 @@ impl MenuBar {
         self.refresh(gfx)
     }
 
+    pub(super) fn cancel_panel_close(&mut self) {
+        self.panel_epoch = self.panel_epoch.wrapping_add(1);
+        self.panel_exit = None;
+        // SAFETY: Killing a timer owned by our live window.
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), PANEL_CLOSE_TIMER);
+        }
+    }
+
+    fn catch_closing_panel(&mut self, gfx: &Gfx) -> Result<()> {
+        self.cancel_panel_close();
+        let Some(visual) = &self.panel_visual else {
+            return Ok(());
+        };
+        let c = &gfx.compositor;
+        let ease =
+            c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?;
+        let duration = TimeSpan {
+            Duration: 180 * 10_000,
+        };
+        let scale = c.CreateVector3KeyFrameAnimation()?;
+        scale.SetDuration(duration)?;
+        scale.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        scale.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(1.0, 1.0, 1.0), &ease)?;
+
+        let slide = c.CreateScalarKeyFrameAnimation()?;
+        slide.SetDuration(duration)?;
+        slide.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        slide.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease)?;
+
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(duration)?;
+        fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        fade.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease)?;
+
+        visual.StartAnimation(h!("Scale"), &scale)?;
+        visual.StartAnimation(h!("Offset.Y"), &slide)?;
+        visual.StartAnimation(h!("Opacity"), &fade)?;
+        Ok(())
+    }
+
+    pub fn finish_panel_close(&mut self, gfx: &Gfx, completed_epoch: Option<usize>) -> Result<()> {
+        if completed_epoch.is_some_and(|epoch| epoch != self.panel_epoch) {
+            return Ok(());
+        }
+        if self.panel_exit.is_none() {
+            return Ok(());
+        }
+        self.cancel_panel_close();
+        self.panel_visual = None;
+        if self.panel.take().is_some() {
+            self.refresh(gfx)?;
+        }
+        Ok(())
+    }
+
     pub fn dismiss_island(&mut self, gfx: &Gfx) -> Result<()> {
         self.cancel_island_hover();
         self.cancel_progress();
         self.release_volume(None)?;
+        if self.panel.is_none() {
+            return Ok(());
+        }
+        if self.panel_exit.is_some() {
+            return Ok(());
+        }
+        if self.visible && system::animations_enabled()
+            && let Some(visual) = self.panel_visual.clone()
+        {
+            self.panel_epoch = self.panel_epoch.wrapping_add(1);
+            let epoch = self.panel_epoch;
+            let scale_f = self.look.as_ref().map_or(1.0, |look| look.scale);
+            let lift = (10.0 * scale_f).round();
+            let c = &gfx.compositor;
+            let ease =
+                c.CreateCubicBezierEasingFunction(Vector2::new(0.4, 0.0), Vector2::new(1.0, 1.0))?;
+            let motion = TimeSpan {
+                Duration: i64::from(PANEL_CLOSE_MS) * 10_000,
+            };
+            let fade_dur = TimeSpan {
+                Duration: i64::from(PANEL_CLOSE_MS.saturating_sub(20)) * 10_000,
+            };
+
+            let scale = c.CreateVector3KeyFrameAnimation()?;
+            scale.SetDuration(motion)?;
+            scale.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+            scale.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(0.90, 0.78, 1.0), &ease)?;
+
+            let slide = c.CreateScalarKeyFrameAnimation()?;
+            slide.SetDuration(motion)?;
+            slide.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+            slide.InsertKeyFrameWithEasingFunction(1.0, -lift, &ease)?;
+
+            let fade = c.CreateScalarKeyFrameAnimation()?;
+            fade.SetDuration(fade_dur)?;
+            fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+            fade.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease)?;
+
+            let batch = c.CreateScopedBatch(CompositionBatchTypes::Animation)?;
+            let started = (|| -> Result<()> {
+                visual.StartAnimation(h!("Scale"), &scale)?;
+                visual.StartAnimation(h!("Offset.Y"), &slide)?;
+                visual.StartAnimation(h!("Opacity"), &fade)?;
+                Ok(())
+            })();
+            let window = self.hwnd.0 as isize;
+            let completed = batch.Completed(&TypedEventHandler::new(move |_, _| {
+                // SAFETY: Posting scalar epoch to our live window on the UI thread.
+                unsafe {
+                    let _ = PostMessageW(
+                        Some(HWND(window as *mut _)),
+                        PANEL_CLOSE_DONE,
+                        WPARAM(epoch),
+                        LPARAM(0),
+                    );
+                }
+                Ok(())
+            }));
+            let ended = batch.End();
+            if started.is_ok() && ended.is_ok()
+                && let Ok(completed) = completed
+            {
+                self.panel_exit = Some(ExitAnimation { batch, completed });
+                // SAFETY: Fallback timer in case the compositor drops the batch completion.
+                unsafe {
+                    SetTimer(
+                        Some(self.hwnd),
+                        PANEL_CLOSE_TIMER,
+                        PANEL_CLOSE_FALLBACK_MS,
+                        None,
+                    );
+                }
+                return Ok(());
+            }
+        }
+        self.cancel_panel_close();
+        self.panel_visual = None;
         if self.panel.take().is_some() {
             self.refresh(gfx)?;
         }

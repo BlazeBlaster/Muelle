@@ -193,6 +193,9 @@ impl MenuBar {
             suppress_volume_release: false,
             panel: None,
             hover_island: None,
+            panel_visual: None,
+            panel_exit: None,
+            panel_epoch: 0,
             visual_height: 0,
             triggers_span: Span::default(),
             panel_span: Span::default(),
@@ -274,6 +277,7 @@ impl MenuBar {
     pub fn set_visible(&mut self, visible: bool) -> Result<()> {
         if !visible {
             self.cancel_island_hover();
+            self.cancel_panel_close();
             self.keyboard = None;
             self.cancel_progress();
             self.release_volume(None)?;
