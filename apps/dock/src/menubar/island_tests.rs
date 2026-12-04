@@ -430,6 +430,12 @@ fn native_network_moments_wait_out_brief_drops_and_tell_once() -> Result<()> {
     assert_eq!(act(&mut bar), Some(mascot::Act::Online));
     bar.watch_network();
     assert_eq!(act(&mut bar), None);
+    // Airplane mode has no connection either: it is offline, not online.
+    bar.status.network = Network::Airplane;
+    bar.watch_network();
+    assert_eq!(bar.online, Some(false));
+    bar.status.network = Network::Ethernet;
+    bar.watch_network();
     // A hidden bar hands the moment over without a point (the dock's).
     bar.cue = Some((mascot::Act::Online, 10));
     assert!(bar.take_cue().is_some_and(|(_, point)| point.is_none()));

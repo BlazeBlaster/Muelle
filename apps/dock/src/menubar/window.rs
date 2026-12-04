@@ -8,11 +8,11 @@ use windows::Win32::{
     UI::{
         Input::KeyboardAndMouse::GetCapture,
         WindowsAndMessaging::{
-            CallNextHookEx, DefWindowProcW, IDC_ARROW, LoadCursorW, MSLLHOOKSTRUCT,
+            CallNextHookEx, DefWindowProcW, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, MSLLHOOKSTRUCT,
             PBT_POWERSETTINGCHANGE, PostMessageW, SetCursor, WM_ACTIVATE, WM_CAPTURECHANGED,
             WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-            WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
-            WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WM_XBUTTONDOWN,
+            WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONDOWN,
+            WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WM_XBUTTONDOWN,
         },
     },
 };
@@ -104,6 +104,7 @@ pub(super) unsafe extern "system" fn mirror_proc(
 ) -> LRESULT {
     let at = || ((l.0 & 0xFFFF) as i16 as f32, (l.0 >> 16) as i16 as f32);
     let event = match msg {
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_CLOSE => MirrorEvent::Dismiss,
         WM_LBUTTONDOWN => {
             launcher::note_menu_bar_press();
@@ -174,6 +175,9 @@ pub(super) unsafe extern "system" fn bar_proc(
     l: LPARAM,
 ) -> LRESULT {
     match msg {
+        // Deliver the click without activating a persistent shell surface.
+        // The music popup requests keyboard focus explicitly when opened.
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_CLOSE => {
             // Alt+F4 closes the focused popup, never the persistent bar window.
             app::menu_bar_dismiss_island();
@@ -336,4 +340,72 @@ pub(super) unsafe extern "system" fn outside_click_proc(
     }
     // SAFETY: Never consume the click; the target application must receive it.
     unsafe { CallNextHookEx(None, code, w, l) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::{
+        Win32::{
+            System::LibraryLoader::GetModuleHandleW,
+            UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, HTCLIENT, MA_NOACTIVATE, RegisterClassW,
+                SendMessageW, WM_MOUSEACTIVATE, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+                WS_POPUP,
+            },
+        },
+        core::w,
+    };
+
+    #[test]
+    #[ignore = "Own hidden native bar HWNDs only; no input injection or foreground changes"]
+    fn native_bar_activation_preserves_the_pointer_click_without_taking_focus()
+    -> windows::core::Result<()> {
+        for (class, procedure) in [
+            (
+                w!("MuellePrimaryActivationProbe"),
+                bar_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+            ),
+            (
+                w!("MuelleMirrorActivationProbe"),
+                mirror_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+            ),
+        ] {
+            unsafe {
+                let instance = GetModuleHandleW(None)?;
+                RegisterClassW(&WNDCLASSW {
+                    hInstance: instance.into(),
+                    lpszClassName: class,
+                    lpfnWndProc: Some(procedure),
+                    ..Default::default()
+                });
+                let window = CreateWindowExW(
+                    WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                    class,
+                    w!(""),
+                    WS_POPUP,
+                    -32000,
+                    -32000,
+                    1,
+                    1,
+                    None,
+                    None,
+                    Some(instance.into()),
+                    None,
+                )?;
+                let result = SendMessageW(
+                    window,
+                    WM_MOUSEACTIVATE,
+                    Some(WPARAM(window.0 as usize)),
+                    Some(LPARAM(((WM_LBUTTONDOWN << 16) | HTCLIENT) as isize)),
+                );
+                DestroyWindow(window)?;
+                assert_eq!(
+                    result.0, MA_NOACTIVATE as isize,
+                    "native bar click must be delivered without activating the persistent window"
+                );
+            }
+        }
+        Ok(())
+    }
 }

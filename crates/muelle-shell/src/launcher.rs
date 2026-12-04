@@ -11,6 +11,7 @@ use windows::{
         Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM},
         Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
         System::{
+            Com::CoTaskMemFree,
             Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX, SetErrorMode},
             Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
         },
@@ -20,7 +21,10 @@ use windows::{
                 SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D, VK_ESCAPE, VK_LCONTROL, VK_LWIN, VK_N,
                 VK_S, VK_SPACE, VK_TAB, VK_V, VK_W,
             },
-            Shell::{SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+            Shell::{
+                Common::ITEMIDLIST, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+                SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
+            },
             WindowsAndMessaging::{
                 ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
                 GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
@@ -119,7 +123,10 @@ fn shell_execute(verb: PCWSTR, id: &str, arguments: Option<&str>) -> Result<(), 
 
 /// Opens `files` with the executable `app`.
 pub fn open_with(app: &str, files: &[String]) -> Result<(), LaunchError> {
-    let arguments: Vec<String> = files.iter().map(|file| format!("\"{file}\"")).collect();
+    let arguments: Vec<String> = files
+        .iter()
+        .map(|file| crate::command_line::quote(file))
+        .collect();
     shell_execute(w!("open"), app, Some(&arguments.join(" ")))
 }
 
@@ -447,11 +454,39 @@ fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
 pub fn reveal(path: &str) -> Result<(), LaunchError> {
     let program = crate::browser_profiles::program(path);
     let path = program.as_deref().unwrap_or(path);
-    shell_execute(
-        w!("open"),
-        "explorer.exe",
-        Some(&format!("/select,\"{path}\"")),
-    )
+    if let Some(panel) = flyouts::foreground() {
+        let _ = flyouts::dismiss(panel);
+    }
+    with_reveal_item(path, |item| {
+        allow_foreground();
+        // The shell worker initializes COM. With no child array this opens
+        // the parent and selects the item, including a drive root in This PC.
+        unsafe { SHOpenFolderAndSelectItems(item, None, 0) }
+    })
+    .map_err(|error| LaunchError {
+        id: path.to_owned(),
+        code: error.code().0 as isize,
+    })
+}
+
+fn with_reveal_item(
+    path: &str,
+    select: impl FnOnce(*const ITEMIDLIST) -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    if path.is_empty() || path.contains('\0') {
+        return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+    }
+    struct Item(*mut ITEMIDLIST);
+    impl Drop for Item {
+        fn drop(&mut self) {
+            unsafe { CoTaskMemFree(Some(self.0.cast())) };
+        }
+    }
+    let mut item = Item(std::ptr::null_mut());
+    // Pass the actual path, not Explorer's separate command-line grammar.
+    // Item owns the shell allocation even if parsing/selection fails.
+    unsafe { SHParseDisplayName(&HSTRING::from(path), None, &mut item.0, 0, None) }?;
+    select(item.0)
 }
 
 /// Asks the windows to close, as the close button does; each app can prompt
@@ -605,6 +640,49 @@ pub fn minimize(windows: &[isize]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reveal_resolves_drive_roots_and_files_without_an_explorer_command_line()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use windows::Win32::{
+            System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
+            UI::Shell::SHGetPathFromIDListW,
+        };
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        }
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+        }
+        let _com = Com;
+        let root = format!("{}\\", std::env::var("SystemDrive")?);
+        for path in [std::path::PathBuf::from(root), std::env::current_exe()?] {
+            with_reveal_item(&path.to_string_lossy(), |item| {
+                let mut actual = [0u16; 260];
+                assert!(unsafe { SHGetPathFromIDListW(item, &mut actual) }.as_bool());
+                let length = actual
+                    .iter()
+                    .position(|&unit| unit == 0)
+                    .unwrap_or(actual.len());
+                let actual = std::path::PathBuf::from(String::from_utf16_lossy(&actual[..length]));
+                assert_eq!(
+                    std::fs::canonicalize(actual).ok(),
+                    std::fs::canonicalize(&path).ok()
+                );
+                Ok(())
+            })?;
+        }
+        assert!(
+            with_reveal_item("", |_| panic!("invalid input must not reach selection")).is_err()
+        );
+        Ok(())
+    }
+
     use windows::{
         Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, EnumWindows, HWND_TOP, HWND_TOPMOST, SW_SHOWNOACTIVATE,

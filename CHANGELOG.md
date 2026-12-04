@@ -10,6 +10,27 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Fixed Muelle closing by itself every few minutes or hours with a heap
+  corruption error (0xC0000374, issue #114). Every crash happened inside
+  Windows' UI Automation, while it delivered a property change of a taskbar
+  icon to Muelle. Muelle no longer subscribes to those changes: the menu bar's
+  tray icons still follow icons being added, removed, hidden or changed,
+  through the taskbar's structure changes and Windows' icon settings.
+
+- The menu bar shows an airplane instead of the no-internet icon while airplane
+  mode is on (issue #111). It follows Windows automatically, on Windows 10 and
+  11: Windows reports the change, nothing is polled. Turning Wi-Fi back on in
+  airplane mode shows the Wi-Fi connection, as Windows does.
+
+- Pointer handoff between the Dock and menu bar releases leftover Dock capture
+  when no press or drag is active (#109). Primary and secondary bar clicks no
+  longer implicitly activate their persistent windows. Active gestures and the
+  music popup's explicit keyboard focus keep their existing behavior.
+
+- Dropping drive roots or folders ending in a backslash onto an app preserves
+  separate file arguments (issue #106). Browser profiles and recent items share
+  Windows argument escaping; Show in Explorer uses the native selection API.
+
 - Settings can save again when `config.json` became unreadable (issue #98).
   An empty, zero-filled or otherwise broken file made every save fail, so no
   setting could change. The broken file is now kept as `config.json.corrupt`
@@ -89,6 +110,30 @@ copia la sección de la versión que se publica a la release de GitHub.
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- Se corrigió que Muelle se cerrara solo cada pocos minutos u horas con un
+  error de corrupción del heap (0xC0000374, issue #114). Todos los cierres
+  ocurrían dentro de UI Automation de Windows, mientras entregaba a Muelle un
+  cambio de propiedad de un icono de la barra de tareas. Muelle ya no se
+  suscribe a esos cambios: los iconos de la bandeja en la barra superior
+  siguen reflejando los que se añaden, quitan, ocultan o cambian, a través de
+  los cambios de estructura de la barra de tareas y de los ajustes de iconos
+  de Windows.
+
+- La barra superior muestra un avión en lugar del icono de sin internet mientras
+  el modo avión está activado (issue #111). Sigue a Windows automáticamente, en
+  Windows 10 y 11: Windows avisa del cambio, no se consulta periódicamente. Si
+  se vuelve a encender el Wi-Fi en modo avión, se muestra la conexión Wi-Fi,
+  como hace Windows.
+
+- Al pasar del Dock a la barra superior, se libera una captura pendiente si ya
+  no hay pulsación ni arrastre activo (#109). Los clics en la barra principal y
+  sus copias no activan sus ventanas persistentes. Se conservan los gestos
+  activos y el foco de teclado que solicita el popup de música.
+
+- Arrastrar raíces de unidades o carpetas terminadas en barra invertida a una
+  app conserva los argumentos separados (issue #106). Los perfiles y elementos
+  recientes comparten el escape; Mostrar en el Explorador usa la API nativa.
 
 - Ajustes vuelve a poder guardar cuando `config.json` quedó ilegible (issue
   #98). Un archivo vacío, lleno de ceros o dañado hacía fallar todos los

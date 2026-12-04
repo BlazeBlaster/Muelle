@@ -3,6 +3,7 @@ pub mod app_badges;
 pub mod appbar;
 pub mod autostart;
 pub mod browser_profiles;
+mod command_line;
 pub mod dock_link;
 pub mod end_task;
 pub mod files;

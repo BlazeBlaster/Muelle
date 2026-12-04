@@ -779,8 +779,14 @@ fn open_item(id_list: &[u8], program: Option<&str>) -> windows::core::Result<()>
         (Some(program), Some(file)) => (
             Some(HSTRING::from(program)),
             Some(HSTRING::from(profile.as_ref().map_or_else(
-                || format!("\"{file}\""),
-                |profile| format!("{} \"{file}\"", profile.arguments()),
+                || crate::command_line::quote(&file),
+                |profile| {
+                    format!(
+                        "{} {}",
+                        profile.arguments(),
+                        crate::command_line::quote(&file)
+                    )
+                },
             ))),
         ),
         _ => (None, None),

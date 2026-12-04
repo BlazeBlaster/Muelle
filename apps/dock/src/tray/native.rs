@@ -1,4 +1,11 @@
 //! UI Automation stays on its owning MTA thread, including actions and teardown.
+//!
+//! Only structure changes are watched. A property change subscription on the
+//! taskbar crashed Muelle with heap corruption (issue #114): every crash was
+//! UI Automation freeing the event's value right after our handler returned,
+//! and the handler frees nothing. The tray needs no property events anyway:
+//! icons are added and removed as structure changes, and their image and
+//! visibility follow the registry watch.
 use super::Signal;
 use windows::{
     Win32::{
@@ -26,33 +33,11 @@ impl IUIAutomationStructureChangedEventHandler_Impl for Changed_Impl {
     }
 }
 
-#[implement(IUIAutomationPropertyChangedEventHandler)]
-struct PropertyChanged(Signal);
-impl IUIAutomationPropertyChangedEventHandler_Impl for PropertyChanged_Impl {
-    fn HandlePropertyChangedEvent(
-        &self,
-        sender: Ref<IUIAutomationElement>,
-        _: UIA_PROPERTY_ID,
-        _: &windows::Win32::System::Variant::VARIANT,
-    ) -> windows::core::Result<()> {
-        // Cached event data only: callbacks never call back into Explorer.
-        if sender.as_ref().is_some_and(|element| unsafe {
-            element
-                .CachedAutomationId()
-                .is_ok_and(|id| id == "NotifyItemIcon")
-        }) {
-            self.0.refresh();
-        }
-        Ok(())
-    }
-}
-
 pub(super) struct Client {
     automation: IUIAutomation2,
     root: Option<IUIAutomationElement>,
     event_root: Option<IUIAutomationElement>,
     handler: IUIAutomationStructureChangedEventHandler,
-    property_handler: IUIAutomationPropertyChangedEventHandler,
 }
 pub(super) struct Button {
     pub element: IUIAutomationElement,
@@ -73,8 +58,7 @@ impl Client {
                 automation,
                 root: None,
                 event_root: None,
-                handler: Changed(sender.clone()).into(),
-                property_handler: PropertyChanged(sender).into(),
+                handler: Changed(sender).into(),
             })
         }
     }
@@ -132,8 +116,6 @@ impl Client {
                 .ok_or_else(|| {
                     windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL)
                 })?;
-            let cache = self.automation.CreateCacheRequest()?;
-            cache.AddProperty(UIA_AutomationIdPropertyId)?;
             // The XAML bridge is a query fragment, not the event tree's owner.
             // Subscribe through Shell's HWND root so removal events are in scope.
             let event_root = self.automation.ElementFromHandle(taskbar)?;
@@ -143,14 +125,7 @@ impl Client {
                 None,
                 &self.handler,
             )?;
-            self.event_root = Some(event_root.clone());
-            let _ = self.automation.AddPropertyChangedEventHandlerNativeArray(
-                &event_root,
-                TreeScope_Descendants,
-                &cache,
-                &self.property_handler,
-                &[UIA_NamePropertyId, UIA_IsEnabledPropertyId],
-            );
+            self.event_root = Some(event_root);
             self.root = Some(root.clone());
             Ok(root)
         }
@@ -229,9 +204,6 @@ impl Client {
                 let _ = self
                     .automation
                     .RemoveStructureChangedEventHandler(&root, &self.handler);
-                let _ = self
-                    .automation
-                    .RemovePropertyChangedEventHandler(&root, &self.property_handler);
             }
         }
         self.root = None;

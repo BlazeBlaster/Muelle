@@ -162,6 +162,64 @@ pub(in crate::app) fn queue() -> windows::core::Result<windows::System::Dispatch
 }
 
 #[test]
+#[ignore = "Hidden test-owned HWND capture only; no pointer, foreground, taskbar or settings changes"]
+fn native_dock_leave_cannot_leave_an_idle_capture_blocking_sibling_windows() -> Result<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture};
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    app.config.weather = false;
+    app.config.mascot = false;
+    // A stale capture in the same UI thread routes sibling bar clicks back to
+    // the Dock even though no press/drag is active. An outside app click releases it.
+    app.hovering = true;
+    unsafe { SetCapture(app.input) };
+    assert_eq!(unsafe { GetCapture() }, app.input);
+    app.on_mouse_leave()?;
+    assert!(
+        unsafe { GetCapture() }.is_invalid(),
+        "leaving an idle Dock must release its capture"
+    );
+
+    // A real pending press still needs capture so releasing outside can cancel it.
+    app.hovering = true;
+    app.press = Some(Press {
+        id: "fixture-app".into(),
+        at: POINT::default(),
+        draggable: true,
+    });
+    unsafe { SetCapture(app.input) };
+    app.on_mouse_leave()?;
+    assert_eq!(unsafe { GetCapture() }, app.input);
+    app.press = None;
+    app.on_mouse_leave()?;
+    assert!(
+        unsafe { GetCapture() }.is_invalid(),
+        "cleanup also applies after a previously delivered leave"
+    );
+
+    // Native menus and OLE drops may use the input HWND without a Dock press.
+    app.menu_open = true;
+    unsafe { SetCapture(app.input) };
+    app.on_mouse_leave()?;
+    assert_eq!(unsafe { GetCapture() }, app.input);
+    app.menu_open = false;
+    app.drag_over = true;
+    app.on_mouse_leave()?;
+    assert_eq!(unsafe { GetCapture() }, app.input);
+    app.drag_over = false;
+    app.on_mouse_leave()?;
+    assert!(unsafe { GetCapture() }.is_invalid());
+
+    // Never take capture away from another Muelle popup or slider.
+    unsafe { SetCapture(app.visual) };
+    app.on_mouse_leave()?;
+    assert_eq!(unsafe { GetCapture() }, app.visual);
+    unsafe { ReleaseCapture()? };
+    Ok(())
+}
+
+#[test]
 #[ignore = "Hidden test-owned Dock only; no settings writes, taskbar or work-area changes"]
 fn native_settings_size_preview_applies_every_step_without_starting_other_services() -> Result<()> {
     let _queue = queue()?;

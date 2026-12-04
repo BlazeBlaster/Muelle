@@ -206,6 +206,9 @@ impl MenuBar {
             Network::Offline => {
                 items.push((symbol(&[(glyph::OFFLINE, 1.0)])?, Action::Network));
             }
+            Network::Airplane => {
+                items.push((symbol(&[(glyph::AIRPLANE, 1.0)])?, Action::Network));
+            }
         }
         if let Some(volume) = status.volume {
             let speaker = if volume.muted {

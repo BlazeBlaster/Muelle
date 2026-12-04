@@ -60,6 +60,9 @@ impl MenuBar {
     }
 
     pub fn tick(&mut self, gfx: &Gfx) -> Result<()> {
+        if let Some(watch) = &mut self.airplane_watch {
+            watch.arm();
+        }
         self.update_status();
         self.watch_network();
         let audio_changed = self
@@ -689,7 +692,7 @@ impl MenuBar {
     /// under the network icon (see `take_cue`). Brief drops say nothing;
     /// the first reading is only the starting point.
     pub(super) fn watch_network(&mut self) {
-        let online = !matches!(self.status.network, Network::Offline);
+        let online = !matches!(self.status.network, Network::Offline | Network::Airplane);
         let before = self.online.replace(online);
         if online {
             if self.offline_told {

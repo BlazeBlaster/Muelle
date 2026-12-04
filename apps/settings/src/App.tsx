@@ -566,13 +566,13 @@ export function App() {
                     columns={3}
                     value={config.mascotCharacter ?? "santa"}
                     options={[
-                      { value: "santa", label: t.mascotSanta, preview: <MascotPreview character="santa" /> },
-                      { value: "crab", label: t.mascotCrab, preview: <MascotPreview character="crab" /> },
-                      { value: "cat", label: t.mascotCat, preview: <MascotPreview character="cat" /> },
-                      { value: "fox", label: t.mascotFox, preview: <MascotPreview character="fox" /> },
-                      { value: "capybara", label: t.mascotCapybara, preview: <MascotPreview character="capybara" /> },
-                      { value: "mochi", label: t.mascotMochi, preview: <MascotPreview character="mochi" /> },
-                      { value: "girl", label: t.mascotGirl, preview: <MascotPreview character="girl" /> },
+                      { value: "santa", label: t.mascotSanta, preview: <MascotPreview character="santa" enabled={animations && config.mascot} /> },
+                      { value: "crab", label: t.mascotCrab, preview: <MascotPreview character="crab" enabled={animations && config.mascot} /> },
+                      { value: "cat", label: t.mascotCat, preview: <MascotPreview character="cat" enabled={animations && config.mascot} /> },
+                      { value: "fox", label: t.mascotFox, preview: <MascotPreview character="fox" enabled={animations && config.mascot} /> },
+                      { value: "capybara", label: t.mascotCapybara, preview: <MascotPreview character="capybara" enabled={animations && config.mascot} /> },
+                      { value: "mochi", label: t.mascotMochi, preview: <MascotPreview character="mochi" enabled={animations && config.mascot} /> },
+                      { value: "girl", label: t.mascotGirl, preview: <MascotPreview character="girl" enabled={animations && config.mascot} /> },
                     ]}
                     onChange={(mascotCharacter) => update({ mascotCharacter }, true)}
                     onReselect={(mascotCharacter) => update({ mascotCharacter }, true)}

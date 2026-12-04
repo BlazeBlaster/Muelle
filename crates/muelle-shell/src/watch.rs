@@ -22,9 +22,8 @@ use windows::{
     core::PCWSTR,
 };
 
-/// Posts `message` to a window when a key under `HKEY_CURRENT_USER` changes:
-/// a value is written, or (with `subtree`) a key below it is added, removed
-/// or written.
+/// Posts `message` to a window when a registry key changes: a value is
+/// written, or (with `subtree`) a key below it is added, removed or written.
 ///
 /// The registry signals an event and the system thread pool posts the
 /// message. Each registration fires once; the receiver calls
@@ -47,12 +46,26 @@ struct Target {
 }
 
 impl RegistryWatch {
+    /// Watches a key under `HKEY_CURRENT_USER`.
     #[must_use]
     pub fn new(path: PCWSTR, subtree: bool, hwnd: isize, message: u32) -> Option<Self> {
+        Self::new_in(HKEY_CURRENT_USER, path, subtree, hwnd, message)
+    }
+
+    /// Watches a key under `root`, such as `HKEY_LOCAL_MACHINE` for a system
+    /// state any user may read.
+    #[must_use]
+    pub fn new_in(
+        root: HKEY,
+        path: PCWSTR,
+        subtree: bool,
+        hwnd: isize,
+        message: u32,
+    ) -> Option<Self> {
         let mut key = HKEY::default();
         // SAFETY: Opens a key for notifications only; closed in `Drop`.
         unsafe {
-            RegOpenKeyExW(HKEY_CURRENT_USER, path, None, KEY_NOTIFY, &mut key)
+            RegOpenKeyExW(root, path, None, KEY_NOTIFY, &mut key)
                 .ok()
                 .ok()?;
         }

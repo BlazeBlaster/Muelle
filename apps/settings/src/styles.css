@@ -538,7 +538,7 @@ input:focus-visible {
 .preview-dock i:nth-child(5) { background: #d68093; }
 .preview-screen-island { height: 104px; }
 /* The mascot on the rim of a small dock, at the same cell size for both. */
-.preview-screen-mascot { height: 96px; }
+.preview-screen-mascot { height: 112px; }
 /* Each mascot over its own world, light in both themes like an illustration:
    the crab's beach, the cat's cosy room, the fox's forest, the capybara's hot
    spring, the mochi's soft lavender and the girl's cherry blossom. */
@@ -549,7 +549,11 @@ input:focus-visible {
 .preview-screen-mascot[data-character="girl"] { background: radial-gradient(circle at 50% 35%, #fff6fa 0%, #fbd9e9 55%, #f1b2cf 100%); }
 .preview-screen-mascot[data-character="mochi"] { background: radial-gradient(circle at 50% 35%, #fbf9ff 0%, #e2dbfb 55%, #c3b5f0 100%); }
 .preview-screen-mascot[data-character="santa"] { background: radial-gradient(circle at 25% 20%, #fffdf4 0 1px, transparent 2px), radial-gradient(circle at 75% 35%, #fffdf4 0 1px, transparent 2px), linear-gradient(180deg, #beddea 0%, #dceef5 66%, #f9f7ef 67%); }
-.preview-mascot { position: absolute; left: 50%; top: 50%; width: auto; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 2px #0002); }
+.mascot-shadow { position: absolute; left: 50%; bottom: 10px; width: 38px; height: 5px; transform: translateX(-50%); border-radius: 50%; background: #29203124; filter: blur(1px); }
+.mascot-anchor { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); }
+.mascot-actor, .mascot-sprite { display: block; width: 100%; height: 100%; }
+.mascot-actor { transform-origin: 50% 100%; }
+.mascot-sprite { background-repeat: no-repeat; image-rendering: pixelated; filter: drop-shadow(0 2px 1px #0002); }
 .preview-album { display: grid; place-items: center; width: 11px; height: 11px; border-radius: 50%; background: linear-gradient(145deg, #d58761, #80649a); }
 .preview-album svg { width: 8px; height: 8px; fill: none; stroke: #fff; stroke-width: 1.5; }
 .preview-speed { width: 100%; max-width: 120px; height: 48px; color: var(--text-dim); }

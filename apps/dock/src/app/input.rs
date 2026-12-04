@@ -8,8 +8,8 @@ use windows::Win32::{
     Foundation::{HWND, POINT},
     UI::{
         Input::KeyboardAndMouse::{
-            GetAsyncKeyState, GetKeyState, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-            VK_CONTROL, VK_LBUTTON, VK_RBUTTON, VK_SHIFT,
+            GetAsyncKeyState, GetCapture, GetKeyState, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+            TrackMouseEvent, VK_CONTROL, VK_LBUTTON, VK_RBUTTON, VK_SHIFT,
         },
         WindowsAndMessaging::{GetCursorPos, GetSystemMetrics, KillTimer, SM_SWAPBUTTON, SetTimer},
     },
@@ -204,6 +204,16 @@ impl App {
     }
 
     pub(super) fn on_mouse_leave(&mut self) -> Result<()> {
+        // Capture redirects input between our same-thread windows even without
+        // keyboard focus. Keep it only while a real press/drag owns the pointer.
+        if self.press.is_none()
+            && self.drag.is_none()
+            && !self.menu_open
+            && !self.drag_over
+            && unsafe { GetCapture() } == self.input
+        {
+            self.stop_drag_input();
+        }
         if !self.hovering || self.drag.is_some() || self.drag_over || self.menu_open {
             return Ok(());
         }

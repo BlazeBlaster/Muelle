@@ -14,59 +14,64 @@ const CHARACTERS: [(&str, Character); 7] = [
 #[test]
 #[ignore = "Explicitly regenerates Settings sprites and a local contact sheet, without windows or input"]
 fn export_settings_mascot_previews() -> Result<()> {
-    use std::{collections::BTreeMap, fmt::Write};
+    use std::fmt::Write;
     let output = std::env::var_os("MUELLE_MASCOT_EXPORT")
         .ok_or_else(|| anyhow::anyhow!("set MUELLE_MASCOT_EXPORT to an output folder"))?;
     let output = std::path::PathBuf::from(output);
-    std::fs::create_dir_all(&output)?;
-    let mut palette = Vec::<[u8; 3]>::new();
-    let alphabet = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let mut sprites = BTreeMap::new();
-    for (name, character) in CHARACTERS {
-        let image = pose_image(character, Face::Happy, false, 1);
-        let mut rows = Vec::new();
-        for row in image.bgra.chunks_exact(image.width as usize * 4) {
-            let mut encoded = String::new();
-            for cell in row.as_chunks::<4>().0 {
-                if cell[3] == 0 {
-                    encoded.push('.');
-                    continue;
-                }
-                let rgb = [cell[2], cell[1], cell[0]];
-                let index = match palette.iter().position(|p| *p == rgb) {
-                    Some(i) => i,
-                    None => {
-                        palette.push(rgb);
-                        palette.len() - 1
-                    }
-                };
-                encoded.push(char::from(
-                    *alphabet
-                        .get(index)
-                        .ok_or_else(|| anyhow::anyhow!("preview palette too large"))?,
-                ));
-            }
-            rows.push(encoded);
-        }
-        sprites.insert(name, rows);
-    }
-    let mut source = String::from(
-        "// Generated from the dock's own sprites (apps/dock/src/mascot.rs).\n// Regenerate with mascot::preview_tests::export_settings_mascot_previews.\nexport const MASCOT_PALETTE: Readonly<Record<string, string>> = {\n",
-    );
-    for (i, [r, g, b]) in palette.iter().enumerate() {
+    std::fs::create_dir_all(output.join("assets/mascots"))?;
+    // idle, blink, happy, walk, wave, love, love-step. Keep the frame order
+    // aligned with mascot-motion.ts; all pixels come from the production art.
+    let poses = [
+        (Face::Neutral, false),
+        (Face::Sleep, false),
+        (Face::Happy, false),
+        (Face::Neutral, true),
+        (Face::Happy, true),
+        (Face::Love, false),
+        (Face::Love, true),
+    ];
+    let mut source =
+        String::from("// Generated from the Dock renderer by export_settings_mascot_previews.\n");
+    for (name, _) in CHARACTERS {
         writeln!(
             source,
-            "  {}: \"#{r:02x}{g:02x}{b:02x}\",",
-            char::from(alphabet[i])
+            "import {name} from \"./assets/mascots/{name}.png\";"
         )?;
     }
-    source.push_str("};\n\nexport const MASCOT_SPRITES = {\n");
-    for (name, _) in CHARACTERS {
-        writeln!(source, "  {name}: [")?;
-        for row in &sprites[name] {
-            writeln!(source, "    \"{row}\",")?;
+    writeln!(
+        source,
+        "\nexport const MASCOT_FRAME_COUNT = {};",
+        poses.len()
+    )?;
+    source.push_str("export const MASCOT_PREVIEWS = {\n");
+    for (name, character) in CHARACTERS {
+        let (columns, rows) = cells(character);
+        let (frame_width, height) = (columns as u32 * 4, rows as u32 * 4);
+        let width = frame_width * poses.len() as u32;
+        let mut rgba = vec![0u8; (width * height * 4) as usize];
+        for (index, (face, step)) in poses.into_iter().enumerate() {
+            let image = pose_image(character, face, step, 4);
+            for y in 0..height {
+                for x in 0..frame_width {
+                    let from = ((y * frame_width + x) * 4) as usize;
+                    let to = ((y * width + x + index as u32 * frame_width) * 4) as usize;
+                    let p = &image.bgra[from..from + 4];
+                    rgba[to..to + 4].copy_from_slice(&[p[2], p[1], p[0], p[3]]);
+                }
+            }
         }
-        source.push_str("  ],\n");
+        let mut encoder = png::Encoder::new(
+            std::fs::File::create(output.join(format!("assets/mascots/{name}.png")))?,
+            width,
+            height,
+        );
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header()?.write_image_data(&rgba)?;
+        writeln!(
+            source,
+            "  {name}: {{ src: {name}, width: {columns}, height: {rows} }},"
+        )?;
     }
     source.push_str("} as const;\n");
     std::fs::write(output.join("mascots.ts"), source)?;

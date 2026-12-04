@@ -228,6 +228,9 @@ impl MenuBar {
             search_watch: primary
                 .then(|| status::watch_search_settings(hwnd.0 as isize, REGISTRY_CHANGED))
                 .flatten(),
+            airplane_watch: primary
+                .then(|| status::watch_airplane_mode(hwnd.0 as isize, STATUS_CHANGED))
+                .flatten(),
             _saver_watch: primary.then(|| muelle_shell::power::SaverWatch::new(hwnd.0 as isize)),
             audio: primary
                 .then(|| AudioWatch::new(hwnd.0 as isize, AUDIO_CHANGED))
@@ -648,6 +651,7 @@ impl Drop for MenuBar {
         self.tray = None;
         self.keyboard = None;
         self.cancel_progress();
+        self.airplane_watch = None;
         self.search_watch = None;
         self.settings_watch = None;
         self.privacy_watch = None;

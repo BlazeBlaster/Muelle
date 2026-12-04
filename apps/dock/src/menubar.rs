@@ -153,6 +153,7 @@ static AUDIO_TICK_PENDING: AtomicBool = AtomicBool::new(false);
 pub(crate) mod glyph {
     pub const ETHERNET: char = '\u{E839}';
     pub const OFFLINE: char = '\u{F384}';
+    pub const AIRPLANE: char = '\u{E709}';
     pub const VOLUME: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
     pub const MUTE: char = '\u{E74F}';
     pub const SEARCH: char = '\u{E721}';
@@ -626,6 +627,8 @@ pub struct MenuBar {
     settings_watch: Option<RegistryWatch>,
     /// Search uses its own Windows preference key.
     search_watch: Option<RegistryWatch>,
+    /// Airplane mode on or off, which may not change any connection.
+    airplane_watch: Option<RegistryWatch>,
     /// Energy saver on or off arrives as `WM_POWERBROADCAST`; glass follows.
     _saver_watch: Option<muelle_shell::power::SaverWatch>,
     audio: Option<AudioWatch>,

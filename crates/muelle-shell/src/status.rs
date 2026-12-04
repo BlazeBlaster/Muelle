@@ -26,7 +26,7 @@ use windows::{
         },
         System::{
             Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree},
-            Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
+            Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW},
         },
         UI::WindowsAndMessaging::PostMessageW,
     },
@@ -45,6 +45,9 @@ fn notify(window: isize, message: u32) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Network {
     Offline,
+    /// Offline because airplane mode is on. Turning Wi-Fi back on while in
+    /// airplane mode connects as usual, and that connection is shown instead.
+    Airplane,
     Ethernet,
     /// Signal strength from 1 to 4 bars, and whether connected to internet.
     Wifi {
@@ -56,14 +59,21 @@ pub enum Network {
 /// The connection Windows uses to reach the internet.
 #[must_use]
 pub fn network() -> Network {
+    let offline = || {
+        if airplane_mode() {
+            Network::Airplane
+        } else {
+            Network::Offline
+        }
+    };
     let Ok(profile) = NetworkInformation::GetInternetConnectionProfile() else {
-        return Network::Offline;
+        return offline();
     };
     let level = profile
         .GetNetworkConnectivityLevel()
         .unwrap_or(NetworkConnectivityLevel::None);
     if level == NetworkConnectivityLevel::None {
-        return Network::Offline;
+        return offline();
     }
     let has_internet = level == NetworkConnectivityLevel::InternetAccess;
     if profile.IsWlanConnectionProfile().unwrap_or(false) {
@@ -101,6 +111,38 @@ impl Drop for NetworkWatch {
     fn drop(&mut self) {
         let _ = NetworkInformation::RemoveNetworkStatusChanged(self.token);
     }
+}
+
+/// Where Windows' radio management service records airplane mode, the same
+/// on Windows 10 and 11. The key's default value is 1 while it is on. Any
+/// user may read and watch it; a missing key reads as off.
+const RADIO_STATE: PCWSTR =
+    w!(r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState");
+
+fn airplane_mode() -> bool {
+    let mut value = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    // SAFETY: Reads one DWORD into a local buffer of the given size.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            RADIO_STATE,
+            PCWSTR::null(),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut value).cast()),
+            Some(&mut size),
+        )
+    };
+    read.is_ok() && value == 1
+}
+
+/// Posts `message` when airplane mode is turned on or off. Turning it on
+/// while already offline changes no connection, so the network watch alone
+/// would miss it.
+#[must_use]
+pub fn watch_airplane_mode(hwnd: isize, message: u32) -> Option<crate::watch::RegistryWatch> {
+    crate::watch::RegistryWatch::new_in(HKEY_LOCAL_MACHINE, RADIO_STATE, false, hwnd, message)
 }
 
 /* ----------------------------------------------------------------- Volume */
@@ -442,6 +484,43 @@ mod tests {
             (Some(2), true),
         ] {
             assert_eq!(battery_percentage_for(true, || preference), expected);
+        }
+    }
+
+    #[test]
+    #[ignore = "Reads this PC's airplane mode key; never changes radios"]
+    fn native_airplane_mode_is_readable_and_watchable_without_elevation() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WM_APP, WS_POPUP,
+        };
+        // SAFETY: A hidden test-owned window, destroyed below.
+        let window = unsafe {
+            CreateWindowExW(
+                Default::default(),
+                windows::core::w!("STATIC"),
+                None,
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        let Ok(window) = window else {
+            panic!("test window");
+        };
+        let watch = super::watch_airplane_mode(window.0 as isize, WM_APP);
+        // Off on this PC; the key exists and a normal user can watch it.
+        assert!(!super::airplane_mode());
+        assert!(watch.is_some());
+        drop(watch);
+        // SAFETY: The window created above.
+        unsafe {
+            let _ = DestroyWindow(window);
         }
     }
 }

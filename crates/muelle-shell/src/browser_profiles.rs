@@ -7,6 +7,8 @@
 
 pub(crate) mod avatar;
 
+use crate::command_line::quote;
+
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -480,27 +482,6 @@ fn command_line(value: &str) -> Option<Vec<String>> {
         let _ = LocalFree(Some(HLOCAL(args.cast())));
         result
     }
-}
-
-// CommandLineToArgvW-compatible quoting, including trailing backslashes.
-fn quote(value: &str) -> String {
-    let mut result = String::from("\"");
-    let mut slashes = 0;
-    for c in value.chars() {
-        if c == '\\' {
-            slashes += 1;
-            continue;
-        }
-        result.extend(std::iter::repeat_n(
-            '\\',
-            if c == '"' { slashes * 2 + 1 } else { slashes },
-        ));
-        result.push(c);
-        slashes = 0;
-    }
-    result.extend(std::iter::repeat_n('\\', slashes * 2));
-    result.push('"');
-    result
 }
 
 fn hex(bytes: &[u8]) -> String {
