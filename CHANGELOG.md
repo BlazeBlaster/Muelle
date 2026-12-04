@@ -10,6 +10,21 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Wallpaper previews fill four independent masonry columns, avoiding repeated
+  aligned rows without adding resize observers or background work.
+
+### Español
+
+- Los fondos se reparten en cuatro columnas masonry independientes, evitando
+  filas repetidas sin añadir observadores de tamaño ni trabajo en segundo plano.
+
+## [0.1.30]
+
+### English
+
+- The empty Dock context menu can now open Windows Settings, alongside Task
+  Manager and Taskbar settings.
+
 - All seven pet previews in Settings now walk, blink, hop, lift weights and change expression,
   with a different routine for each character. They use the Dock's own artwork,
   including its hand-aligned lifting rig, pause outside the visible area and respect reduced motion.
@@ -114,6 +129,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- El menú contextual del espacio vacío del Dock ahora puede abrir Ajustes de
+  Windows, además del Administrador de tareas y la configuración de la barra
+  de tareas.
 
 - Las siete mascotas de Ajustes ahora caminan, parpadean, saltan, levantan pesas y cambian de
   expresión, cada una con su propia rutina. Usan los dibujos del Dock, se pausan
