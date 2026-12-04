@@ -215,7 +215,8 @@ test("each section renders only its own controls, in every language and visibili
   }
 });
 
-const wallpaperButtons = (view) => [...elements(view.body())].filter((node) => node.type === "button" && "data-wallpaper-id" in node.props);
+// Address wallpaper choices by ID, independent of their visual column order.
+const wallpaperButtons = (view) => [...elements(view.body())].filter((node) => node.type === "button" && "data-wallpaper-id" in node.props).sort((a, b) => a.props["data-wallpaper-id"] - b.props["data-wallpaper-id"]);
 
 const rotationToggle = (view) => [...elements(view.body())].find((node) => node.props.label === texts.en.wallpaperAutomatic && typeof node.props.onChange === "function");
 

@@ -3,6 +3,18 @@ import { Card, Row, SubRow, Select, Toggle } from "./controls";
 import { applyWallpaper, loadWallpaperSelection, loadWallpaperSlideshow, setWallpaperSlideshow, loadWallpaperPreview, type WallpaperSlideshow, type WallpaperProgress } from "./config";
 import { WALLPAPERS } from "./wallpaper-catalog";
 
+// Stable preview crops, distributed by accumulated height rather than repeating
+// the same six-card sequence down every CSS column. No DOM measurements/listeners.
+const previewRatios = [4 / 3, 1, 16 / 9, 5 / 4, 16 / 10, 7 / 6];
+const wallpaperColumns: Array<Array<typeof WALLPAPERS[number] & { ratio: number }>> = [[], [], [], []];
+const columnHeights = [0, 0, 0, 0];
+for (const [index, wallpaper] of WALLPAPERS.entries()) {
+  const ratio = previewRatios[index % previewRatios.length];
+  const column = columnHeights.indexOf(Math.min(...columnHeights));
+  wallpaperColumns[column].push({ ...wallpaper, ratio });
+  columnHeights[column] += 1 / ratio;
+}
+
 interface WallpaperTexts {
   wallpaperGalleryTitle: string;
   wallpaperApplyLabel: string;
@@ -142,23 +154,25 @@ export function WallpaperGallery({ texts, onApplied }: { texts: WallpaperTexts; 
       </> : null}
     </div> : null}
     <div className="wallpaper-grid">
-      {WALLPAPERS.map(({ id, preview, width, height }) => {
-        const name = texts.wallpaperNames[id - 1];
-        return <button type="button" className="wallpaper-choice" key={id}
-          data-wallpaper-id={id} title={name}
-          aria-label={texts.wallpaperApplyLabel.replace("{name}", name)}
-          aria-pressed={selected === id} aria-busy={pending === id || undefined}
-          disabled={pending !== null || changing} onClick={() => choose(id, preview)}>
-          <span className="wallpaper-image">
-            <img src={preview} width={width} height={height} loading="lazy" decoding="async" alt="" />
-            {pending === id ? <span className="wallpaper-pending" aria-hidden="true" /> : null}
-            {selected === id ? <span className="wallpaper-check" aria-hidden="true">
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="m4 8 2.5 2.5L12 5" /></svg>
-            </span> : null}
-            <span className="wallpaper-name" aria-hidden="true">{name}</span>
-          </span>
-        </button>;
-      })}
+      {wallpaperColumns.map((column, index) => <div className="wallpaper-column" key={index}>
+        {column.map(({ id, preview, width, height, ratio }) => {
+          const name = texts.wallpaperNames[id - 1];
+          return <button type="button" className="wallpaper-choice" key={id}
+            data-wallpaper-id={id} title={name}
+            aria-label={texts.wallpaperApplyLabel.replace("{name}", name)}
+            aria-pressed={selected === id} aria-busy={pending === id || undefined}
+            disabled={pending !== null || changing} onClick={() => choose(id, preview)}>
+            <span className="wallpaper-image" style={{ aspectRatio: ratio }}>
+              <img src={preview} width={width} height={height} loading="lazy" decoding="async" alt="" />
+              {pending === id ? <span className="wallpaper-pending" aria-hidden="true" /> : null}
+              {selected === id ? <span className="wallpaper-check" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="m4 8 2.5 2.5L12 5" /></svg>
+              </span> : null}
+              <span className="wallpaper-name" aria-hidden="true">{name}</span>
+            </span>
+          </button>;
+        })}
+      </div>)}
     </div>
     {pending !== null || failed ? <p className="wallpaper-status" role={failed ? "alert" : "status"}>
       {failed ? texts.wallpaperApplyError : texts.wallpaperApplying}
