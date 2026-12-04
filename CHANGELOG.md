@@ -10,6 +10,13 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Dock icons show the progress bars apps put on their taskbar button: a
+  download in a browser, a copy in Explorer, an installer. The bar runs along
+  the bottom of the icon, green while working, yellow when paused and red on
+  an error; a bar with no known amount pulses. As with overlay icons, an app
+  that was already running when the Dock started shows its bar after it is
+  restarted.
+
 - Claude's usage now shows with only Claude Desktop signed in (issue #101).
   Current Desktop versions write their log to `%LOCALAPPDATA%\Claude\logs`,
   outside their data folder, so the reader never found the account and showed
@@ -69,6 +76,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- Los iconos del Dock muestran las barras de progreso que las apps ponen en
+  su botón de la barra de tareas: una descarga en el navegador, una copia en
+  el Explorador, un instalador. La barra recorre la parte baja del icono,
+  verde mientras avanza, amarilla en pausa y roja ante un error; una barra
+  sin cantidad conocida late. Como con los iconos superpuestos, una app que
+  ya estaba abierta cuando arrancó el Dock muestra su barra al reiniciarla.
 
 - El uso de Claude ya se muestra con solo Claude Desktop (issue #101). Las
   versiones actuales de Desktop escriben su registro en

@@ -1,18 +1,21 @@
 //! The overlay icons apps put on their taskbar buttons (issue #65), shown on
 //! their dock icons: the red dot or unread count of Slack, Zoom or Teams.
+//! Also the progress bars they put there: a download in a browser, a copy in
+//! Explorer, an installer.
 //!
 //! A hidden window of ours takes the calls apps make to the taskbar (see
 //! `muelle_shell::taskband`). Each overlay is copied as it arrives, as the
 //! app may destroy its icon once the call returns, and kept here, outside
 //! the app state: calls from other apps arrive whenever this thread pumps
 //! messages, also while that state is in use. The dock is told with a
-//! posted message and reads the overlays when it draws its badges.
+//! posted message and reads the overlays and progress when it draws its
+//! badges.
 
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use muelle_shell::{
     icons::{self, IconImage},
-    taskband,
+    taskband::{self, Progress},
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -23,7 +26,7 @@ use windows::Win32::{
     },
 };
 
-/// Posted to the dock's window when an overlay changed.
+/// Posted to the dock's window when an overlay or a progress bar changed.
 pub const OVERLAYS_CHANGED: u32 = WM_APP + 12;
 
 #[derive(Default)]
@@ -34,6 +37,8 @@ struct State {
     notify: Option<HWND>,
     /// Each window's overlay, by window handle.
     images: HashMap<isize, Rc<IconImage>>,
+    /// Each window's progress bar, by window handle.
+    progress: HashMap<isize, Progress>,
 }
 
 thread_local! {
@@ -70,10 +75,12 @@ pub fn reclaim() {
     }
 }
 
-/// Gives the taskbar's calls back to Explorer and forgets every overlay.
+/// Gives the taskbar's calls back to Explorer and forgets every overlay and
+/// progress bar.
 pub fn stop() {
     let window = STATE.with_borrow_mut(|state| {
         state.images.clear();
+        state.progress.clear();
         state.window.take()
     });
     if let Some(window) = window {
@@ -90,9 +97,18 @@ pub fn image_for(mut windows: impl Iterator<Item = isize>) -> Option<Rc<IconImag
     STATE.with_borrow(|state| windows.find_map(|hwnd| state.images.get(&hwnd).cloned()))
 }
 
-/// Drops the overlays of windows that are gone (handles are reused).
+/// The progress bar of the first of `windows` that has one.
+pub fn progress_for(mut windows: impl Iterator<Item = isize>) -> Option<Progress> {
+    STATE.with_borrow(|state| windows.find_map(|hwnd| state.progress.get(&hwnd).copied()))
+}
+
+/// Drops the overlays and progress bars of windows that are gone (handles
+/// are reused).
 pub fn retain(alive: impl Fn(isize) -> bool) {
-    STATE.with_borrow_mut(|state| state.images.retain(|&hwnd, _| alive(hwnd)));
+    STATE.with_borrow_mut(|state| {
+        state.images.retain(|&hwnd, _| alive(hwnd));
+        state.progress.retain(|&hwnd, _| alive(hwnd));
+    });
 }
 
 fn set(hwnd: isize, image: Option<IconImage>) {
@@ -107,6 +123,28 @@ fn set(hwnd: isize, image: Option<IconImage>) {
         }
         state.notify
     });
+    tell(notify);
+}
+
+/// Applies one progress call to `hwnd`'s bar; the dock hears only of
+/// changes, as apps repeat the same value many times a second.
+fn set_progress(hwnd: isize, next: impl FnOnce(Option<Progress>) -> Option<Progress>) {
+    let notify = STATE.with_borrow_mut(|state| {
+        let current = state.progress.get(&hwnd).copied();
+        let progress = next(current);
+        if progress == current {
+            return None;
+        }
+        match progress {
+            Some(progress) => state.progress.insert(hwnd, progress),
+            None => state.progress.remove(&hwnd),
+        };
+        state.notify
+    });
+    tell(notify);
+}
+
+fn tell(notify: Option<HWND>) {
     if let Some(notify) = notify {
         // SAFETY: Only a payload-free notification to our own window.
         unsafe {
@@ -156,8 +194,18 @@ unsafe extern "system" fn taskband_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPAR
         set(w.0 as isize, image);
         return LRESULT(0);
     }
+    if msg == taskband::SET_PROGRESS_VALUE {
+        set_progress(w.0 as isize, |current| {
+            Some(Progress::with_value(current, l.0))
+        });
+        return LRESULT(0);
+    }
+    if msg == taskband::SET_PROGRESS_STATE {
+        set_progress(w.0 as isize, |current| Progress::with_state(current, l.0));
+        return LRESULT(0);
+    }
     if taskband::CALLS.contains(&msg) {
-        // Progress, thumbnail buttons, tabs: nothing shows them while the
+        // Thumbnail buttons, tabs: nothing shows them while the
         // taskbar is hidden. Answered with success.
         return LRESULT(0);
     }
@@ -168,12 +216,13 @@ unsafe extern "system" fn taskband_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPAR
 #[cfg(test)]
 mod tests {
     use super::*;
+    use muelle_shell::taskband::ProgressState;
     use windows::Win32::{
         System::Com::{
             CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
         },
         UI::{
-            Shell::{ITaskbarList3, TaskbarList},
+            Shell::{ITaskbarList3, TBPF_NOPROGRESS, TBPF_PAUSED, TaskbarList},
             WindowsAndMessaging::{
                 DispatchMessageW, IDI_INFORMATION, LoadIconW, MSG, PM_REMOVE, PeekMessageW,
                 SW_SHOWNOACTIVATE, ShowWindow, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW,
@@ -183,7 +232,8 @@ mod tests {
 
     #[test]
     #[ignore = "Points the live taskbar's calls at the dock for a moment and back"]
-    fn an_apps_overlay_icon_reaches_the_dock_and_goes_back_to_explorer() -> anyhow::Result<()> {
+    fn an_apps_overlay_icon_and_progress_reach_the_dock_and_go_back_to_explorer()
+    -> anyhow::Result<()> {
         // SAFETY: Test-owned COM apartment, windows and taskbar calls.
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -222,12 +272,28 @@ mod tests {
             list.SetOverlayIcon(app, HICON::default(), None)?;
             pump();
             let cleared = image_for(std::iter::once(app.0 as isize)).is_none();
+            // A download's progress, as a browser reports it.
+            list.SetProgressValue(app, 30, 100)?;
+            pump();
+            let progress = progress_for(std::iter::once(app.0 as isize));
+            list.SetProgressState(app, TBPF_PAUSED)?;
+            pump();
+            let paused = progress_for(std::iter::once(app.0 as isize));
+            list.SetProgressState(app, TBPF_NOPROGRESS)?;
+            pump();
+            let finished = progress_for(std::iter::once(app.0 as isize)).is_none();
             stop();
             let _ = DestroyWindow(notify);
             let _ = DestroyWindow(app);
             let image = seen.ok_or_else(|| anyhow::anyhow!("no overlay reached the dock"))?;
             assert!(image.width > 0 && image.height > 0);
             assert!(cleared, "a removed overlay stays");
+            let progress =
+                progress.ok_or_else(|| anyhow::anyhow!("no progress reached the dock"))?;
+            assert_eq!(progress.state, ProgressState::Normal);
+            assert!((progress.fraction - 0.3).abs() < 0.001);
+            assert_eq!(paused.map(|p| p.state), Some(ProgressState::Paused));
+            assert!(finished, "a removed progress bar stays");
         }
         Ok(())
     }
