@@ -109,6 +109,15 @@ fn export_mascot_workout_frames() -> Result<()> {
         .ok_or_else(|| anyhow::anyhow!("set MUELLE_WORKOUT_EXPORT"))?;
     let output = std::path::PathBuf::from(output);
     std::fs::create_dir_all(&output)?;
+    let assets = output.join("assets/mascots");
+    std::fs::create_dir_all(&assets)?;
+    // A tiled atlas avoids the texture-width limit of a 133-frame strip.
+    // Render the complete rig together so a preview cannot detach the palms
+    // from the shaft or inherit a character's resting fists.
+    // Crop the diagnostic tile's empty margins to halve decoded texture memory.
+    let (columns, rows, tile_w, tile_h) = (16u32, 9u32, 100u32, 90u32);
+    let (atlas_w, atlas_h) = (columns * tile_w, rows * tile_h);
+    let mut atlases = vec![vec![0u8; (atlas_w * atlas_h * 4) as usize]; 7];
     use windows::Win32::System::WinRT::{
         CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
         DispatcherQueueOptions,
@@ -163,7 +172,7 @@ fn export_mascot_workout_frames() -> Result<()> {
         for index in 0..=132 {
             dc.BeginDraw();
             dc.SetTransform(&Matrix3x2::translation(0.0, 0.0));
-            dc.Clear(Some(&rgb(0.07, 0.08, 0.10, 1.0)));
+            dc.Clear(Some(&rgb(0.0, 0.0, 0.0, 0.0)));
             for (i, character) in characters.into_iter().enumerate() {
                 frame(&dc, character, index as f32 / 132.0, i as f32 * 144.0, 0.0)?;
             }
@@ -177,10 +186,41 @@ fn export_mascot_workout_frames() -> Result<()> {
                     (size.width * 4) as usize,
                 );
                 for p in line.as_chunks::<4>().0 {
-                    rgba.extend_from_slice(&[p[2], p[1], p[0], p[3]]);
+                    // Direct2D readback is premultiplied; PNG uses straight
+                    // alpha. Unpremultiply the smooth arm/plate edges.
+                    let channel = |value: u8| {
+                        if p[3] == 0 {
+                            0
+                        } else {
+                            ((u32::from(value) * 255 + u32::from(p[3]) / 2) / u32::from(p[3]))
+                                .min(255) as u8
+                        }
+                    };
+                    rgba.extend_from_slice(&[channel(p[2]), channel(p[1]), channel(p[0]), p[3]]);
                 }
             }
             read.Unmap()?;
+            for (pet, atlas) in atlases.iter_mut().enumerate() {
+                for y in 0..size.height {
+                    for x in 0..144 {
+                        if !(22..22 + tile_w).contains(&x) || !(26..26 + tile_h).contains(&y) {
+                            let alpha =
+                                rgba[((y * size.width + pet as u32 * 144 + x) * 4 + 3) as usize];
+                            assert_eq!(
+                                alpha, 0,
+                                "{pet:?}, frame {index}: atlas crop clips the rig"
+                            );
+                        }
+                    }
+                }
+                for y in 0..tile_h {
+                    let from = (((y + 26) * size.width + pet as u32 * 144 + 22) * 4) as usize;
+                    let to = (((index / columns * tile_h + y) * atlas_w + index % columns * tile_w)
+                        * 4) as usize;
+                    atlas[to..to + (tile_w * 4) as usize]
+                        .copy_from_slice(&rgba[from..from + (tile_w * 4) as usize]);
+                }
+            }
             let file = std::fs::File::create(output.join(format!("frame-{index:03}.png")))?;
             let mut encoder = png::Encoder::new(file, size.width, size.height);
             encoder.set_color(png::ColorType::Rgba);
@@ -188,5 +228,30 @@ fn export_mascot_workout_frames() -> Result<()> {
             encoder.write_header()?.write_image_data(&rgba)?;
         }
     }
+    use std::fmt::Write;
+    let mut source =
+        String::from("// Generated from the production workout rig and Direct2D painter.\n");
+    let names = ["crab", "cat", "fox", "capybara", "mochi", "girl", "santa"];
+    for (name, rgba) in names.into_iter().zip(atlases) {
+        let mut encoder = png::Encoder::new(
+            std::fs::File::create(assets.join(format!("{name}-workout.png")))?,
+            atlas_w,
+            atlas_h,
+        );
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header()?.write_image_data(&rgba)?;
+        writeln!(
+            source,
+            "import {name} from \"./assets/mascots/{name}-workout.png\";"
+        )?;
+    }
+    writeln!(
+        source,
+        "\nexport const WORKOUT_ATLAS = {{ columns: {columns}, rows: {rows}, width: {tile_w}, height: {tile_h}, cell: 3, frames: 133, duration: {} }} as const;",
+        workout::DURATION.as_millis()
+    )?;
+    source.push_str("export const WORKOUT_PREVIEWS = { crab, cat, fox, capybara, mochi, girl, santa } as const;\n");
+    std::fs::write(output.join("mascot-workouts.ts"), source)?;
     Ok(())
 }

@@ -129,6 +129,8 @@ the running dock.
 
 ## Build and test
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution requirements and PR evidence.
+
 From the repository root:
 
 ```powershell

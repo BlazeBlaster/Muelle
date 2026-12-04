@@ -132,6 +132,9 @@ aplican al dock en marcha.
 
 ## Compilar y probar
 
+Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para los requisitos de contribución
+y las pruebas que deben acompañar una PR.
+
 Desde la raíz del repositorio:
 
 ```powershell

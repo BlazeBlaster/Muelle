@@ -10,6 +10,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- All seven pet previews in Settings now walk, blink, hop, lift weights and change expression,
+  with a different routine for each character. They use the Dock's own artwork,
+  including its hand-aligned lifting rig, pause outside the visible area and respect reduced motion.
+
 - Fixed Muelle closing by itself every few minutes or hours with a heap
   corruption error (0xC0000374, issue #114). Every crash happened inside
   Windows' UI Automation, while it delivered a property change of a taskbar
@@ -110,6 +114,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- Las siete mascotas de Ajustes ahora caminan, parpadean, saltan, levantan pesas y cambian de
+  expresión, cada una con su propia rutina. Usan los dibujos del Dock, se pausan
+  fuera del área visible y respetan la opción de reducir movimiento. Las pesas
+  usan la misma animación del Dock, con las manos alineadas sobre la barra.
 
 - Se corrigió que Muelle se cerrara solo cada pocos minutos u horas con un
   error de corrupción del heap (0xC0000374, issue #114). Todos los cierres

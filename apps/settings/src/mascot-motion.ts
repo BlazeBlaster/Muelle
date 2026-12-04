@@ -1,4 +1,5 @@
 import type { MascotCharacter } from "./config";
+import { WORKOUT_ATLAS } from "./mascot-workouts";
 
 // Frames are exported in this order from the Dock renderer.
 const POSE = { idle: 0, blink: 1, happy: 2, walk: 3, wave: 4, love: 5, loveStep: 6 } as const;
@@ -66,23 +67,41 @@ export const MASCOT_ROUTINES: Record<MascotCharacter, Routine> = {
 
 export const posePosition = (index: number, frames: number) => `${index / (frames - 1) * 100}% 0`;
 
+export const workoutPosition = (index: number) =>
+  `${index % WORKOUT_ATLAS.columns / (WORKOUT_ATLAS.columns - 1) * 100}% ${Math.floor(index / WORKOUT_ATLAS.columns) / (WORKOUT_ATLAS.rows - 1) * 100}%`;
+
 export function mascotKeyframes(character: MascotCharacter, frames: number) {
   const routine = MASCOT_ROUTINES[character];
+  const start = routine.duration + .4;
+  const end = start + WORKOUT_ATLAS.duration / 1000;
+  const duration = end + .4;
   const beats: Beat[] = [{ at: 0, pose: "happy" }, ...routine.beats,
     { at: routine.duration, x: 0, y: 0, sx: 1, sy: 1, tilt: 0, pose: "happy" }];
   const state = { x: 0, y: 0, sx: 1, sy: 1, tilt: 0, pose: "happy" as Pose };
   const motion: Keyframe[] = [], poses: Keyframe[] = [];
   for (const beat of beats) {
     Object.assign(state, beat);
-    const offset = beat.at / routine.duration;
+    const offset = beat.at / duration;
     motion.push({ offset, transform: `translate3d(${state.x}px, ${state.y}px, 0) rotate(${state.tilt}deg) scale(${state.sx}, ${state.sy})` });
-    poses.push({ offset, backgroundPosition: posePosition(POSE[state.pose], frames), easing: "steps(1, end)" });
+    poses.push({ offset, opacity: 1, backgroundPosition: posePosition(POSE[state.pose], frames), easing: "steps(1, end)" });
   }
-  return { motion, poses, duration: routine.duration * 1000, delay: -routine.phase * routine.duration * 1000 };
+  motion.push({ ...motion.at(-1), offset: 1 });
+  // Swap complete poses: the lifting body has no resting hands underneath.
+  for (const [at, opacity] of [[start, 0], [end, 0], [end + .001, 1], [duration, 1]]) {
+    poses.push({ offset: at / duration, opacity, backgroundPosition: posePosition(POSE.happy, frames), easing: "steps(1, end)" });
+  }
+  const workout: Keyframe[] = [{ offset: 0, opacity: 0, backgroundPosition: workoutPosition(0), easing: "steps(1, end)" }];
+  for (let i = 0; i < WORKOUT_ATLAS.frames; i++) {
+    workout.push({ offset: (start + (end - start) * i / (WORKOUT_ATLAS.frames - 1)) / duration,
+      opacity: 1, backgroundPosition: workoutPosition(i), easing: "steps(1, end)" });
+  }
+  workout.push({ offset: (end + .001) / duration, opacity: 0, backgroundPosition: workoutPosition(0), easing: "steps(1, end)" },
+    { offset: 1, opacity: 0, backgroundPosition: workoutPosition(0), easing: "steps(1, end)" });
+  return { motion, poses, workout, duration: duration * 1000, delay: -routine.phase * duration * 1000 };
 }
 
 /** Browser-owned animation; no JS frame timer or React render loop. */
-export function startMascotPreview(root: HTMLElement, actor: HTMLElement, sprite: HTMLElement, character: MascotCharacter, frames: number) {
+export function startMascotPreview(root: HTMLElement, actor: HTMLElement, sprite: HTMLElement, character: MascotCharacter, frames: number, workout: HTMLElement) {
   if (typeof actor.animate !== "function") return () => {};
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
   const sequence = mascotKeyframes(character, frames);
@@ -99,7 +118,7 @@ export function startMascotPreview(root: HTMLElement, actor: HTMLElement, sprite
     animations = [];
     if (!preference.matches) {
       const timing = { duration: sequence.duration, delay: sequence.delay, iterations: Infinity, fill: "both" as const };
-      animations = [actor.animate(sequence.motion, timing), sprite.animate(sequence.poses, timing)];
+      animations = [actor.animate(sequence.motion, timing), sprite.animate(sequence.poses, timing), workout.animate(sequence.workout, timing)];
     }
     updatePlayback();
   };
