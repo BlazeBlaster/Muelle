@@ -18,8 +18,8 @@ use super::{
     App, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK, CMD_FORGET_RECENT, CMD_HIDE_FIXED,
     CMD_JUMP, CMD_OPEN, CMD_QUIT_APP, CMD_QUIT_DOCK, CMD_REMOVE_FOLDER, CMD_REVEAL,
     CMD_RUN_AS_ADMIN, CMD_SETTINGS, CMD_SHOW_DESKTOP, CMD_TASK_MANAGER, CMD_TASKBAR_SETTINGS,
-    CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN, CMD_UNGROUP, CMD_WINDOW, MAIN_WINDOW, MENU_TITLE_CHARS,
-    MENU_WINDOWS, MenuRequest, MenuTarget, Outside, Role, Stage,
+    CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN, CMD_UNGROUP, CMD_WINDOW, CMD_WINDOWS_SETTINGS, MAIN_WINDOW,
+    MENU_TITLE_CHARS, MENU_WINDOWS, MenuRequest, MenuTarget, Outside, Role, Stage,
     events::menu_bar_refresh,
     lifecycle::{main_window, request_quit},
     preferences::{
@@ -304,6 +304,7 @@ impl App {
                     MenuItem::Separator,
                     MenuItem::action(CMD_TASK_MANAGER, text().task_manager),
                     MenuItem::action(CMD_TASKBAR_SETTINGS, text().taskbar_settings),
+                    MenuItem::action(CMD_WINDOWS_SETTINGS, text().windows_settings),
                     MenuItem::Separator,
                     MenuItem::action(CMD_SETTINGS, text().settings),
                     MenuItem::Separator,
@@ -496,6 +497,7 @@ impl App {
                 CMD_SHOW_DESKTOP => Ok(Some(Outside::ShowDesktop)),
                 CMD_TASK_MANAGER => Ok(Some(Outside::Open("taskmgr.exe".into()))),
                 CMD_TASKBAR_SETTINGS => Ok(Some(Outside::Open("ms-settings:taskbar".into()))),
+                CMD_WINDOWS_SETTINGS => Ok(Some(Outside::Open("ms-settings:".into()))),
                 CMD_SETTINGS => Ok(Some(Outside::OpenSettings)),
                 _ => Ok(None),
             };

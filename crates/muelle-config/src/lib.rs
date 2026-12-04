@@ -3,7 +3,7 @@
 use std::{
     env,
     fs::{self, File, TryLockError},
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
@@ -17,19 +17,19 @@ pub const CURRENT_VERSION: u32 = 1;
 /// Error reading or saving the configuration.
 #[derive(Debug, Error)]
 pub enum ConfigError {
-    #[error("no se pudo acceder a `{path}`: {source}")]
+    #[error("could not access `{path}`: {source}")]
     Io {
         path: PathBuf,
         #[source]
         source: io::Error,
     },
-    #[error("`{path}` no es una configuración válida: {source}")]
+    #[error("`{path}` is not a valid configuration: {source}")]
     Parse {
         path: PathBuf,
         #[source]
         source: serde_json::Error,
     },
-    #[error("no se pudo serializar la configuración")]
+    #[error("could not serialize the configuration")]
     Serialize(#[from] serde_json::Error),
 }
 
@@ -628,7 +628,10 @@ pub fn load(path: &Path) -> Result<Option<Config>, ConfigError> {
             });
         }
     };
-    serde_json::from_str(&text)
+    // Notepad on older Windows 10 and PowerShell 5.1's UTF8 encoding start the
+    // file with a byte order mark, which is not JSON.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    serde_json::from_str(text)
         .map(|config: Config| Some(config.sanitized()))
         .map_err(|source| ConfigError::Parse {
             path: path.to_owned(),
@@ -649,7 +652,22 @@ pub fn update(
     edit: impl FnOnce(Option<Config>) -> Result<Config, ConfigError>,
 ) -> Result<Config, ConfigError> {
     let _lock = lock_for_write(path)?;
-    let config = edit(load(path)?)?.sanitized();
+    let saved = match load(path) {
+        Ok(saved) => saved,
+        // An unreadable file made every later save fail, so no setting could
+        // change again (issue #98). Keep it for repair; start from defaults.
+        Err(ConfigError::Parse { .. }) => {
+            fs::rename(path, path.with_extension("json.corrupt")).map_err(|source| {
+                ConfigError::Io {
+                    path: path.to_owned(),
+                    source,
+                }
+            })?;
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    let config = edit(saved)?.sanitized();
     write_config(path, &config)?;
     Ok(config)
 }
@@ -708,7 +726,7 @@ fn lock_for_write(path: &Path) -> Result<File, ConfigError> {
             Err(TryLockError::WouldBlock) => {
                 return Err(io_error(io::Error::new(
                     io::ErrorKind::WouldBlock,
-                    "Ajustes y el dock están guardando la configuración",
+                    "Settings and the Dock are both saving the configuration",
                 )));
             }
             Err(TryLockError::Error(error)) => return Err(io_error(error)),
@@ -722,7 +740,14 @@ fn write_config(path: &Path, config: &Config) -> Result<(), ConfigError> {
         source,
     };
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, serde_json::to_string_pretty(config)?).map_err(io_error)?;
+    let text = serde_json::to_string_pretty(config)?;
+    // Reach the disk before the rename publishes it: after a power cut, a
+    // renamed file whose data was still cached can come back empty or zeroed.
+    let mut file = File::create(&temporary).map_err(io_error)?;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(io_error)?;
+    drop(file);
     let start = Instant::now();
     loop {
         match fs::rename(&temporary, path) {
@@ -1174,6 +1199,49 @@ mod tests {
         assert_eq!(load(&path)?, Some(initial));
         drop(reader);
         assert!(update_preferences(&path, patch())?.weather);
+        Ok(())
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_make_a_valid_file_unreadable() -> Result<(), ConfigError> {
+        // Notepad on older Windows 10 and PowerShell 5.1's UTF8 encoding add one.
+        let path = scratch("bom");
+        save(&path, &Config::default())?;
+        let text = fs::read_to_string(&path).map_err(|source| ConfigError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        fs::write(&path, format!("\u{feff}{text}")).map_err(|source| ConfigError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        assert_eq!(load(&path)?, Some(Config::default()));
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_file_is_set_aside_instead_of_blocking_every_save()
+    -> Result<(), Box<dyn std::error::Error>> {
+        // Issue #98: an empty or zero-filled file (as a power cut can leave)
+        // made every later save fail, so no setting could ever change.
+        for (name, broken) in [
+            ("empty", Vec::new()),
+            ("zeros", vec![0u8; 512]),
+            ("garbage", b"{\"iconSize\": 4".to_vec()),
+        ] {
+            let path = scratch(&format!("unreadable-{name}"));
+            fs::create_dir_all(path.parent().ok_or("parent")?)?;
+            fs::write(&path, &broken)?;
+            assert!(matches!(load(&path), Err(ConfigError::Parse { .. })));
+            let saved = update_preferences(
+                &path,
+                serde_json::Map::from_iter([("iconSize".into(), 64.into())]),
+            )?;
+            assert_eq!(saved.icon_size, 64);
+            assert_eq!(load(&path)?, Some(saved));
+            // The unreadable copy is kept for repair, never deleted.
+            assert_eq!(fs::read(path.with_extension("json.corrupt"))?, broken);
+        }
         Ok(())
     }
 

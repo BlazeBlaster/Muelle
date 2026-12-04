@@ -415,7 +415,7 @@ pub fn taskbar_buttons() -> TaskbarButtons {
 
 #[cfg(test)]
 mod tests {
-    use super::search_icon_visible;
+    use super::{battery_percentage_for, search_icon_visible};
 
     #[test]
     fn shows_search_icon_only_when_windows_displays_a_separate_icon() {
@@ -424,6 +424,25 @@ mod tests {
         assert!(!search_icon_visible(Some(2)));
         assert!(search_icon_visible(Some(3)));
         assert!(search_icon_visible(None));
+    }
+
+    #[test]
+    fn windows_10_shows_battery_percentage_without_reading_an_unsupported_preference() {
+        assert!(battery_percentage_for(false, || {
+            panic!("Windows 10 has no native percentage visibility preference")
+        }));
+    }
+
+    #[test]
+    fn windows_11_preserves_the_native_battery_percentage_choice_and_default() {
+        for (preference, expected) in [
+            (None, false),
+            (Some(0), false),
+            (Some(1), true),
+            (Some(2), true),
+        ] {
+            assert_eq!(battery_percentage_for(true, || preference), expected);
+        }
     }
 }
 
@@ -434,12 +453,20 @@ pub fn taskbar_badges_enabled() -> bool {
     dword(ADVANCED, "TaskbarBadges").unwrap_or(1) != 0
 }
 
-/// Windows Settings → System → Power & battery → Battery percentage.
-/// Missing or unreadable means off, matching the Windows default. Read-only:
-/// the user's preference remains owned by Windows, including on older builds.
+/// Windows 10 has no native percentage visibility setting: show the percentage
+/// automatically. Windows 11 follows its own setting, with missing/unreadable
+/// meaning off. This only controls the label; a valid battery is still required.
 #[must_use]
 pub fn battery_percentage_enabled() -> bool {
-    dword(ADVANCED, "IsBatteryPercentageEnabled").is_some_and(|value| value != 0)
+    battery_percentage_for(crate::system::is_windows_11(), || {
+        dword(ADVANCED, "IsBatteryPercentageEnabled")
+    })
+}
+
+fn battery_percentage_for(windows_11: bool, read: impl FnOnce() -> Option<u32>) -> bool {
+    // Short-circuit the unsupported read. Reuse the existing battery snapshot
+    // and cached OS detection; no extra power queries, watcher or timer.
+    !windows_11 || read().is_some_and(|value| value != 0)
 }
 
 /// Reports changes to the user's taskbar preferences, including the battery

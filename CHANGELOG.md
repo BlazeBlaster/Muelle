@@ -10,6 +10,19 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Settings can save again when `config.json` became unreadable (issue #98).
+  An empty, zero-filled or otherwise broken file made every save fail, so no
+  setting could change. The broken file is now kept as `config.json.corrupt`
+  and the save starts from the defaults. A byte order mark (added by older
+  Notepad and PowerShell 5.1) no longer makes a valid file unreadable, and
+  saves reach the disk before replacing the file, so a power cut cannot leave
+  it empty. The error details no longer mix Spanish into other languages: they
+  are in English, like the Windows messages they include.
+
+- Windows 10 shows the laptop battery percentage in the menu bar automatically
+  (issue #112). Windows 11 keeps following its native percentage preference.
+  No new Settings switch or battery polling is added.
+
 - Dock icons show the progress bars apps put on their taskbar button: a
   download in a browser, a copy in Explorer, an installer. The bar runs along
   the bottom of the icon, green while working, yellow when paused and red on
@@ -76,6 +89,20 @@ copia la sección de la versión que se publica a la release de GitHub.
   space. With no room it waits hidden, without polling or a running action timer.
 
 ### Español
+
+- Ajustes vuelve a poder guardar cuando `config.json` quedó ilegible (issue
+  #98). Un archivo vacío, lleno de ceros o dañado hacía fallar todos los
+  guardados, así que ningún ajuste se podía cambiar. Ahora el archivo dañado
+  se conserva como `config.json.corrupt` y el guardado parte de los valores
+  por defecto. Una marca BOM (la añaden el Bloc de notas antiguo y PowerShell
+  5.1) ya no impide leer un archivo válido, y cada guardado llega al disco
+  antes de reemplazar el archivo, así que un apagón no puede dejarlo vacío.
+  Los detalles del error ya no mezclan español con otros idiomas: están en
+  inglés, como los mensajes de Windows que incluyen.
+
+- Windows 10 muestra automáticamente el porcentaje de batería del portátil
+  en la barra superior (issue #112). Windows 11 conserva su preferencia nativa.
+  No se añaden interruptores ni consultas periódicas de batería.
 
 - Los iconos del Dock muestran las barras de progreso que las apps ponen en
   su botón de la barra de tareas: una descarga en el navegador, una copia en

@@ -28,6 +28,7 @@ pub(super) const TEXT: Strings = Strings {
     show_desktop: "Показать &рабочий стол",
     task_manager: "&Диспетчер задач",
     taskbar_settings: "Параметры &панели задач",
+    windows_settings: "&Параметры Windows",
     usage_title: "Использование ИИ",
     usage_refresh: "Обновить",
     usage_refreshing: "Обновление…",

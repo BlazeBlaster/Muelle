@@ -21,6 +21,7 @@ pub(super) const TEXT: Strings = Strings {
     show_desktop: "Mostrar área de &trabalho",
     task_manager: "&Gerenciador de Tarefas",
     taskbar_settings: "Configurações da &barra de tarefas",
+    windows_settings: "&Configurações do Windows",
     usage_title: "Uso de IA",
     usage_refresh: "Atualizar",
     usage_refreshing: "Atualizando…",
