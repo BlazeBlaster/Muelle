@@ -10,6 +10,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+### Español
+
+## [0.1.31]
+
+### English
+
 - A hidden Dock now comes out while an app asks for attention (a new message,
   for example), so its bounce and badge can be seen, and hides again when the
   bounce ends (#120). Not over full-screen apps or during Alt+Tab.
