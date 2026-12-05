@@ -446,7 +446,8 @@ impl MenuBar {
         if self.panel_exit.is_some() {
             return Ok(());
         }
-        if self.visible && system::animations_enabled()
+        if self.visible
+            && system::animations_enabled()
             && let Some(visual) = self.panel_visual.clone()
         {
             self.panel_epoch = self.panel_epoch.wrapping_add(1);
@@ -499,7 +500,8 @@ impl MenuBar {
                 Ok(())
             }));
             let ended = batch.End();
-            if started.is_ok() && ended.is_ok()
+            if started.is_ok()
+                && ended.is_ok()
                 && let Ok(completed) = completed
             {
                 self.panel_exit = Some(ExitAnimation { batch, completed });

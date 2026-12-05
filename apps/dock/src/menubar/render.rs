@@ -611,8 +611,14 @@ impl MenuBar {
             let theme = look.popup_theme();
             let panel_group = c.CreateContainerVisual()?;
             let panel_layers = panel_group.Children()?;
-            let content =
-                popup_surface(gfx, theme, &panel_layers, geometry, height, px(PANEL_RADIUS))?;
+            let content = popup_surface(
+                gfx,
+                theme,
+                &panel_layers,
+                geometry,
+                height,
+                px(PANEL_RADIUS),
+            )?;
             match kind {
                 Island::Music => {
                     if let Some(track) = &look.track {
