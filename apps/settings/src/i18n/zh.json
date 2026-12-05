@@ -75,6 +75,8 @@
   "islandStyleBubble": "气泡",
   "islandHoverExpand": "悬停展开",
   "islandHoverExpandHint": "将指针停留在刘海或气泡上时自动展开。",
+  "musicVisualizer": "音乐可视化",
+  "musicVisualizerHint": "播放时在曲目标题旁显示动态均衡器条。",
   "accessoryBattery": "配件电量",
   "accessoryBatteryHint": "显示兼容鼠标和耳机的电量。",
   "menuBarSystemMonitor": "系统监视器",

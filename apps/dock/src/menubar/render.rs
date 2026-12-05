@@ -30,7 +30,7 @@ use super::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
         draw_bubble_player, draw_bubble_usage, draw_compact_player, draw_compact_usage,
         island_providers, island_surface, panel_span, popup_surface, prepare_bubble_music,
-        trigger_layout,
+        prepare_notch_music_width, trigger_layout_sized,
     },
     paint::add_visual,
     window::{HitZones, set_hit_zones},
@@ -466,15 +466,23 @@ impl MenuBar {
         } else {
             None
         };
+        let has_usage = look.active_providers.any();
+        let notch_music_width = if style == IslandStyle::Notch
+            && let Some(track) = &look.track
+        {
+            Some(prepare_notch_music_width(gfx, look, track, has_usage)?)
+        } else {
+            None
+        };
         let triggers = match style {
-            IslandStyle::Notch => trigger_layout(
+            IslandStyle::Notch => trigger_layout_sized(
                 Span {
                     left: left_end + px(8.0),
                     right: right_start - px(8.0),
                 },
                 width / 2.0,
                 look.scale,
-                look.track.is_some(),
+                notch_music_width,
                 look.active_providers.count(),
             ),
             IslandStyle::Bubble => bubble_trigger_layout(
@@ -546,6 +554,8 @@ impl MenuBar {
                                 compact_height,
                                 track,
                                 cover.as_ref(),
+                                look.widgets.music_visualizer,
+                                has_usage,
                             )?,
                             IslandStyle::Bubble => {
                                 if let Some(prepared) = &prepared_music {
