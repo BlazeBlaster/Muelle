@@ -76,7 +76,7 @@
   "islandHoverExpand": "التوسيع عند التمرير",
   "islandHoverExpandHint": "يفتح الشق أو الفقاعة عند وضع المؤشر فوقه.",
   "musicVisualizer": "مُؤثّر الموسيقى",
-  "musicVisualizerHint": "عرض أشرطة معادل متحركة بجانب عنوان المقطع أثناء التشغيل.",
+  "musicVisualizerHint": "تتبع الأشرطة مستوى مخرج الصوت الافتراضي أثناء التشغيل.",
   "accessoryBattery": "بطارية الملحقات",
   "accessoryBatteryHint": "يعرض شحن الماوس وسماعات الرأس المتوافقة.",
   "menuBarSystemMonitor": "مراقب النظام",

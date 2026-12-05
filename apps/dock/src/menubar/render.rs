@@ -38,6 +38,7 @@ use super::{
 
 impl MenuBar {
     pub(super) fn build(&mut self, gfx: &Gfx, look: &Look) -> Result<()> {
+        self.music_bars.clear();
         let c = &gfx.compositor;
         let scale = look.scale;
         let px = |logical: f32| (logical * scale).round();
@@ -546,17 +547,17 @@ impl MenuBar {
                 Island::Music => {
                     if let Some(track) = &look.track {
                         match style {
-                            IslandStyle::Notch => draw_compact_player(
-                                gfx,
-                                &content,
-                                geometry,
-                                geometry.width,
-                                compact_height,
-                                track,
-                                cover.as_ref(),
-                                look.widgets.music_visualizer,
-                                has_usage,
-                            )?,
+                            IslandStyle::Notch => {
+                                self.music_bars = draw_compact_player(
+                                    gfx,
+                                    &content,
+                                    geometry,
+                                    compact_height,
+                                    track,
+                                    cover.as_ref(),
+                                    look,
+                                )?;
+                            }
                             IslandStyle::Bubble => {
                                 if let Some(prepared) = &prepared_music {
                                     draw_bubble_player(

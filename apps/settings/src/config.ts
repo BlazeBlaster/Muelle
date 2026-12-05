@@ -77,7 +77,7 @@ export interface Config {
   menuBarSmartHide?: boolean;
   aiUsage: boolean;
   menuBarMusic: boolean;
-  /** Animated equalizer bars next to the track title in the menu bar island. */
+  /** Recent default-output levels beside the track title; opt-in, without PCM capture. */
   menuBarMusicVisualizer?: boolean;
   menuBarIslandStyle: IslandStyle;
   /** Expand the music or AI usage island automatically on pointer hover. */

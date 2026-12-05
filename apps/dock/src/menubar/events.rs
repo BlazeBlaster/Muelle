@@ -87,14 +87,18 @@ impl MenuBar {
     }
 
     /// Ordinary audio notifications do not requery network, registry, providers
-    /// or clock. Route changes only notify the accessory worker, preserving USB
-    /// readings, discovery watchers and their query rate limits.
+    /// or clock. Route changes rebind the optional peak meter and notify the
+    /// accessory worker, preserving USB readings and discovery rate limits.
     pub fn audio_changed(&mut self, gfx: &Gfx) -> Result<()> {
         let volume = self.audio.as_mut().and_then(AudioWatch::volume);
-        if self
+        let route_changed = self
             .audio
             .as_ref()
-            .is_some_and(AudioWatch::take_default_changed)
+            .is_some_and(AudioWatch::take_default_changed);
+        if route_changed && let Some(meter) = &self.music_meter {
+            meter.rebind();
+        }
+        if route_changed
             && self.accessories_enabled
             && let Some(monitor) = &self.accessories
         {
@@ -116,6 +120,15 @@ impl MenuBar {
             if let Some(look) = &mut self.look {
                 look.status.volume = volume;
             }
+            // Zero/nonzero can change within the same speaker-glyph step.
+            // Copies must not keep the meter alive with an older precise level.
+            for mirror in &mut self.mirrors {
+                mirror.status.volume = volume;
+                if let Some(look) = &mut mirror.look {
+                    look.status.volume = volume;
+                }
+            }
+            self.sync_music_meter();
             return Ok(());
         }
         // Availability, mute and speaker-glyph changes affect layout, but do
@@ -601,6 +614,7 @@ impl MenuBar {
         }
         if self.look.as_ref() == Some(&look) {
             self.sync_mirrors(gfx);
+            self.sync_music_meter();
             return Ok(());
         }
         let moment = self
@@ -617,6 +631,7 @@ impl MenuBar {
         }
         self.look = Some(look);
         self.sync_mirrors(gfx);
+        self.sync_music_meter();
         self.progress_tick(gfx)?;
         if let Some((provider, act)) = moment
             && let Some(&(_, x)) = self.usage_anchors.iter().find(|(p, _)| *p == provider)

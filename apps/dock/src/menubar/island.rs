@@ -2,17 +2,15 @@
 //! bar and its copies.
 
 use anyhow::Result;
-use muelle_shell::system;
 use windows::{
-    Foundation::TimeSpan,
     UI::{
         Color,
         Composition::{
-            AnimationIterationBehavior, CompositionBrush, CompositionSurfaceBrush, Compositor,
-            SpriteVisual, VisualCollection,
+            CompositionBrush, CompositionSurfaceBrush, Compositor, ShapeVisual, SpriteVisual,
+            VisualCollection,
         },
     },
-    core::{Interface, h},
+    core::Interface,
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -716,21 +714,23 @@ pub(super) fn prepare_notch_music_width(
     let right_pad = if has_usage { px(12.0) } else { px(22.0) };
     let max_text = (px(214.0) - left_pad - side - text_gap - viz_room - right_pad).max(px(18.0));
     let label = gfx.text_brush_fitted(track_title(track), look.scale, 11.5, true, ink, max_text)?;
-    Ok((left_pad + side + text_gap + label.width + viz_room + right_pad)
-        .clamp(px(100.0), px(214.0))
-        .ceil())
+    Ok(
+        (left_pad + side + text_gap + label.width + viz_room + right_pad)
+            .clamp(px(100.0), px(214.0))
+            .ceil(),
+    )
 }
 
-/// Draws 4 rounded vertical equalizer bars animated purely on the GPU
-/// compositor (0% CPU) while playing, or resting subtly when paused.
-fn draw_music_visualizer(
+/// Four recent output peaks. The worker only changes their scale; there is no
+/// fabricated animation, PCM capture or per-frame visual-tree rebuild.
+pub(super) fn draw_music_visualizer(
     gfx: &Gfx,
     layers: &VisualCollection,
     geometry: IslandGeometry,
     left: f32,
     height: f32,
     playing: bool,
-) -> Result<()> {
+) -> Result<Vec<ShapeVisual>> {
     let c = &gfx.compositor;
     let px = |v| geometry.px(v);
     let bar_w = px(2.0).max(2.0);
@@ -743,20 +743,8 @@ fn draw_music_visualizer(
         rgba(255, 255, 255, if playing { 225 } else { 110 })
     };
     let brush = c.CreateColorBrushWithColor(color)?;
-    let ease =
-        c.CreateCubicBezierEasingFunction(Vector2::new(0.45, 0.05), Vector2::new(0.55, 0.95))?;
-    let animate = playing && system::animations_enabled();
-
-    // Organic staggered durations (ms) and peak/trough heights per bar.
-    let specs: [(i64, f32, f32, f32); 4] = [
-        (520, 0.30, 0.95, 0.45),
-        (410, 0.85, 0.25, 1.00),
-        (590, 0.40, 1.00, 0.30),
-        (460, 0.70, 0.32, 0.88),
-    ];
-
-    for (i, (dur_ms, k0, k1, k2)) in specs.into_iter().enumerate() {
-        let x = left + i as f32 * (bar_w + bar_gap);
+    let mut bars = Vec::with_capacity(4);
+    for i in 0..4 {
         let rect = c.CreateRoundedRectangleGeometry()?;
         rect.SetSize(Vector2::new(bar_w, max_h))?;
         rect.SetCornerRadius(Vector2::new(bar_w * 0.5, bar_w * 0.5))?;
@@ -764,47 +752,34 @@ fn draw_music_visualizer(
         shape.SetFillBrush(&brush)?;
         let visual = c.CreateShapeVisual()?;
         visual.SetSize(Vector2::new(bar_w, max_h))?;
-        visual.SetOffset(Vector3::new(x, top, 0.0))?;
+        visual.SetOffset(Vector3::new(left + i as f32 * (bar_w + bar_gap), top, 0.0))?;
         visual.SetCenterPoint(Vector3::new(bar_w * 0.5, max_h * 0.5, 0.0))?;
         visual.Shapes()?.Append(&shape)?;
-        if animate {
-            let anim = c.CreateScalarKeyFrameAnimation()?;
-            anim.SetDuration(TimeSpan {
-                Duration: dur_ms * 10_000,
-            })?;
-            anim.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-            anim.InsertKeyFrame(0.0, k0)?;
-            anim.InsertKeyFrameWithEasingFunction(0.35, k1, &ease)?;
-            anim.InsertKeyFrameWithEasingFunction(0.70, k2, &ease)?;
-            anim.InsertKeyFrameWithEasingFunction(1.0, k0, &ease)?;
-            visual.StartAnimation(h!("Scale.Y"), &anim)?;
-        } else {
-            let rest = if playing { k1 } else { 0.26 };
-            visual.SetScale(Vector3::new(1.0, rest, 1.0))?;
-        }
+        visual.SetScale(Vector3::new(1.0, 0.2, 1.0))?;
         layers.InsertAtTop(&visual)?;
+        bars.push(visual);
     }
-    Ok(())
+    Ok(bars)
 }
 
 pub(super) fn draw_compact_player(
     gfx: &Gfx,
     layers: &VisualCollection,
     geometry: IslandGeometry,
-    width: f32,
     height: f32,
     track: &Track,
     cover: Option<&CompositionSurfaceBrush>,
-    visualizer: bool,
-    has_usage: bool,
-) -> Result<()> {
+    look: &Look,
+) -> Result<Vec<ShapeVisual>> {
+    let width = geometry.width;
+    let has_usage = look.active_providers.any();
     let c = &gfx.compositor;
     let px = |v| geometry.px(v);
     let ink = geometry.ink();
     let side = px(18.0).min(height).min(width);
     let x = px(23.0) + side;
     let right_pad = if has_usage { px(12.0) } else { px(22.0) };
-    let viz_room = if visualizer && width >= x + right_pad + px(28.0) {
+    let viz_room = if look.widgets.music_visualizer && width >= x + right_pad + px(28.0) {
         px(VISUALIZER_ROOM)
     } else {
         0.0
@@ -849,9 +824,9 @@ pub(super) fn draw_compact_player(
     if viz_room > 0.0 {
         let viz_w = px(14.0);
         let viz_left = width - right_pad - viz_w;
-        let _ = draw_music_visualizer(gfx, layers, geometry, viz_left, height, track.playing);
+        return draw_music_visualizer(gfx, layers, geometry, viz_left, height, track.playing);
     }
-    Ok(())
+    Ok(Vec::new())
 }
 
 pub(super) struct BubbleMusic {

@@ -46,6 +46,8 @@ en desarrollo activo.
   batería, red, papelera y un saludo cada día. Elige el cangrejo de Claude, un
   gato, un zorro, un capibara, un mochi o una chica; el recordatorio de
   descanso es opcional y viene desactivado.
+- Barras musicales opcionales con niveles recientes de la salida de audio
+  predeterminada; sin capturar audio ni consultar en pausa, ocultas o con la salida silenciada.
 - Porcentaje de batería de ratones y auriculares compatibles. Se activa en
   Ajustes → Barra superior → *Mostrar batería de accesorios*; viene desactivado.
 - Barra superior con la app en primer plano, hora, red, volumen y batería, el idioma

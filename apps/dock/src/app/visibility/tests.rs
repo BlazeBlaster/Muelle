@@ -68,6 +68,7 @@ impl Fixture {
             gfx,
             target,
             appbar: None,
+            dock_mirrors: Vec::new(),
             taskbar_worker: None,
             taskbar_retry: false,
             taskbar_attempts: 0,

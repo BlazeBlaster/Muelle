@@ -230,10 +230,9 @@ impl App {
                 .dock_mirrors
                 .iter()
                 .any(|mirror| mirror.screen == monitor.screen)
+                && let Ok(mirror) = DockMirror::create(&self.gfx, monitor.screen)
             {
-                if let Ok(mirror) = DockMirror::create(&self.gfx, monitor.screen) {
-                    self.dock_mirrors.push(mirror);
-                }
+                self.dock_mirrors.push(mirror);
             }
         }
         for index in 0..self.dock_mirrors.len() {
@@ -573,12 +572,7 @@ impl App {
         let mut point = POINT::default();
         unsafe { GetCursorPos(&mut point).ok()? };
         let (along, _) = stage.to_dock(point);
-        let state = magnify(
-            &stage.layout,
-            along,
-            mirror.amount.value,
-            &stage.magnifier,
-        );
+        let state = magnify(&stage.layout, along, mirror.amount.value, &stage.magnifier);
         let idx = state.icon_at(&stage.layout, along, stage.gap)?;
         (idx < self.entries.len()).then_some((idx, point))
     }
@@ -596,7 +590,11 @@ impl App {
             Role::Start => Some(Outside::OpenStart),
             Role::Window => window_of(&id).and_then(|w| self.activating(vec![w])),
             Role::Folder | Role::Trash | Role::Shortcuts => Some(Outside::Open(id)),
-            Role::Group => entry.members.first().cloned().and_then(|first| self.click_app(first)),
+            Role::Group => entry
+                .members
+                .first()
+                .cloned()
+                .and_then(|first| self.click_app(first)),
         })
     }
 

@@ -179,6 +179,8 @@ impl MenuBar {
                 .then(|| media::Watch::start(hwnd, MEDIA_CHANGED))
                 .flatten(),
             media_enabled,
+            music_bars: Vec::new(),
+            music_meter: None,
             cover: None,
             volume_drag: None,
             seek_gesture: None,
@@ -463,6 +465,7 @@ impl MenuBar {
         self.audio = bar.audio.take();
         self.usage = bar.usage.take();
         self.tray = bar.tray.take();
+        self.sync_music_meter();
         result
     }
 
@@ -659,6 +662,7 @@ impl MenuBar {
 
 impl Drop for MenuBar {
     fn drop(&mut self) {
+        self.music_meter = None;
         self.tray_registry = None;
         self.tray = None;
         self.keyboard = None;

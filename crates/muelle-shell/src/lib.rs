@@ -1,6 +1,7 @@
 pub mod accessories;
 pub mod app_badges;
 pub mod appbar;
+pub mod audio_meter;
 pub mod autostart;
 pub mod browser_profiles;
 mod command_line;

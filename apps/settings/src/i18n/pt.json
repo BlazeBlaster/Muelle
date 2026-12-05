@@ -76,7 +76,7 @@
   "islandHoverExpand": "Expandir ao passar o cursor",
   "islandHoverExpandHint": "Abre o recorte ou bolha ao repousar o cursor sobre ele.",
   "musicVisualizer": "Visualizador de música",
-  "musicVisualizerHint": "Mostra barras de equalizador animadas ao lado do título durante a reprodução.",
+  "musicVisualizerHint": "As barras acompanham o nível da saída de áudio padrão durante a reprodução.",
   "accessoryBattery": "Bateria de acessórios",
   "accessoryBatteryHint": "Mostra a carga de mouses e fones compatíveis.",
   "menuBarSystemMonitor": "Monitor do sistema",

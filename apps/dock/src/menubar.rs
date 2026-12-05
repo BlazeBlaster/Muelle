@@ -21,6 +21,7 @@ mod events;
 mod island;
 mod keyboard;
 mod lifecycle;
+mod music_visualizer;
 mod paint;
 mod panels;
 mod render;
@@ -48,7 +49,8 @@ use std::{
 use windows::{
     UI::Composition::{
         CompositionBrush, CompositionRoundedRectangleGeometry, CompositionScopedBatch,
-        CompositionSurfaceBrush, ContainerVisual, Desktop::DesktopWindowTarget, SpriteVisual,
+        CompositionSurfaceBrush, ContainerVisual, Desktop::DesktopWindowTarget, ShapeVisual,
+        SpriteVisual,
     },
     Win32::{
         Foundation::{HWND, POINT, RECT},
@@ -88,6 +90,7 @@ const VOLUME_CAPTURE_LOST: u32 = WM_APP + 31;
 const AUDIO_CHANGED: u32 = WM_APP + 32;
 const AUDIO_TICK: u32 = WM_APP + 33;
 const BLUETOOTH_CHANGED: u32 = WM_APP + 34;
+const MUSIC_LEVELS_CHANGED: u32 = WM_APP + 54;
 const MUSIC_FOCUS_LOST: u32 = WM_APP + 35;
 const VOLUME_TIMER: usize = 4;
 const PROGRESS_TIMER: usize = 5;
@@ -208,7 +211,7 @@ pub struct MenuBarWidgets {
     pub island_style: IslandStyle,
     /// Expand the music or AI usage island on hover (`Config::menu_bar_island_hover_expand`).
     pub island_hover_expand: bool,
-    /// Animated equalizer bars in the compact music trigger (`Config::menu_bar_music_visualizer`).
+    /// Recent output levels in the compact music trigger (`Config::menu_bar_music_visualizer`).
     pub music_visualizer: bool,
     /// The notification bell at the right end (`Config::menu_bar_notifications`).
     pub notifications: bool,
@@ -607,6 +610,8 @@ pub struct MenuBar {
     /// its last one (see `TRACK_GAP`).
     track_gone_since: Option<Instant>,
     /// "Show what is playing": off, nothing listens to media sessions.
+    music_bars: Vec<ShapeVisual>,
+    music_meter: Option<muelle_shell::audio_meter::Watch>,
     media_enabled: bool,
     cover: Option<(
         Option<Arc<muelle_shell::icons::IconImage>>,

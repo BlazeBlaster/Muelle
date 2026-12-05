@@ -534,6 +534,7 @@ impl MenuBar {
     /// Positions the window and reserves (or frees) its strip of the screen.
     pub(super) fn place(&mut self) -> Result<()> {
         self.sync_progress_watch();
+        self.sync_music_meter();
         let bounds = self.bounds;
         let bar_height = bounds.bottom - bounds.top;
         if bar_height <= 0 {

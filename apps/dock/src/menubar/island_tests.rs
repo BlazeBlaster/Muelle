@@ -1,5 +1,55 @@
 use super::*;
 
+#[test]
+#[ignore = "Native Composition objects only; no visible window, player commands or audio capture"]
+fn native_music_levels_update_existing_bars_without_rebuilding() -> Result<()> {
+    use windows::Win32::System::WinRT::{
+        CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+        DispatcherQueueOptions,
+    };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        for light in [false, true] {
+            let root = gfx.compositor.CreateContainerVisual()?;
+            let layers = root.Children()?;
+            let bars = island::draw_music_visualizer(
+                &gfx,
+                &layers,
+                IslandGeometry {
+                    left: 0.0,
+                    top: 0.0,
+                    width: 214.0 * scale,
+                    scale,
+                    light,
+                },
+                10.0,
+                28.0 * scale,
+                true,
+            )?;
+            assert_eq!(layers.Count()?, 4);
+            for _ in 0..100 {
+                music_visualizer::paint_levels(&bars, [0, 8, 16, 32])?;
+                for (bar, expected) in bars.iter().zip([0.2, 0.4, 0.6, 1.0]) {
+                    assert!((bar.Scale()?.Y - expected).abs() < 0.0001);
+                }
+                music_visualizer::paint_levels(&bars, [0; 4])?;
+            }
+            assert_eq!(layers.Count()?, 4, "level events must not add visuals");
+            for bar in &bars {
+                assert_eq!(bar.Scale()?.Y, 0.2);
+            }
+        }
+    }
+    Ok(())
+}
+
 use anyhow::Result;
 use muelle_config::{IslandStyle, Language};
 use muelle_shell::{

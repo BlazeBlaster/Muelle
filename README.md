@@ -46,6 +46,8 @@
   Liquid Glass; plus a wallpaper gallery with optional automatic changes.
   Previews are bundled; originals download once and Windows handles rotation offline.
 - An optional system monitor in the menu bar: CPU, memory and network speed.
+- Optional music bars follow recent levels of the default audio output; no
+  audio capture, and no sampling while paused, hidden or muted.
 - A pixel-art mascot for moments worth it: AI plans, the battery, the network,
   the recycle bin and a daily hello. Santa is the default; Claude's crab, a cat,
   a fox, a capybara, a mochi and a girl remain available. Saved choices are kept;

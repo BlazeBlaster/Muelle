@@ -304,6 +304,9 @@ impl App {
                 if let Some(bar) = self.menubar.as_mut().and_then(|bar| bar.bar_mut(id)) {
                     bar.edge_rested(&self.gfx, point)?;
                 }
+                if let Some(bar) = &mut self.menubar {
+                    bar.sync_music_meter();
+                }
             }
             Reveal::Ready(EdgeTarget::Dock(screen)) => self.reveal_dock(point, screen)?,
             Reveal::Idle => self.edge_changed()?,
@@ -539,6 +542,7 @@ impl App {
                     muelle_shell::log::line(&format!("barra superior en otra pantalla: {error:#}"));
                 }
             }
+            bar.sync_music_meter();
         }
         // Windows sometimes omits the shell event when a full-screen app
         // closes or switches desktops. Poll only while our UI is hidden.

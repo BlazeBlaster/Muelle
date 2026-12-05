@@ -208,7 +208,8 @@ test("each section renders only its own controls, in every language and visibili
       assert.doesNotMatch(html, /section\s*===|\)\s*:\s*section/);
       for (const [other, key] of Object.entries(markers)) {
         const escaped = renderToStaticMarkup(React.createElement("span", null, texts[language][key])).slice(6, -7);
-        assert.equal(html.includes(escaped), other === section, `${language}/${section}: ${other}`);
+        // A translated control label can also occur inside another section's hint.
+        assert.equal(html.includes(`>${escaped}<`), other === section, `${language}/${section}: ${other}`);
       }
       assert.equal(body.key, section, "navigation resets the scroll container");
     }

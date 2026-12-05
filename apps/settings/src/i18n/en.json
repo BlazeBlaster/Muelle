@@ -76,7 +76,7 @@
   "islandHoverExpand": "Expand on hover",
   "islandHoverExpandHint": "Open the notch or bubble when resting the pointer on it.",
   "musicVisualizer": "Music visualizer",
-  "musicVisualizerHint": "Show animated equalizer bars beside the track title while playing.",
+  "musicVisualizerHint": "Bars follow the default audio output while playing.",
   "accessoryBattery": "Accessory battery",
   "accessoryBatteryHint": "Shows the charge of supported mice and headsets.",
   "menuBarSystemMonitor": "System monitor",

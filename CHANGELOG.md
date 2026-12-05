@@ -10,7 +10,17 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- The optional music visualizer now follows real output levels instead of a
+  repeating animation. One shared reader samples at most 20 times/second,
+  stopping when paused, hidden, muted or reduced motion is enabled. It reads
+  the default Windows output mix, without capturing audio samples.
+
 ### Español
+
+- El visualizador de música opcional sigue el nivel real de salida, en lugar
+  de una animación repetitiva. Un único lector consulta como máximo 20 veces/s
+  y se detiene en pausa, oculto, silenciado o sin animaciones de Windows. Lee
+  la mezcla de la salida predeterminada, sin capturar muestras de audio.
 
 ## [0.1.31]
 

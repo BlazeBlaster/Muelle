@@ -295,6 +295,13 @@ pub fn menu_bar_media_changed() {
     });
 }
 
+pub fn menu_bar_music_levels_changed() {
+    with_app("music levels", |app| match &mut app.menubar {
+        Some(bar) => bar.music_levels_changed(),
+        None => Ok(()),
+    });
+}
+
 pub fn menu_bar_audio_changed() {
     with_app("audio", |app| match &mut app.menubar {
         Some(bar) => bar.audio_changed(&app.gfx),
