@@ -206,7 +206,10 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                 MirrorEvent::PointerMoved(x, y) => bar.pointer_moved(&gfx, x, y)?,
                 MirrorEvent::CheckPointer if !menu_open => bar.check_pointer(&gfx)?,
                 MirrorEvent::CheckPointer => {}
+                MirrorEvent::IslandHover if !menu_open => bar.island_hover_tick(&gfx)?,
+                MirrorEvent::IslandHover => {}
                 MirrorEvent::FinishHide(epoch) => bar.finish_hide(&gfx, epoch)?,
+                MirrorEvent::FinishPanelClose(epoch) => bar.finish_panel_close(&gfx, epoch)?,
                 MirrorEvent::Scroll(point, delta) => used = bar.scroll_usage_at(point, delta)?,
                 MirrorEvent::VolumeFlush => bar.flush_volume()?,
                 MirrorEvent::ProgressTick => bar.progress_tick(&gfx)?,
@@ -472,10 +475,30 @@ pub fn menu_bar_finish_hide(completed_epoch: Option<usize>) {
     });
 }
 
+pub fn menu_bar_finish_panel_close(completed_epoch: Option<usize>) {
+    with_app("cerrar panel", |app| match &mut app.menubar {
+        Some(bar) => bar.finish_panel_close(&app.gfx, completed_epoch),
+        None => Ok(()),
+    });
+}
+
 pub fn menu_bar_pointer_moved(x: f32, y: f32) {
     with_app("barra superior", |app| match &mut app.menubar {
         Some(bar) => bar.pointer_moved(&app.gfx, x, y),
         None => Ok(()),
+    });
+}
+
+pub fn menu_bar_island_hover_tick() {
+    with_app("barra superior", |app| {
+        if app.menu_open {
+            Ok(())
+        } else {
+            match &mut app.menubar {
+                Some(bar) => bar.island_hover_tick(&app.gfx),
+                None => Ok(()),
+            }
+        }
     });
 }
 

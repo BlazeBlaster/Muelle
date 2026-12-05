@@ -73,6 +73,8 @@
   "islandStyleHint": "Muesca central o burbuja junto a los iconos de estado.",
   "islandStyleNotch": "Muesca",
   "islandStyleBubble": "Burbuja",
+  "islandHoverExpand": "Expandir al pasar el cursor",
+  "islandHoverExpandHint": "Abre la muesca o burbuja al reposar el cursor sobre ella.",
   "accessoryBattery": "Batería de accesorios",
   "accessoryBatteryHint": "Muestra la carga de ratones y auriculares compatibles.",
   "menuBarSystemMonitor": "Monitor del sistema",

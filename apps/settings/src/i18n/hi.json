@@ -73,6 +73,8 @@
   "islandStyleHint": "बीच में नॉच या स्थिति आइकन के पास बबल।",
   "islandStyleNotch": "नॉच",
   "islandStyleBubble": "बबल",
+  "islandHoverExpand": "होवर पर फैलाएं",
+  "islandHoverExpandHint": "पॉइंटर रखने पर नॉच या बबल अपने आप खुलता है।",
   "accessoryBattery": "एक्सेसरी की बैटरी",
   "accessoryBatteryHint": "संगत माउस और हेडसेट की बैटरी दिखाता है।",
   "menuBarSystemMonitor": "सिस्टम मॉनिटर",

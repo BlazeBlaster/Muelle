@@ -3,12 +3,13 @@
 
 use anyhow::Result;
 use muelle_config::IslandStyle;
-use muelle_shell::{accessories::Kind as AccessoryKind, status::Network};
+use muelle_shell::{accessories::Kind as AccessoryKind, status::Network, system};
 use std::sync::Arc;
 use windows::{
-    UI::Composition::{SpriteVisual, VisualCollection},
+    Foundation::TimeSpan,
+    UI::Composition::{ContainerVisual, SpriteVisual, VisualCollection},
     Win32::Foundation::RECT,
-    core::Interface,
+    core::{Interface, h},
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -298,6 +299,7 @@ impl MenuBar {
         self.volume_controls = None;
         self.progress_controls = None;
         self.usage_viewport = None;
+        self.panel_visual = None;
         self.triggers_span = Span::default();
         self.panel_span = Span::default();
         self.draw_island(gfx, look, &layers, width, height, left_end, right)?;
@@ -329,15 +331,31 @@ impl MenuBar {
             let span = volume_span_under((left + right) / 2.0, width, look.scale);
             let geometry = IslandGeometry::new(span, height + px(PANEL_GAP), look);
             let theme = look.popup_theme();
+            let panel_group = c.CreateContainerVisual()?;
+            let panel_layers = panel_group.Children()?;
             let content = popup_surface(
                 gfx,
                 theme,
-                &layers,
+                &panel_layers,
                 geometry,
                 px(look.panel_height()),
                 span.width() / 2.0,
             )?;
             self.draw_volume_capsule(gfx, &content, geometry)?;
+            layers.InsertAtTop(&panel_group)?;
+            let prev_panel = self.look.as_ref().and_then(|prev| prev.panel);
+            if prev_panel != look.panel && system::animations_enabled() {
+                let anchor_x = (span.left + span.right) * 0.5;
+                let _ = animate_island_enter(
+                    gfx,
+                    &panel_group,
+                    anchor_x,
+                    height,
+                    px(12.0),
+                    prev_panel.is_some(),
+                );
+            }
+            self.panel_visual = Some(panel_group);
             self.panel_span = span;
             self.volume_row_span = Span {
                 left: span.left.min(left),
@@ -591,7 +609,10 @@ impl MenuBar {
             let geometry = IslandGeometry::new(self.panel_span, bar_height + px(PANEL_GAP), look);
             let height = px(look.panel_height());
             let theme = look.popup_theme();
-            let content = popup_surface(gfx, theme, layers, geometry, height, px(PANEL_RADIUS))?;
+            let panel_group = c.CreateContainerVisual()?;
+            let panel_layers = panel_group.Children()?;
+            let content =
+                popup_surface(gfx, theme, &panel_layers, geometry, height, px(PANEL_RADIUS))?;
             match kind {
                 Island::Music => {
                     if let Some(track) = &look.track {
@@ -602,7 +623,7 @@ impl MenuBar {
                         let volume_content = popup_surface(
                             gfx,
                             theme,
-                            layers,
+                            &panel_layers,
                             volume_geometry,
                             height,
                             span.width() / 2.0,
@@ -619,7 +640,90 @@ impl MenuBar {
                 }
                 Island::Volume => {}
             }
+            layers.InsertAtTop(&panel_group)?;
+            let prev_panel = self.look.as_ref().and_then(|prev| prev.panel);
+            if prev_panel != look.panel && system::animations_enabled() {
+                let anchor_x = (self.panel_span.left + self.panel_span.right) * 0.5;
+                let _ = animate_island_enter(
+                    gfx,
+                    &panel_group,
+                    anchor_x,
+                    bar_height,
+                    px(12.0),
+                    prev_panel.is_some(),
+                );
+            }
+            self.panel_visual = Some(panel_group);
         }
         Ok(())
     }
+}
+
+/// GPU-composited Dynamic Island style entrance animation:
+/// - Opening from closed: springy bloom (`Scale` 0.84×0.68 → 1.0 with slight
+///   overshoot + downward slide from `-lift_px` + crisp 140 ms fade).
+/// - Switching between panels: snappy cross-scale + opacity transition with no
+///   vertical jump.
+fn animate_island_enter(
+    gfx: &Gfx,
+    visual: &ContainerVisual,
+    anchor_x: f32,
+    anchor_y: f32,
+    lift_px: f32,
+    switching: bool,
+) -> Result<()> {
+    let c = &gfx.compositor;
+    visual.SetCenterPoint(Vector3::new(anchor_x, anchor_y, 0.0))?;
+
+    let ease_out =
+        c.CreateCubicBezierEasingFunction(Vector2::new(0.16, 1.0), Vector2::new(0.3, 1.0))?;
+    let spring =
+        c.CreateCubicBezierEasingFunction(Vector2::new(0.18, 0.95), Vector2::new(0.28, 1.04))?;
+
+    if switching {
+        let scale = c.CreateVector3KeyFrameAnimation()?;
+        scale.SetDuration(TimeSpan {
+            Duration: 170 * 10_000,
+        })?;
+        scale.InsertKeyFrame(0.0, Vector3::new(0.95, 0.94, 1.0))?;
+        scale.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(1.0, 1.0, 1.0), &ease_out)?;
+
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(TimeSpan {
+            Duration: 130 * 10_000,
+        })?;
+        fade.InsertKeyFrame(0.0, 0.35)?;
+        fade.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
+
+        visual.StartAnimation(h!("Scale"), &scale)?;
+        visual.StartAnimation(h!("Opacity"), &fade)?;
+        return Ok(());
+    }
+
+    let motion_duration = TimeSpan {
+        Duration: 240 * 10_000,
+    };
+    let fade_duration = TimeSpan {
+        Duration: 140 * 10_000,
+    };
+
+    let scale = c.CreateVector3KeyFrameAnimation()?;
+    scale.SetDuration(motion_duration)?;
+    scale.InsertKeyFrame(0.0, Vector3::new(0.84, 0.68, 1.0))?;
+    scale.InsertKeyFrameWithEasingFunction(1.0, Vector3::new(1.0, 1.0, 1.0), &spring)?;
+
+    let slide = c.CreateScalarKeyFrameAnimation()?;
+    slide.SetDuration(motion_duration)?;
+    slide.InsertKeyFrame(0.0, -lift_px)?;
+    slide.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_out)?;
+
+    let fade = c.CreateScalarKeyFrameAnimation()?;
+    fade.SetDuration(fade_duration)?;
+    fade.InsertKeyFrame(0.0, 0.0)?;
+    fade.InsertKeyFrameWithEasingFunction(1.0, 1.0, &ease_out)?;
+
+    visual.StartAnimation(h!("Scale"), &scale)?;
+    visual.StartAnimation(h!("Offset.Y"), &slide)?;
+    visual.StartAnimation(h!("Opacity"), &fade)?;
+    Ok(())
 }
