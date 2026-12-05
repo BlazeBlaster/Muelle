@@ -25,6 +25,7 @@ mod groups;
 mod input;
 mod lifecycle;
 mod menus;
+mod mirrors;
 mod preferences;
 mod previews;
 mod rendering;
@@ -779,6 +780,7 @@ pub(crate) struct App {
     /// What the windows minimized with the genie looked like, oldest first.
     snapshots: Vec<(isize, Snapshot)>,
     menubar: Option<MenuBar>,
+    dock_mirrors: Vec<mirrors::DockMirror>,
     edge_watch: Option<EdgeWatch>,
     /// The display a hiding dock was last brought to by resting the pointer
     /// on its edge, as its screen rectangle. Forgotten when the displays

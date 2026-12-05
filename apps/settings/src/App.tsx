@@ -545,6 +545,13 @@ export function App() {
                     onChange={(dockAutoHideSpeed) => update({ dockAutoHideSpeed })}
                   />
                 </SubRow>
+                <Row icon={<SettingIcon name="windows" />} label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint}>
+                  <Toggle
+                    label={t.menuBarAllDisplays}
+                    checked={config.dockAllDisplays ?? false}
+                    onChange={(dockAllDisplays) => update({ dockAllDisplays })}
+                  />
+                </Row>
                 <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
                   <Toggle
                     label={t.bounceOnOpen}

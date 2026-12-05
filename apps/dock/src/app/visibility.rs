@@ -218,13 +218,15 @@ impl App {
         }
         self.dock_display = remembered
             .filter(|_| self.config.hides_automatically() || self.config.dock_monitor.is_some());
-        let screens = if self.config.hides_automatically() {
+        let screens = if self.config.hides_automatically() && !self.config.dock_all_displays {
             monitors
                 .into_iter()
                 .filter(|screen| {
                     self.config.dock_monitor.is_none() || Some(*screen) == self.dock_display
                 })
                 .collect()
+        } else if self.config.hides_automatically() {
+            primary_monitor().map_or_else(Vec::new, |m| vec![m.screen])
         } else {
             Vec::new()
         };
@@ -491,7 +493,7 @@ impl App {
             return Ok(());
         };
         let bar_fullscreen = tracker::foreground_is_fullscreen(monitor.screen);
-        let mut mirror_fullscreen = false;
+        let mut mirror_fullscreen = self.update_dock_mirrors_fullscreen()?;
         let fullscreen = self.dock_monitor().map_or(bar_fullscreen, |dock| {
             if dock.screen == monitor.screen {
                 bar_fullscreen

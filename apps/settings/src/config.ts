@@ -58,6 +58,8 @@ export interface Config {
   magnifiedSize: number;
   dockPosition: DockPosition;
   dockMonitor: string | null;
+  /** Show simultaneous Docks on every connected display at the same time. */
+  dockAllDisplays?: boolean;
   dockEdgeGap: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;
