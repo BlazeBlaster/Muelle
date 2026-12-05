@@ -465,7 +465,8 @@ test("retired Windows status-item overrides expose no controls and create no sav
       assert.deepEqual(controls.map((node) => node.props.label), [texts[language].menuBarShow,
         texts[language].menuBarMusic, texts[language].aiUsage,
         texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
-        texts[language].menuBarNotifications, texts[language].menuBarAllDisplays]);
+        texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
+        texts[language].islandHoverExpand]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);

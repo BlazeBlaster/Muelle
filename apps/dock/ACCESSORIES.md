@@ -88,6 +88,7 @@ Son implementaciones en validación, todavía sin compatibilidad física certifi
 | Logitech G PRO X 2 Lightspeed, Centurion | 046D:0AF7 | FFA0:0001, interfaz 3, informes 64/64 e ID 51. Consultas Root/Bridge y Battery SoC 0104. Sin inicialización ni fallback a paquetes legacy. |
 | HyperX Cloud Alpha Wireless | 03F0:098D | Colección de fabricante con informe 21 y salida 31/32 bytes. Confirmación de enlace antes de batería; durante carga, «—». |
 | HyperX Cloud II Wireless, Kingston no DTS | 0951:1718 | Colección de fabricante con informe 06 y salida de 62 bytes. Consultas 01 (enlace) y 02 (batería), respuestas 0B/BB con eco del comando. |
+| Receptor Compx 2.4 GHz del Redragon M916 PRO 1K | 3554:F5D5 | Interfaz 1, FF02:0002, informes 17/17 con ID 08 y suma de control 0x55. Consulta 03 (enlace) y, solo si el ratón está enlazado, 04 (batería: porcentaje en el byte 6). Un ratón dormido conserva su última lectura como un slot de receptor. Verificado con el receptor físico. |
 
 No se amplía por marca o similitud del nombre. El filtro de Windows limita la
 enumeración a estas colecciones; antes de escribir una solicitud de lectura se

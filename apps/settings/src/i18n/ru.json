@@ -73,6 +73,8 @@
   "islandStyleHint": "Центрированная выемка или пузырьки в панели.",
   "islandStyleNotch": "Выемка",
   "islandStyleBubble": "Пузырьки",
+  "islandHoverExpand": "Раскрывать при наведении",
+  "islandHoverExpandHint": "Открывать выемку или пузырёк при наведении курсора.",
   "accessoryBattery": "Заряд аксессуаров",
   "accessoryBatteryHint": "Показывает уровень заряда поддерживаемых мышей и наушников.",
   "menuBarSystemMonitor": "Системный монитор",

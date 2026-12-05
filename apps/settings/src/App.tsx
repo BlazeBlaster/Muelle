@@ -738,6 +738,17 @@ export function App() {
                     onChange={(menuBarIslandStyle) => update({ menuBarIslandStyle })}
                   />
                 </SubRow>
+                <SubRow
+                  label={t.islandHoverExpand}
+                  hint={t.islandHoverExpandHint}
+                  open={config.menuBar && (config.menuBarMusic || config.aiUsage)}
+                >
+                  <Toggle
+                    label={t.islandHoverExpand}
+                    checked={config.menuBarIslandHoverExpand ?? false}
+                    onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })}
+                  />
+                </SubRow>
                 <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar}>
                   <div className="push-group">
                     {config.menuBarClockTarget ? (

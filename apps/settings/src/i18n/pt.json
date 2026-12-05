@@ -73,6 +73,8 @@
   "islandStyleHint": "Recorte central ou bolha junto aos ícones de status.",
   "islandStyleNotch": "Recorte",
   "islandStyleBubble": "Bolha",
+  "islandHoverExpand": "Expandir ao passar o cursor",
+  "islandHoverExpandHint": "Abre o recorte ou bolha ao repousar o cursor sobre ele.",
   "accessoryBattery": "Bateria de acessórios",
   "accessoryBatteryHint": "Mostra a carga de mouses e fones compatíveis.",
   "menuBarSystemMonitor": "Monitor do sistema",

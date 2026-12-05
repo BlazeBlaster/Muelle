@@ -37,6 +37,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - Wallpaper previews fill four independent masonry columns, avoiding repeated
   aligned rows without adding resize observers or background work.
+- Accessory battery now reads the Compx 2.4 GHz receiver of the Redragon M916
+  PRO 1K mouse (3554:F5D5), using read-only link and battery queries.
 
 ### Español
 
@@ -70,6 +72,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - Los fondos se reparten en cuatro columnas masonry independientes, evitando
   filas repetidas sin añadir observadores de tamaño ni trabajo en segundo plano.
+- La batería de accesorios ahora lee el receptor Compx 2.4 GHz del ratón
+  Redragon M916 PRO 1K (3554:F5D5), con consultas de solo lectura de enlace y batería.
 
 ## [0.1.30]
 

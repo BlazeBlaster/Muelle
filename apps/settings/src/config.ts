@@ -76,6 +76,8 @@ export interface Config {
   aiUsage: boolean;
   menuBarMusic: boolean;
   menuBarIslandStyle: IslandStyle;
+  /** Expand the music or AI usage island automatically on pointer hover. */
+  menuBarIslandHoverExpand?: boolean;
   /** A bell at the right end of the menu bar that opens the notification center. */
   menuBarNotifications: boolean;
   /** What the clock opens (an app, shortcut or URI); null for the notification center. */

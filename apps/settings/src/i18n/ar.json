@@ -73,6 +73,8 @@
   "islandStyleHint": "شق في الوسط أو فقاعة بجوار رموز الحالة.",
   "islandStyleNotch": "شق",
   "islandStyleBubble": "فقاعة",
+  "islandHoverExpand": "التوسيع عند التمرير",
+  "islandHoverExpandHint": "يفتح الشق أو الفقاعة عند وضع المؤشر فوقه.",
   "accessoryBattery": "بطارية الملحقات",
   "accessoryBatteryHint": "يعرض شحن الماوس وسماعات الرأس المتوافقة.",
   "menuBarSystemMonitor": "مراقب النظام",

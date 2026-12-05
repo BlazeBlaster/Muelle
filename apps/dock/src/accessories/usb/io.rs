@@ -35,6 +35,8 @@ struct Hid {
     input: usize,
     output: usize,
     until: Instant,
+    /// How long one request may wait for its reply.
+    reply: Duration,
 }
 impl Hid {
     fn open(path: &str, profile: Profile) -> Result<Self> {
@@ -97,6 +99,7 @@ impl Hid {
                 input,
                 output,
                 until: Instant::now() + Duration::from_millis(1250),
+                reply: Duration::from_millis(150),
             })
         }
     }
@@ -186,7 +189,7 @@ impl Wire for Hid {
             Instant::now() < self.until && request.len() <= self.output,
             "HID query budget exhausted"
         );
-        let end = self.until.min(Instant::now() + Duration::from_millis(150));
+        let end = self.until.min(Instant::now() + self.reply);
         let mut output = vec![0; self.output];
         output[..request.len()].copy_from_slice(request);
         let mut input = PendingRead::new(self)?;
@@ -375,6 +378,18 @@ pub fn query(paths: &[String]) -> Result<Vec<Reading>> {
             }
             query_slots(&mut hid, profile.slots, std::process::id() as u8)
         }
+        Model::Compx => {
+            ensure!(collections.len() == 1, "unexpected Compx collections");
+            let mut hid = collections
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow::anyhow!("missing HID collection"))?;
+            // The receiver relays the battery query over the radio and wakes
+            // the mouse first, so it gets the receiver budget, not the headset one.
+            hid.reply = HIDPP_REPLY;
+            hid.until = Instant::now() + HIDPP_BUDGET;
+            Ok(protocol::compx(&mut hid)?.into_iter().collect())
+        }
         model => {
             ensure!(collections.len() == 1, "unexpected headset collections");
             let mut hid = collections
@@ -556,6 +571,7 @@ mod tests {
                     input: size,
                     output: size,
                     until: Instant::now() + Duration::from_secs(2),
+                    reply: Duration::from_millis(150),
                 },
             ))
         }
