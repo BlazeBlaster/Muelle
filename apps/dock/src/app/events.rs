@@ -92,6 +92,9 @@ pub(super) unsafe extern "system" fn on_win_event(
             with_app("ventana activa", App::on_foreground_changed);
         }
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
+        if child == 0 {
+            launcher::follow_hidden_icons(hwnd);
+        }
         // Only the foreground top-level window matters. Ignore child controls,
         // carets and background animations, and coalesce resize bursts using
         // the existing full-screen timer, without enumerating apps or polling.

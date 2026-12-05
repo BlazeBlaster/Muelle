@@ -14,6 +14,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   repeating animation. One shared reader samples at most 20 times/second,
   stopping when paused, hidden, muted or reduced motion is enabled. It reads
   the default Windows output mix, without capturing audio samples.
+- The hidden-icons flyout stays under the menu bar's arrow when its icons
+  change while it is open. Quitting an app from its tray menu took the flyout
+  to the bottom of the screen, where the taskbar would be.
 
 ### Español
 
@@ -21,6 +24,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   de una animación repetitiva. Un único lector consulta como máximo 20 veces/s
   y se detiene en pausa, oculto, silenciado o sin animaciones de Windows. Lee
   la mezcla de la salida predeterminada, sin capturar muestras de audio.
+- El panel de iconos ocultos se queda bajo la flecha de la barra superior
+  aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
+  de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
+  tareas.
 
 ## [0.1.31]
 

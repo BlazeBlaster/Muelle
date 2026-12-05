@@ -1,7 +1,7 @@
 mod flyouts;
 
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, Ordering},
     time::{Duration, Instant},
 };
 
@@ -374,12 +374,44 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
         while Instant::now() < until {
             if let Some(flyout) = open_overflow() {
+                HELD_FLYOUT.store(flyout.0 as isize, Ordering::Relaxed);
+                HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
                 keep_under(flyout, anchor);
             }
             std::thread::sleep(Duration::from_millis(10));
         }
         OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
     });
+}
+
+/// The hidden-icons flyout Muelle opened, and the arrow it hangs under.
+static HELD_FLYOUT: AtomicIsize = AtomicIsize::new(0);
+static HELD_ANCHOR: AtomicI64 = AtomicI64::new(0);
+
+fn pack((center, top): (i32, i32)) -> i64 {
+    (i64::from(center) << 32) | i64::from(top as u32)
+}
+
+fn unpack(packed: i64) -> (i32, i32) {
+    ((packed >> 32) as i32, packed as i32)
+}
+
+/// Call when a window moves or resizes. Windows places the hidden-icons
+/// flyout again, above where the taskbar would be, whenever its icons change
+/// while it is open: an app quit from it took the flyout to the bottom of the
+/// screen. This puts it back under the arrow. One comparison for any other
+/// window.
+pub fn follow_hidden_icons(window: HWND) {
+    let held = HELD_FLYOUT.load(Ordering::Relaxed);
+    if held == 0 || window.0 as isize != held {
+        return;
+    }
+    // SAFETY: Read-only check of a window that may be gone.
+    if unsafe { IsWindowVisible(window) }.as_bool() {
+        keep_under(window, unpack(HELD_ANCHOR.load(Ordering::Relaxed)));
+    } else {
+        HELD_FLYOUT.store(0, Ordering::Relaxed);
+    }
 }
 
 /// From Win+B until the hidden-icons flyout has had time to open.
@@ -659,6 +691,13 @@ pub fn minimize(windows: &[isize]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_flyout_anchor_survives_being_stored() {
+        for anchor in [(0, 0), (1890, 36), (-1700, 28), (i32::MAX, i32::MIN)] {
+            assert_eq!(unpack(pack(anchor)), anchor);
+        }
+    }
 
     #[test]
     fn reveal_resolves_drive_roots_and_files_without_an_explorer_command_line()
