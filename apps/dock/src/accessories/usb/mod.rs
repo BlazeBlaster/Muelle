@@ -152,10 +152,10 @@ fn decode_response(output: &[u8], paths: &[String]) -> Result<Vec<Reading>> {
         readings.len() <= 6
             && readings.iter().all(|r| slots.insert(r.slot)
                 && r.percent.is_none_or(|n| n <= 100)
-                && if profile.model == Model::Logitech {
-                    (1..=profile.slots).contains(&r.slot)
-                } else {
-                    r.slot == 0 && r.kind == Kind::Headset
+                && match profile.model {
+                    Model::Logitech => (1..=profile.slots).contains(&r.slot),
+                    Model::Compx => r.slot == 1 && r.kind == Kind::Mouse,
+                    _ => r.slot == 0 && r.kind == Kind::Headset,
                 }),
         "invalid USB response"
     );
@@ -367,6 +367,8 @@ impl Sources {
                     diagnostic = Some("USB accessory query recovered".into());
                 }
                 entry.failures = 0;
+                let compx = protocol::profile_path(&response.path)
+                    .is_some_and(|profile| profile.model == Model::Compx);
                 entry.devices = readings
                     .into_iter()
                     .map(|reading| Held {
@@ -378,7 +380,9 @@ impl Sources {
                             } else {
                                 format!("{}/{}", entry.id, reading.slot)
                             },
-                            name: if reading.kind == Kind::Mouse {
+                            name: if compx {
+                                "Compx 2.4 GHz mouse".into()
+                            } else if reading.kind == Kind::Mouse {
                                 "Logitech HID++".into()
                             } else {
                                 "Wireless headset".into()

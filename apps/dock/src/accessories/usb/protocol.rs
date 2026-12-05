@@ -1,7 +1,7 @@
 //! Read-only protocol facts, independently implemented. References and device
 //! limits live in ACCESSORIES.md. No settings, pairing or firmware commands.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use muelle_shell::accessories::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -25,12 +25,15 @@ pub enum Model {
     Nova5,
     CloudAlpha,
     Cloud2Kingston,
+    /// Compx 2.4 GHz receivers (VID 3554) used by several gaming mice.
+    Compx,
 }
 
 impl Model {
     fn interface(self) -> Option<u8> {
         match self {
             Self::NovaDiscrete | Self::NovaPercent | Self::Nova5 | Self::ProX2 => Some(3),
+            Self::Compx => Some(1),
             _ => None,
         }
     }
@@ -51,6 +54,12 @@ impl Profile {
                 page >= 0xff00 && (4..=64).contains(&input) && matches!(output, 31 | 32)
             }
             Model::Cloud2Kingston => page >= 0xff00 && (8..=64).contains(&input) && output == 62,
+            Model::Compx => {
+                page == self.page
+                    && usage == self.usage
+                    && input == COMPX_LEN
+                    && output == COMPX_LEN
+            }
             Model::NovaDiscrete | Model::NovaPercent | Model::Nova5 => {
                 page == self.page
                     && usage == self.usage
@@ -67,6 +76,7 @@ impl Profile {
             Model::ProX2 => 0x51,
             Model::CloudAlpha => 0x21,
             Model::Cloud2Kingston => 6,
+            Model::Compx => COMPX_REPORT,
             _ => 0,
         }
     }
@@ -162,6 +172,15 @@ pub const PROFILES: &[Profile] = &[
         usage: 1,
         model: Model::NovaPercent,
         slots: 0,
+    },
+    // Redragon M916 PRO 1K receiver. Interface 1, vendor collection FF02:0002.
+    Profile {
+        vendor: 0x3554,
+        product: 0xf5d5,
+        page: 0xff02,
+        usage: 2,
+        model: Model::Compx,
+        slots: 1,
     },
 ];
 
@@ -377,6 +396,66 @@ pub fn nova(model: Model, raw: &[u8]) -> Option<Reading> {
         kind: Kind::Headset,
         percent,
     })
+}
+
+// Compx frames are 17 bytes: report 08, command, zeros and a checksum that
+// makes the whole frame add up to 0x55. Commands 03 (link) and 04 (battery)
+// only read state; the vendor driver logs them as DeviceOnLine/BatteryLevel.
+const COMPX_LEN: usize = 17;
+const COMPX_REPORT: u8 = 0x08;
+const COMPX_ONLINE: u8 = 0x03;
+const COMPX_BATTERY: u8 = 0x04;
+
+fn compx_checksum(bytes: &[u8]) -> u8 {
+    bytes
+        .iter()
+        .fold(0x55, |sum: u8, byte| sum.wrapping_sub(*byte))
+}
+
+pub fn compx_request(command: u8) -> [u8; COMPX_LEN] {
+    let mut packet = [0; COMPX_LEN];
+    packet[0] = COMPX_REPORT;
+    packet[1] = command;
+    packet[COMPX_LEN - 1] = compx_checksum(&packet[..COMPX_LEN - 1]);
+    packet
+}
+
+/// The receiver also sends unsolicited status frames; only a checksummed
+/// echo of the same command is a reply.
+pub fn compx_matches(command: u8, reply: &[u8]) -> bool {
+    reply.len() == COMPX_LEN
+        && reply[0] == COMPX_REPORT
+        && reply[1] == command
+        && reply[COMPX_LEN - 1] == compx_checksum(&reply[..COMPX_LEN - 1])
+}
+
+fn compx_call(wire: &mut impl Wire, command: u8) -> Result<Vec<u8>> {
+    let request = compx_request(command);
+    let reply = wire
+        .exchange(&request, |reply| compx_matches(command, reply))
+        .with_context(|| format!("Compx command {command:02x}"))?;
+    ensure!(compx_matches(command, &reply), "invalid Compx response");
+    Ok(reply)
+}
+
+/// A sleeping mouse does not answer the battery query, so the link state is
+/// read first. Like a receiver slot, its last reading is kept while it sleeps.
+pub fn compx(wire: &mut impl Wire) -> Result<Option<Reading>> {
+    let link = compx_call(wire, COMPX_ONLINE)?;
+    match link[6] {
+        0 => return Ok(None),
+        1 => {}
+        _ => bail!("unknown Compx link state"),
+    }
+    // Byte 6 is the mouse's own percentage (byte 7 flags charging and bytes
+    // 8–9 carry millivolts, both unused here).
+    let battery = compx_call(wire, COMPX_BATTERY)?;
+    ensure!(battery[6] <= 100, "invalid Compx battery level");
+    Ok(Some(Reading {
+        slot: 1,
+        kind: Kind::Mouse,
+        percent: Some(battery[6]),
+    }))
 }
 
 #[cfg(test)]
@@ -666,5 +745,87 @@ mod tests {
         offline[4] = 0;
         assert!(nova(Model::NovaPercent, &offline).is_none());
         assert!(nova(Model::NovaPercent, &[0xb0, 3]).is_none());
+    }
+
+    /// Replies captured from a Redragon M916 PRO 1K receiver (3554:F5D5).
+    struct Compx(std::collections::VecDeque<(u8, Vec<u8>)>);
+    impl Wire for Compx {
+        fn exchange(&mut self, request: &[u8], matches: impl Fn(&[u8]) -> bool) -> Result<Vec<u8>> {
+            let (command, reply) = self
+                .0
+                .pop_front()
+                .ok_or_else(|| anyhow::anyhow!("unexpected device command"))?;
+            assert_eq!(request, compx_request(command));
+            ensure!(matches(&reply), "fixture response mismatch");
+            Ok(reply)
+        }
+    }
+    fn frame(hex: &str) -> Vec<u8> {
+        hex.split('-')
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap_or_default())
+            .collect()
+    }
+    const ONLINE: &str = "08-03-00-00-00-01-01-72-E8-E3-00-00-00-00-00-00-0B";
+    const ASLEEP: &str = "08-03-00-00-00-01-00-72-E8-E3-00-00-00-00-00-00-0C";
+
+    #[test]
+    fn compx_requests_carry_the_vendor_checksum() {
+        assert_eq!(
+            compx_request(4),
+            [8, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x49]
+        );
+        assert!(compx_matches(3, &frame(ONLINE)));
+        let mut corrupted = frame(ONLINE);
+        corrupted[6] = 2;
+        assert!(!compx_matches(3, &corrupted));
+        // An unsolicited status frame is not a reply to the battery query.
+        assert!(!compx_matches(4, &frame(ONLINE)));
+        assert!(!compx_matches(3, &frame(ONLINE)[..16]));
+    }
+
+    #[test]
+    fn compx_reads_the_mouse_percentage_only_while_it_is_linked() -> Result<()> {
+        for (battery, percent) in [
+            ("08-04-00-00-00-02-23-00-0E-93-00-00-00-00-00-00-83", 35),
+            ("08-04-00-00-00-02-5F-01-0F-EF-00-00-00-00-00-00-E9", 95),
+        ] {
+            let mut wire = Compx(std::collections::VecDeque::from([
+                (3, frame(ONLINE)),
+                (4, frame(battery)),
+            ]));
+            assert_eq!(
+                compx(&mut wire)?,
+                Some(Reading {
+                    slot: 1,
+                    kind: Kind::Mouse,
+                    percent: Some(percent),
+                })
+            );
+            assert!(wire.0.is_empty());
+        }
+        // Asleep: no battery query is sent and nothing is invented.
+        let mut asleep = Compx(std::collections::VecDeque::from([(3, frame(ASLEEP))]));
+        assert_eq!(compx(&mut asleep)?, None);
+        let mut invalid = frame("08-04-00-00-00-02-65-00-0E-93-00-00-00-00-00-00-00");
+        invalid[16] = compx_checksum(&invalid[..16]);
+        let mut wire = Compx(std::collections::VecDeque::from([
+            (3, frame(ONLINE)),
+            (4, invalid),
+        ]));
+        assert!(compx(&mut wire).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn compx_receiver_is_probed_only_on_its_vendor_collection() {
+        let path = r"\\?\hid#vid_3554&pid_f5d5&mi_01&col05#8&32a93cd8&0&0004#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+        let profile = profile_path(path);
+        assert_eq!(profile.map(|p| p.model), Some(Model::Compx));
+        assert!(profile_path(&path.replace("mi_01", "mi_00")).is_none());
+        let Some(profile) = profile else { return };
+        assert!(profile.accepts_collection(0xff02, 2, 17, 17));
+        assert!(!profile.accepts_collection(0xff03, 0, 8, 0));
+        assert!(!profile.accepts_collection(0xff02, 2, 17, 0));
+        assert_eq!(profile.output_report(17), 8);
     }
 }
