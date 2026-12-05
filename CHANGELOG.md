@@ -39,6 +39,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   busy" lines: those were Windows reporting the Dock's own move, which already
   handles the new display. The weather popup now closes with that move (#120).
 
+- The Dock's Start button opens Start again when no window is open: it now
+  asks the taskbar for it instead of simulating the Windows key, which Windows
+  ignored after a click on the Dock with only the desktop in front (#118).
+
 - The genie no longer jumps when it starts: the stand-in of a minimizing window
   now sits exactly where the window was, without its invisible borders. A
   maximized window (File Explorer most of all) showed it a few pixels off and
@@ -73,6 +77,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   estaba ocupado» en el registro: eran avisos de Windows por el propio
   movimiento del Dock, que ya atiende la pantalla nueva. El popup del clima se
   cierra con ese movimiento (#120).
+
+- El botón Inicio del Dock vuelve a abrir Inicio cuando no hay ninguna ventana
+  abierta: ahora se lo pide a la barra de tareas en vez de simular la tecla
+  Windows, que Windows ignoraba tras un clic en el Dock con solo el escritorio
+  al frente (#118).
 
 - El efecto genio ya no da un salto al empezar: la copia de la ventana que se
   minimiza queda exactamente donde estaba, sin sus bordes invisibles. Con una

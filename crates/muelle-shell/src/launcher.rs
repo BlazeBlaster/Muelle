@@ -28,10 +28,11 @@ use windows::{
             WindowsAndMessaging::{
                 ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
                 GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-                IsWindow, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SW_MINIMIZE, SW_RESTORE,
-                SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-                SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowPos,
-                ShowWindowAsync, SwitchToThisWindow, WM_CLOSE, WM_NULL, WS_EX_TOPMOST,
+                IsWindow, IsWindowVisible, PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG,
+                SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+                SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
+                SetForegroundWindow, SetWindowPos, ShowWindowAsync, SwitchToThisWindow, WM_CLOSE,
+                WM_NULL, WM_SYSCOMMAND, WS_EX_TOPMOST,
             },
         },
     },
@@ -212,9 +213,27 @@ fn tap(keys: &[VIRTUAL_KEY]) {
     }
 }
 
-/// Opens the Windows Start menu, exactly as the Windows key does.
+/// Opens the Windows Start menu, or closes it if it is open, as the Windows
+/// key does. It asks the taskbar for it directly: a simulated Windows key
+/// did nothing after a click on the dock with no window open, only the
+/// desktop (issue #118). The key remains for when the taskbar is missing.
 pub fn open_start_menu() {
-    tap(&[VK_LWIN]);
+    // SAFETY: A lookup and a queued system command to Explorer's taskbar,
+    // which opens Start for it; nothing is read back.
+    let asked = unsafe {
+        FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|taskbar| {
+            PostMessageW(
+                Some(taskbar),
+                WM_SYSCOMMAND,
+                WPARAM(SC_TASKLIST as usize),
+                LPARAM(0),
+            )
+            .is_ok()
+        })
+    };
+    if !asked {
+        tap(&[VK_LWIN]);
+    }
 }
 
 /// Opens the Windows 11 quick settings panel (network, volume, battery): Win+A.
