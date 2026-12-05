@@ -68,6 +68,13 @@ fn file_description(path: &str) -> Option<String> {
     }
 }
 
+/// What the shell calls `parsing_name`, if it knows it: an app in
+/// `shell:AppsFolder`, a known folder. Requires COM on the calling thread.
+#[must_use]
+pub fn shell_display_name(parsing_name: &str) -> Option<String> {
+    shell_name(parsing_name).filter(|name| !name.trim().is_empty())
+}
+
 fn shell_name(parsing_name: &str) -> Option<String> {
     // SAFETY: The shell-returned string is copied and then freed with
     // the allocator that created it.

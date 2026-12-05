@@ -39,6 +39,21 @@ copia la sección de la versión que se publica a la release de GitHub.
   busy" lines: those were Windows reporting the Dock's own move, which already
   handles the new display. The weather popup now closes with that move (#120).
 
+- The menu bar's music notch names the player as Start does: Spotify showed
+  as "Chromium", a piece of the ID it gives its media session (#130).
+
+- On Windows 10, Store apps without a taskbar logo of their own (iCloud,
+  Connect, Python Install Manager and others) show their small logo in the
+  Dock as on the taskbar, instead of a tiny logo on a large square: on the
+  app's own colour if it declares one, and as drawn if it is transparent
+  (#126).
+
+- Windows' own input host ("Windows Input Experience", `TextInputHost.exe`)
+  no longer shows in the Dock as an app. Its window is only hidden by the
+  shell, and it came in while the touch keyboard or an input panel was open,
+  or with windows from other desktops shown. Start's and Search's hosts are
+  left out the same way (#125).
+
 - The Dock's Start button opens Start again when no window is open: it now
   asks the taskbar for it instead of simulating the Windows key, which Windows
   ignored after a click on the Dock with only the desktop in front (#118).
@@ -77,6 +92,22 @@ copia la sección de la versión que se publica a la release de GitHub.
   estaba ocupado» en el registro: eran avisos de Windows por el propio
   movimiento del Dock, que ya atiende la pantalla nueva. El popup del clima se
   cierra con ese movimiento (#120).
+
+- La isla de música de la barra superior nombra al reproductor como lo hace
+  Inicio: Spotify aparecía como «Chromium», un trozo del ID que da a su sesión
+  de medios (#130).
+
+- En Windows 10, las apps de la Store sin logo propio para la barra de tareas
+  (iCloud, Conectar, Python Install Manager y otras) muestran en el Dock su
+  logo pequeño como en la barra de tareas, en vez de un logo diminuto en un
+  cuadrado grande: sobre el color de la app si declara uno, y tal cual si es
+  transparente (#126).
+
+- El host de entrada del propio Windows («Experiencia de entrada de Windows»,
+  `TextInputHost.exe`) ya no aparece en el Dock como una app. Su ventana solo
+  la oculta el shell, y se colaba con el teclado táctil o un panel de entrada
+  abiertos, o al mostrar ventanas de otros escritorios. Los hosts de Inicio y
+  de la búsqueda quedan fuera igual (#125).
 
 - El botón Inicio del Dock vuelve a abrir Inicio cuando no hay ninguna ventana
   abierta: ahora se lo pide a la barra de tareas en vez de simular la tecla

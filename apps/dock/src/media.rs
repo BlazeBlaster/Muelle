@@ -474,6 +474,19 @@ fn complete_with_timeout<T: RuntimeType>(
     }
 }
 
+/// The name of the app behind a media session, from its `id` (an AppUserModelID
+/// or a program's path). An ID that is not a path is looked up among the
+/// apps Start lists, as Windows names them: a desktop app can set its own,
+/// and Spotify's `Chromium.XMKCWABY7LM27PKOU3VC6KPQ5E` showed as "Chromium",
+/// what was left of it after its last dot (issue #130).
+fn source_name(id: &str) -> String {
+    if id.contains(['\\', '/', ':']) {
+        return muelle_shell::names::display_name(id);
+    }
+    muelle_shell::names::shell_display_name(&format!("shell:AppsFolder\\{id}"))
+        .unwrap_or_else(|| muelle_shell::names::display_name(id))
+}
+
 struct Current {
     session: Session,
     choice: Candidate,
@@ -496,15 +509,7 @@ impl Current {
         let name = session
             .SourceAppUserModelId()
             .ok()
-            .map(|id| {
-                let id = id.to_string_lossy();
-                let parsing_name = if id.contains('!') {
-                    format!("shell:AppsFolder\\{id}")
-                } else {
-                    id
-                };
-                muelle_shell::names::display_name(&parsing_name)
-            })
+            .map(|id| source_name(&id.to_string_lossy()))
             .unwrap_or_default();
         let track = events.clone();
         let playback = events.clone();
@@ -917,6 +922,27 @@ fn run(
 mod native_probe {
     use super::*;
     use anyhow::Context;
+
+    /// Read-only: names an app from the ID Start lists it under, as the
+    /// Explorer's is, without a package's `!`; an unknown ID keeps the
+    /// former fallback.
+    #[test]
+    #[ignore = "reads the Start menu's app list"]
+    fn native_a_session_is_named_after_the_app_start_lists() {
+        // SAFETY: This test's own thread; never uninitialized while it runs.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let explorer = source_name("Microsoft.Windows.Explorer");
+        assert!(
+            !explorer.is_empty() && explorer != "Microsoft.Windows",
+            "{explorer}"
+        );
+        assert_eq!(source_name("Muelle.NoSuchApp"), "Muelle");
+    }
 
     #[test]
     fn the_player_selector_wraps_and_selection_never_sends_transport_commands() -> anyhow::Result<()>

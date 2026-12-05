@@ -41,6 +41,8 @@ use windows::{
 
 pub(crate) const APPS_FOLDER: &str = "shell:AppsFolder\\";
 const FRAME_HOST_CLASS: &str = "ApplicationFrameWindow";
+/// The window class of a UWP or shell surface outside an app frame.
+const CORE_WINDOW_CLASS: &str = "Windows.UI.Core.CoreWindow";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackedWindow {
@@ -782,7 +784,15 @@ fn is_app_window(hwnd: HWND, show_other_workspaces: bool) -> bool {
         }
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        pid != GetCurrentProcessId()
+        if pid == GetCurrentProcessId() {
+            return false;
+        }
+        // Windows' own hosts (the input experience, Start, Search) keep a
+        // visible, titled CoreWindow that the shell only cloaks. Uncloaked
+        // while the touch keyboard or an input panel shows, or allowed with
+        // other workspaces, it came into the dock as an app (issue #125).
+        !(class_name(hwnd) == CORE_WINDOW_CLASS
+            && process_image(pid).is_some_and(|image| is_shell_overlay_host(&image)))
     }
 }
 
@@ -937,6 +947,21 @@ mod tests {
             "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
         ));
         Ok(())
+    }
+
+    /// Read-only: lists the desktop's windows as the dock does, with other
+    /// workspaces shown, which also lets in what the shell only cloaks.
+    #[test]
+    #[ignore = "reads the live desktop's windows; needs Windows' input host running"]
+    fn native_windows_own_input_host_is_never_an_app() {
+        let listed = WindowTracker::default().list_with_workspaces(true);
+        for window in listed {
+            let mut pid = 0u32;
+            // SAFETY: Read-only query; a closed window just leaves `pid` 0.
+            unsafe { GetWindowThreadProcessId(HWND(window.hwnd as *mut _), Some(&mut pid)) };
+            let image = process_image(pid).unwrap_or_default();
+            assert!(!is_shell_overlay_host(&image), "listed {image}");
+        }
     }
 
     #[test]
