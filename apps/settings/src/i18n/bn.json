@@ -75,6 +75,8 @@
   "islandStyleBubble": "বাবল",
   "islandHoverExpand": "হোভারে প্রসারিত করুন",
   "islandHoverExpandHint": "পয়েন্টার রাখলে নচ বা বাবল নিজেই খুলে যায়।",
+  "musicVisualizer": "মিউজিক ভিজ্যুয়ালাইজার",
+  "musicVisualizerHint": "চলার সময় গানের নামের পাশে অ্যানিমেটেড ইকুয়ালাইজার বার দেখান।",
   "accessoryBattery": "আনুষঙ্গিক ডিভাইসের ব্যাটারি",
   "accessoryBatteryHint": "সমর্থিত মাউস ও হেডসেটের চার্জ দেখায়।",
   "menuBarSystemMonitor": "সিস্টেম মনিটর",

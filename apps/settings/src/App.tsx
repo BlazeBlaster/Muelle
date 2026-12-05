@@ -749,6 +749,17 @@ export function App() {
                     onChange={(menuBarIslandHoverExpand) => update({ menuBarIslandHoverExpand })}
                   />
                 </SubRow>
+                <SubRow
+                  label={t.musicVisualizer}
+                  hint={t.musicVisualizerHint}
+                  open={config.menuBar && config.menuBarMusic}
+                >
+                  <Toggle
+                    label={t.musicVisualizer}
+                    checked={config.menuBarMusicVisualizer ?? false}
+                    onChange={(menuBarMusicVisualizer) => update({ menuBarMusicVisualizer })}
+                  />
+                </SubRow>
                 <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar}>
                   <div className="push-group">
                     {config.menuBarClockTarget ? (

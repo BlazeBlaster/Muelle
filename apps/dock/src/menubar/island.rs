@@ -2,14 +2,17 @@
 //! bar and its copies.
 
 use anyhow::Result;
+use muelle_shell::system;
 use windows::{
+    Foundation::TimeSpan,
     UI::{
         Color,
         Composition::{
-            CompositionBrush, CompositionSurfaceBrush, Compositor, SpriteVisual, VisualCollection,
+            AnimationIterationBehavior, CompositionBrush, CompositionSurfaceBrush, Compositor,
+            SpriteVisual, VisualCollection,
         },
     },
-    core::Interface,
+    core::{Interface, h},
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -103,6 +106,7 @@ pub(super) fn available_panel(
     })
 }
 
+#[cfg(test)]
 pub(super) fn trigger_layout(
     bounds: Span,
     center: f32,
@@ -111,9 +115,23 @@ pub(super) fn trigger_layout(
     providers: usize,
 ) -> [(Island, Option<Span>); 2] {
     let px = |v: f32| (v * scale).round();
+    trigger_layout_sized(bounds, center, scale, music.then(|| px(214.0)), providers)
+}
+
+pub(super) fn trigger_layout_sized(
+    bounds: Span,
+    center: f32,
+    scale: f32,
+    music_desired: Option<f32>,
+    providers: usize,
+) -> [(Island, Option<Span>); 2] {
+    let px = |v: f32| (v * scale).round();
     let mut result = [(Island::Music, None), (Island::Usage, None)];
+    let music = music_desired.is_some();
     let gap = if music && providers > 0 { px(8.0) } else { 0.0 };
-    let music_width = if music { px(214.0) } else { 0.0 };
+    let music_width = music_desired
+        .map(|w| w.clamp(px(92.0), px(214.0)))
+        .unwrap_or(0.0);
     let usage_width = match providers {
         0 => 0.0,
         1 => px(ISLAND_SINGLE_WIDTH),
@@ -673,6 +691,102 @@ pub(super) fn track_title(track: &Track) -> &str {
     }
 }
 
+/// Width reserved on the right side of the compact music trigger for the
+/// 4-bar equalizer visualizer (4 × 2px bars + 3 × 2px gaps + 8px leading gap).
+const VISUALIZER_ROOM: f32 = 22.0;
+
+pub(super) fn prepare_notch_music_width(
+    gfx: &Gfx,
+    look: &Look,
+    track: &Track,
+    has_usage: bool,
+) -> Result<f32> {
+    let px = |v: f32| (v * look.scale).round();
+    let ink = if look.light { Ink::Dark } else { Ink::Light };
+    let side = px(18.0);
+    let left_pad = px(18.0);
+    let text_gap = px(5.0);
+    let viz_room = if look.widgets.music_visualizer {
+        px(VISUALIZER_ROOM)
+    } else {
+        0.0
+    };
+    // When Music is the rightmost segment (no AI usage beside it), match the
+    // left curve inset so the visualizer / title never clips into the right ear.
+    let right_pad = if has_usage { px(12.0) } else { px(22.0) };
+    let max_text = (px(214.0) - left_pad - side - text_gap - viz_room - right_pad).max(px(18.0));
+    let label = gfx.text_brush_fitted(track_title(track), look.scale, 11.5, true, ink, max_text)?;
+    Ok((left_pad + side + text_gap + label.width + viz_room + right_pad)
+        .clamp(px(100.0), px(214.0))
+        .ceil())
+}
+
+/// Draws 4 rounded vertical equalizer bars animated purely on the GPU
+/// compositor (0% CPU) while playing, or resting subtly when paused.
+fn draw_music_visualizer(
+    gfx: &Gfx,
+    layers: &VisualCollection,
+    geometry: IslandGeometry,
+    left: f32,
+    height: f32,
+    playing: bool,
+) -> Result<()> {
+    let c = &gfx.compositor;
+    let px = |v| geometry.px(v);
+    let bar_w = px(2.0).max(2.0);
+    let bar_gap = px(2.0).max(2.0);
+    let max_h = px(12.0).max(8.0);
+    let top = ((height - max_h) * 0.5).round();
+    let color = if geometry.light {
+        rgba(24, 34, 48, if playing { 215 } else { 115 })
+    } else {
+        rgba(255, 255, 255, if playing { 225 } else { 110 })
+    };
+    let brush = c.CreateColorBrushWithColor(color)?;
+    let ease =
+        c.CreateCubicBezierEasingFunction(Vector2::new(0.45, 0.05), Vector2::new(0.55, 0.95))?;
+    let animate = playing && system::animations_enabled();
+
+    // Organic staggered durations (ms) and peak/trough heights per bar.
+    let specs: [(i64, f32, f32, f32); 4] = [
+        (520, 0.30, 0.95, 0.45),
+        (410, 0.85, 0.25, 1.00),
+        (590, 0.40, 1.00, 0.30),
+        (460, 0.70, 0.32, 0.88),
+    ];
+
+    for (i, (dur_ms, k0, k1, k2)) in specs.into_iter().enumerate() {
+        let x = left + i as f32 * (bar_w + bar_gap);
+        let rect = c.CreateRoundedRectangleGeometry()?;
+        rect.SetSize(Vector2::new(bar_w, max_h))?;
+        rect.SetCornerRadius(Vector2::new(bar_w * 0.5, bar_w * 0.5))?;
+        let shape = c.CreateSpriteShapeWithGeometry(&rect)?;
+        shape.SetFillBrush(&brush)?;
+        let visual = c.CreateShapeVisual()?;
+        visual.SetSize(Vector2::new(bar_w, max_h))?;
+        visual.SetOffset(Vector3::new(x, top, 0.0))?;
+        visual.SetCenterPoint(Vector3::new(bar_w * 0.5, max_h * 0.5, 0.0))?;
+        visual.Shapes()?.Append(&shape)?;
+        if animate {
+            let anim = c.CreateScalarKeyFrameAnimation()?;
+            anim.SetDuration(TimeSpan {
+                Duration: dur_ms * 10_000,
+            })?;
+            anim.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+            anim.InsertKeyFrame(0.0, k0)?;
+            anim.InsertKeyFrameWithEasingFunction(0.35, k1, &ease)?;
+            anim.InsertKeyFrameWithEasingFunction(0.70, k2, &ease)?;
+            anim.InsertKeyFrameWithEasingFunction(1.0, k0, &ease)?;
+            visual.StartAnimation(h!("Scale.Y"), &anim)?;
+        } else {
+            let rest = if playing { k1 } else { 0.26 };
+            visual.SetScale(Vector3::new(1.0, rest, 1.0))?;
+        }
+        layers.InsertAtTop(&visual)?;
+    }
+    Ok(())
+}
+
 pub(super) fn draw_compact_player(
     gfx: &Gfx,
     layers: &VisualCollection,
@@ -681,13 +795,21 @@ pub(super) fn draw_compact_player(
     height: f32,
     track: &Track,
     cover: Option<&CompositionSurfaceBrush>,
+    visualizer: bool,
+    has_usage: bool,
 ) -> Result<()> {
     let c = &gfx.compositor;
     let px = |v| geometry.px(v);
     let ink = geometry.ink();
     let side = px(18.0).min(height).min(width);
     let x = px(23.0) + side;
-    let show_title = width > x + px(18.0);
+    let right_pad = if has_usage { px(12.0) } else { px(22.0) };
+    let viz_room = if visualizer && width >= x + right_pad + px(28.0) {
+        px(VISUALIZER_ROOM)
+    } else {
+        0.0
+    };
+    let show_title = width > x + viz_room + right_pad + px(14.0);
     let note_x = if show_title {
         px(18.0)
     } else {
@@ -712,7 +834,7 @@ pub(super) fn draw_compact_player(
             11.5,
             true,
             ink,
-            width - x - px(13.0),
+            width - x - viz_room - right_pad,
         )?;
         add_visual(
             c,
@@ -723,6 +845,11 @@ pub(super) fn draw_compact_player(
             label.width,
             label.height,
         )?;
+    }
+    if viz_room > 0.0 {
+        let viz_w = px(14.0);
+        let viz_left = width - right_pad - viz_w;
+        let _ = draw_music_visualizer(gfx, layers, geometry, viz_left, height, track.playing);
     }
     Ok(())
 }

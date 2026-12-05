@@ -75,6 +75,8 @@
   "islandStyleBubble": "Bulle",
   "islandHoverExpand": "Déplier au survol",
   "islandHoverExpandHint": "Ouvre l'encoche ou la bulle lorsque le pointeur reste dessus.",
+  "musicVisualizer": "Visualiseur musical",
+  "musicVisualizerHint": "Affiche des barres d'égaliseur animées à côté du titre pendant la lecture.",
   "accessoryBattery": "Batterie des accessoires",
   "accessoryBatteryHint": "Charge des souris et casques compatibles.",
   "menuBarSystemMonitor": "Moniteur système",

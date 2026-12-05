@@ -208,6 +208,8 @@ pub struct MenuBarWidgets {
     pub island_style: IslandStyle,
     /// Expand the music or AI usage island on hover (`Config::menu_bar_island_hover_expand`).
     pub island_hover_expand: bool,
+    /// Animated equalizer bars in the compact music trigger (`Config::menu_bar_music_visualizer`).
+    pub music_visualizer: bool,
     /// The notification bell at the right end (`Config::menu_bar_notifications`).
     pub notifications: bool,
     /// CPU, memory and network speed (`Config::menu_bar_system_monitor`).
@@ -219,6 +221,7 @@ impl Default for MenuBarWidgets {
         Self {
             island_style: IslandStyle::Notch,
             island_hover_expand: false,
+            music_visualizer: false,
             notifications: false,
             system_monitor: false,
         }

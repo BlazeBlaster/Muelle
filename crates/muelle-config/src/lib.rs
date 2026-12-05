@@ -103,6 +103,8 @@ pub struct Config {
     /// Show what is playing (title, controls) in the menu bar. With this and
     /// `ai_usage` off there is no island at all (issue #28).
     pub menu_bar_music: bool,
+    /// Animated audio equalizer bars next to the track title in the menu bar island.
+    pub menu_bar_music_visualizer: bool,
     /// Visual style and placement of the music and AI usage island in the menu bar.
     pub menu_bar_island_style: IslandStyle,
     /// Expand the music or AI usage island automatically on pointer hover.
@@ -573,6 +575,7 @@ impl Default for Config {
             menu_bar_smart_hide: false,
             ai_usage: true,
             menu_bar_music: true,
+            menu_bar_music_visualizer: false,
             menu_bar_island_style: IslandStyle::Notch,
             menu_bar_island_hover_expand: false,
             menu_bar_notifications: false,
