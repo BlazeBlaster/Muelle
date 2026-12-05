@@ -20,7 +20,6 @@ mod auth_tests;
 #[cfg(test)]
 mod tests;
 
-pub use clients::active_providers;
 pub(crate) use desktop::LocalAccount;
 pub use monitor::{Monitor, worker_main};
 

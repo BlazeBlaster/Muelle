@@ -16,12 +16,6 @@ use windows::Win32::{
 
 use super::{ActiveProviders, Provider};
 
-/// Only show a provider while its local client is running. A stored login by
-/// itself does not imply the client is in use.
-pub fn active_providers() -> ActiveProviders {
-    active_clients().providers
-}
-
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct ActiveClients {
     pub(super) providers: ActiveProviders,
@@ -29,6 +23,9 @@ pub(super) struct ActiveClients {
     pub(super) claude_desktop: bool,
 }
 
+/// Only show a provider while its local client is running. A stored login by
+/// itself does not imply the client is in use. Walks every process: call it
+/// off the UI thread (see `Monitor::active`).
 pub(super) fn active_clients() -> ActiveClients {
     // SAFETY: The snapshot handle is closed before this function returns.
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {

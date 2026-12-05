@@ -77,8 +77,8 @@ use windows::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Dwm::{
             DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION,
-            DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE, DwmRegisterThumbnail,
-            DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
+            DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE, DwmQueryThumbnailSourceSize,
+            DwmRegisterThumbnail, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
         },
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::WindowsAndMessaging::{
@@ -112,8 +112,11 @@ const HANDOVER_FRAMES: u32 = 2;
 /// The dock's own thumbnail fades in over the last part of the animation.
 const LANDING_START: f32 = 0.8;
 /// How long the last frame of a restore stays up, so the real window has
-/// certainly appeared underneath it.
-const SETTLE: Duration = Duration::from_millis(120);
+/// certainly appeared underneath it. Painted, too: a maximized File Explorer
+/// shows blank from about 50 ms after its restore until about 150 ms, and
+/// with 120 ms here that blank frame showed between the genie and the window
+/// (issue #120).
+const SETTLE: Duration = Duration::from_millis(250);
 /// Abandon a stalled screen copy instead of keeping its overlay and frame loop alive.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(750);
 const FLIGHT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -368,6 +371,28 @@ fn intersect(a: RECT, b: RECT) -> RECT {
 
 fn is_empty(rect: RECT) -> bool {
     rect.right <= rect.left || rect.bottom <= rect.top
+}
+
+/// The part of `whole` (a window's rectangle, invisible resize borders
+/// included) that its DWM thumbnail shows: `source`, its size. The thumbnail
+/// leaves the invisible borders out, so drawn over `whole` it came out up to
+/// 2 % larger and a border's width off, and jumped into place (issue #120).
+/// The borders are on the sides and the bottom, and of equal width; a
+/// maximized window can also have one at the top, off the work area.
+fn thumbnail_rect(whole: RECT, source: (i32, i32)) -> RECT {
+    let (width, height) = (whole.right - whole.left, whole.bottom - whole.top);
+    let (shown_width, shown_height) = source;
+    if shown_width <= 0 || shown_height <= 0 || shown_width > width || shown_height > height {
+        return whole;
+    }
+    let side = (width - shown_width) / 2;
+    let top = (height - shown_height - side).max(0);
+    RECT {
+        left: whole.left + side,
+        top: whole.top + top,
+        right: whole.left + side + shown_width,
+        bottom: whole.top + top + shown_height,
+    }
 }
 
 /// Averages each 2×2 block of pixels into one.
@@ -630,10 +655,11 @@ impl Flight {
     /// (`from`, a screen rectangle; `screen` is the monitor the overlay
     /// covers). The flight takes off once [`Flight::aim`] gives it its slot.
     ///
-    /// `from` is the whole window, invisible borders included, where its live
-    /// thumbnail goes; `frame` is the part that showed on screen, which the
-    /// genie copies and flies (the work area for a maximized window, so no
-    /// strip of the menu bar or desktop around it comes along).
+    /// `from` is the whole window, invisible borders included; its live
+    /// thumbnail goes where the window showed in it (see `thumbnail_rect`).
+    /// `frame` bounds what the genie copies and flies (the work area for a
+    /// maximized window, so no strip of the menu bar or desktop around it
+    /// comes along).
     pub fn start(
         gfx: &Gfx,
         hwnd: isize,
@@ -679,17 +705,19 @@ impl Flight {
                 let _ = DestroyWindow(overlay);
                 return None;
             };
-            // The stand-in: the whole window, exactly where it was.
+            // The stand-in: the window exactly where it showed.
+            let shown = DwmQueryThumbnailSourceSize(thumbnail)
+                .map_or(from, |size| thumbnail_rect(from, (size.cx, size.cy)));
             let properties = DWM_THUMBNAIL_PROPERTIES {
                 dwFlags: DWM_TNP_RECTDESTINATION
                     | DWM_TNP_VISIBLE
                     | DWM_TNP_OPACITY
                     | DWM_TNP_SOURCECLIENTAREAONLY,
                 rcDestination: RECT {
-                    left: from.left - screen.left,
-                    top: from.top - screen.top,
-                    right: from.right - screen.left,
-                    bottom: from.bottom - screen.top,
+                    left: shown.left - screen.left,
+                    top: shown.top - screen.top,
+                    right: shown.right - screen.left,
+                    bottom: shown.bottom - screen.top,
                 },
                 opacity: 255,
                 fVisible: true.into(),
@@ -707,8 +735,11 @@ impl Flight {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
-            thumbnail
+            (thumbnail, shown)
         };
+        let (thumbnail, shown) = thumbnail;
+        // The genie copies the window, not the desktop around its borders.
+        let visible = intersect(visible, shown);
         // Copying the screen takes 30-80 ms however small the rectangle, so it
         // runs on a worker from the first moment instead of holding the dock.
         // GDI reads what DWM composes next, and that includes the stand-in.
@@ -1041,6 +1072,42 @@ mod tests {
             top,
             right,
             bottom,
+        }
+    }
+
+    /// Measured at 125 %: the thumbnail leaves the invisible borders out.
+    #[test]
+    fn the_stand_in_covers_exactly_what_showed_of_the_window() {
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let cases = [
+            // A window in its normal size: borders at the sides and bottom.
+            (
+                rect(200, 150, 1118, 757),
+                (902, 599),
+                rect(208, 150, 1110, 749),
+            ),
+            // Maximized: one more border at the top, under the menu bar.
+            (
+                rect(-9, 26, 1929, 1089),
+                (1920, 1045),
+                rect(0, 35, 1920, 1080),
+            ),
+            // Maximized File Explorer draws up to its top edge.
+            (
+                rect(-9, 26, 1929, 1089),
+                (1920, 1054),
+                rect(0, 26, 1920, 1080),
+            ),
+            // A thumbnail size that does not fit leaves the rectangle as it is.
+            (rect(0, 0, 100, 100), (120, 90), rect(0, 0, 100, 100)),
+        ];
+        for (whole, source, shown) in cases {
+            assert_eq!(thumbnail_rect(whole, source), shown);
         }
     }
 

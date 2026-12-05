@@ -101,7 +101,10 @@ impl App {
         self.show_stand_ins(&[hwnd]);
         self.minimized.push(hwnd);
         self.sync_thumbnails();
-        self.refresh()?;
+        // The dock alone: a minimize changes nothing on the menu bar (its
+        // app name follows the foreground change), and redrawing the bar
+        // here held the genie on its stand-in (issue #120).
+        self.refresh_dock()?;
         self.aim_flights();
         Ok(())
     }

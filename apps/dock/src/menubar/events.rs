@@ -24,7 +24,7 @@ use crate::{
     mascot,
     media::{self, Control as MediaControl, Track},
     strings, tray,
-    usage::{self, ActiveProviders, Monitor as UsageMonitor, Snapshot},
+    usage::{ActiveProviders, Monitor as UsageMonitor, Snapshot},
 };
 
 use super::{
@@ -367,11 +367,12 @@ impl MenuBar {
         let Some(monitor) = system::primary_monitor() else {
             return Ok(());
         };
-        let active_providers = if self.usage.is_some() {
-            usage::active_providers()
-        } else {
-            ActiveProviders::default()
-        };
+        // From the last scan of the running clients: scanning walks every
+        // process and runs on a worker (see `UsageMonitor::active`).
+        let active_providers = self
+            .usage
+            .as_ref()
+            .map_or_else(ActiveProviders::default, UsageMonitor::active_providers);
         let track = self.current_track();
         self.panel = available_panel(
             self.panel,

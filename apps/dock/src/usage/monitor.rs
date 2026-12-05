@@ -32,6 +32,10 @@ use super::{
 };
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// How long a scan of the running clients stands. The menu bar refreshes on
+/// most window events (several times per minimize), and a scan walks every
+/// process: 8-23 ms each, which held the Dock's genie (issue #120).
+const CLIENTS_FRESH: Duration = Duration::from_secs(3);
 /// Upper bound for one `--usage-worker` run. Providers are queried one after
 /// another with a 6 s timeout per request, so a healthy run finishes well
 /// inside this. A worker that outlives it is killed, so a hung child can never
@@ -44,6 +48,9 @@ pub struct Monitor {
     pub(super) alive: Arc<AtomicBool>,
     pub(super) last_started: Option<Instant>,
     pub(super) last_active: ActiveClients,
+    /// The last scan of the running clients, and when it was made.
+    pub(super) clients: Arc<Mutex<(ActiveClients, Option<Instant>)>>,
+    pub(super) scanning: Arc<AtomicBool>,
     pub(super) hwnd: isize,
     pub(super) changed_message: u32,
 }
@@ -56,6 +63,8 @@ impl Monitor {
             alive: Arc::new(AtomicBool::new(true)),
             last_started: None,
             last_active: ActiveClients::default(),
+            clients: Arc::new(Mutex::new((ActiveClients::default(), None))),
+            scanning: Arc::new(AtomicBool::new(false)),
             hwnd,
             changed_message,
         }
@@ -72,6 +81,57 @@ impl Monitor {
 
     pub fn is_refreshing(&self) -> bool {
         self.running.load(Ordering::Acquire)
+    }
+
+    /// The providers whose client is running, from the last scan (see `active`).
+    pub fn active_providers(&self) -> super::ActiveProviders {
+        self.active().providers
+    }
+
+    /// The AI clients running, from the last scan. A stale scan is redone on
+    /// a worker, never on the caller's (UI) thread; when the answer changes,
+    /// the bar gets `changed_message` and refreshes with it.
+    pub(super) fn active(&self) -> ActiveClients {
+        let (active, scanned) = *self
+            .clients
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let stale = scanned.is_none_or(|at| at.elapsed() >= CLIENTS_FRESH);
+        if stale && !self.scanning.swap(true, Ordering::AcqRel) {
+            let clients = Arc::clone(&self.clients);
+            let scanning = Arc::clone(&self.scanning);
+            let alive = Arc::clone(&self.alive);
+            let (hwnd, message) = (self.hwnd, self.changed_message);
+            let spawned = thread::Builder::new()
+                .name("muelle-clients".into())
+                .spawn(move || {
+                    let fresh = active_clients();
+                    let changed = {
+                        let mut stored = clients
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let changed = stored.0 != fresh;
+                        *stored = (fresh, Some(Instant::now()));
+                        changed
+                    };
+                    scanning.store(false, Ordering::Release);
+                    if changed && alive.load(Ordering::Acquire) {
+                        // SAFETY: The window is owned by the live menu bar; posting is asynchronous.
+                        unsafe {
+                            let _ = PostMessageW(
+                                Some(HWND(hwnd as *mut _)),
+                                message,
+                                WPARAM(0),
+                                LPARAM(0),
+                            );
+                        }
+                    }
+                });
+            if spawned.is_err() {
+                self.scanning.store(false, Ordering::Release);
+            }
+        }
+        active
     }
 
     pub fn mark_inactive(&mut self) {
@@ -107,7 +167,7 @@ impl Monitor {
         if self.running.swap(true, Ordering::AcqRel) {
             return;
         }
-        let active = active_clients();
+        let active = self.active();
         if !active.providers.any() {
             self.running.store(false, Ordering::Release);
             self.mark_inactive();

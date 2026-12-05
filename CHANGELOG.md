@@ -10,10 +10,63 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- A hidden Dock now comes out while an app asks for attention (a new message,
+  for example), so its bounce and badge can be seen, and hides again when the
+  bounce ends (#120). Not over full-screen apps or during Alt+Tab.
+
+- The menu bar no longer scans every running process on the UI thread each
+  time it refreshes to find which AI clients are open: a worker does it, at
+  most every 3 seconds. Each scan took 8-23 ms and ran several times per window
+  event, and minimizing a window no longer redraws the menu bar (#120).
+
+- Moving the Dock to a display with another scale no longer logs "the dock was
+  busy" lines: those were Windows reporting the Dock's own move, which already
+  handles the new display. The weather popup now closes with that move (#120).
+
+- The genie no longer jumps when it starts: the stand-in of a minimizing window
+  now sits exactly where the window was, without its invisible borders. A
+  maximized window (File Explorer most of all) showed it a few pixels off and
+  larger for a frame. Opening it again,
+  the last frame of the genie now stays until the window has painted, instead
+  of showing it blank for a frame (#120).
+
+- Right-clicking a menu bar tray icon now hands the app the temporary foreground
+  permission needed to open its menu (#122). Electron apps could receive the
+  callback successfully but refuse to show the menu. The real-input regression
+  checks an actual menu in a separate process, not just delivery of the callback.
+
 - Wallpaper previews fill four independent masonry columns, avoiding repeated
   aligned rows without adding resize observers or background work.
 
 ### Español
+
+- El Dock oculto sale mientras una app pide atención (un mensaje nuevo, por
+  ejemplo), para que se vean su rebote y su insignia, y vuelve a ocultarse al
+  terminar el rebote (#120). No sale sobre apps a pantalla completa ni durante
+  Alt+Tab.
+
+- La barra superior ya no recorre todos los procesos en el hilo de la interfaz
+  en cada actualización para saber qué clientes de IA están abiertos: lo hace un
+  hilo aparte, como mucho cada 3 segundos. Cada recorrido tardaba 8-23 ms y se
+  repetía varias veces por evento de ventana. Además, minimizar una ventana ya
+  no redibuja la barra superior (#120).
+
+- Llevar el Dock a una pantalla con otra escala ya no escribe líneas de «el dock
+  estaba ocupado» en el registro: eran avisos de Windows por el propio
+  movimiento del Dock, que ya atiende la pantalla nueva. El popup del clima se
+  cierra con ese movimiento (#120).
+
+- El efecto genio ya no da un salto al empezar: la copia de la ventana que se
+  minimiza queda exactamente donde estaba, sin sus bordes invisibles. Con una
+  ventana maximizada (sobre todo el Explorador de archivos) aparecía unos
+  píxeles desplazada y más grande durante un fotograma. Al volver a abrirla, el
+  último fotograma del genio espera
+  a que la ventana se pinte, en vez de dejarla ver en blanco un instante (#120).
+
+- El clic derecho en un icono de la bandeja cede a la app el permiso temporal
+  para abrir su menú (#122). Las apps Electron podían recibir el aviso sin
+  mostrarlo. La prueba con un clic real comprueba que se abre un menú en otro
+  proceso, además de comprobar que llega el aviso.
 
 - Los fondos se reparten en cuatro columnas masonry independientes, evitando
   filas repetidas sin añadir observadores de tamaño ni trabajo en segundo plano.

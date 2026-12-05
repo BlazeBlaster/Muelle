@@ -170,15 +170,16 @@ pub(super) fn records() -> Vec<Record> {
     }
 }
 
-/// Legacy icons use (callback HWND, UID). Enumerate local handles, never read
-/// another process' memory. Message-only windows are common for tray apps.
+/// Explorer's cached image, not a live notification-icon feed. NIM_MODIFY need
+/// not replace IconSnapshot, so polling or registry events cannot mirror every
+/// speaking/mute/animation state (issue #121).
 pub(super) fn snapshot(id: u64) -> Option<Vec<u8>> {
     let path: Vec<_> = format!("Control Panel\\NotifyIconSettings\\{id}\0")
         .encode_utf16()
         .collect();
     let mut key = HKEY::default();
-    // SAFETY: Numeric identity and read-only access. Historical images are
-    // never loaded; pixels are requested only after binding a live button.
+    // SAFETY: Numeric identity and read-only access. Only called after binding a
+    // live button; the cache alone is never used as evidence an icon is present.
     unsafe {
         RegOpenKeyExW(
             HKEY_CURRENT_USER,

@@ -73,6 +73,7 @@ impl Fixture {
             taskbar_attempts: 0,
             fullscreen: false,
             smart_hidden: false,
+            peek_until: None,
             moving_since: None,
             roster: Roster::default(),
             tracker: WindowTracker::default(),
@@ -374,6 +375,42 @@ fn native_hiding_reconciles_all_modes_when_the_desktop_returns() -> Result<()> {
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "Native hiding regression; only hidden test-owned windows, no user settings writes"]
+fn native_attention_brings_a_hidden_dock_out_until_its_bounce_ends() -> Result<()> {
+    let _queue = queue()?;
+    let mut fixture = Fixture::new()?;
+    let app = &mut fixture.app;
+    // Issue #120: a hidden dock showed an app's call for attention nowhere.
+    app.config.auto_hide = true;
+    app.slide = Spring::at(1.0, 24.0);
+    app.peek_for_attention(2.0)?;
+    assert_eq!(app.slide.target, 0.0, "a hidden dock comes out");
+    app.hide_if_unused()?;
+    assert_eq!(
+        app.slide.target, 0.0,
+        "an early hide timer waits for the bounce"
+    );
+    app.peek_until = Some(Instant::now() - std::time::Duration::from_millis(1));
+    app.hide_if_unused()?;
+    assert_eq!(app.slide.target, 1.0, "it hides again after the bounce");
+    assert!(app.peek_until.is_none());
+    // Never over a full-screen app, and nothing to do for a shown dock.
+    app.fullscreen = true;
+    app.peek_for_attention(2.0)?;
+    assert_eq!(app.slide.target, 1.0, "no peek over a full-screen app");
+    app.fullscreen = false;
+    app.config.auto_hide = false;
+    app.config.smart_hide = false;
+    app.slide = Spring::at(0.0, 24.0);
+    app.peek_for_attention(2.0)?;
+    assert!(
+        app.peek_until.is_none(),
+        "a dock that does not hide stays as it is"
+    );
     Ok(())
 }
 

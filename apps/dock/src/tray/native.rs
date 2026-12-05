@@ -4,8 +4,9 @@
 //! taskbar crashed Muelle with heap corruption (issue #114): every crash was
 //! UI Automation freeing the event's value right after our handler returned,
 //! and the handler frees nothing. The tray needs no property events anyway:
-//! icons are added and removed as structure changes, and their image and
-//! visibility follow the registry watch.
+//! icons are added and removed as structure changes. The registry watch refreshes
+//! cached images when Explorer replaces them; it is not a live NIM_MODIFY image
+//! source (issue #121). More registry/property events cannot supply those pixels.
 use super::Signal;
 use windows::{
     Win32::{
@@ -13,7 +14,9 @@ use windows::{
         System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, SAFEARRAY},
         UI::{
             Accessibility::*,
-            WindowsAndMessaging::{EnumChildWindows, FindWindowW, GetClassNameW},
+            WindowsAndMessaging::{
+                ASFW_ANY, AllowSetForegroundWindow, EnumChildWindows, FindWindowW, GetClassNameW,
+            },
         },
     },
     core::{BOOL, Interface, Ref, implement, w},
@@ -184,6 +187,11 @@ impl Client {
         // callback message, keyboard focus changes or Explorer memory access.
         unsafe {
             if context {
+                // The click belongs to Muelle, not the tray app. Electron
+                // abandons its menu if SetForegroundWindow is refused (#122).
+                // UIA invokes through Explorer, so let Shell hand the user's
+                // temporary foreground right to the actual callback owner.
+                let _ = AllowSetForegroundWindow(ASFW_ANY);
                 button
                     .element
                     .cast::<IUIAutomationElement3>()?

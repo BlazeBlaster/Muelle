@@ -236,6 +236,7 @@ pub fn run() -> Result<()> {
             taskbar_attempts: 0,
             fullscreen: false,
             smart_hidden: false,
+            peek_until: None,
             moving_since: None,
             roster,
             tracker: WindowTracker::default(),

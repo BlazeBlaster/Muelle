@@ -52,6 +52,8 @@ en desarrollo activo.
   del teclado, el micrófono/cámara en uso y los iconos ocultos de la bandeja,
   además de los botones de búsqueda y Vista de tareas si están activados en la
   barra de Windows. El botón de Widgets viene desactivado; puedes activarlo en Ajustes.
+  Los iconos promovidos usan imágenes en caché de Windows y pueden no reflejar
+  animaciones o estados de voz/silencio en vivo; el panel de iconos ocultos es nativo.
   Con varias pantallas, la barra aparece en cada una.
 - Una isla curva en la barra superior con los límites de Claude Code, Codex,
   OpenCode Go, Z.ai GLM Coding Plan, Gemini CLI y Antigravity. Z.ai muestra

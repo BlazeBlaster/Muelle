@@ -612,8 +612,13 @@ impl App {
             .map(|window| window.app_id.clone());
         if let Some(app_id) = app_id {
             let changed = self.attention_enabled && self.attention.request(hwnd, foreground);
-            if (changed || !self.attention_enabled) && animations_enabled() {
-                self.start_bounce(app_id.clone(), Some(ATTENTION_HOPS * bounce::HOP_SECONDS));
+            if changed || !self.attention_enabled {
+                if animations_enabled() {
+                    self.start_bounce(app_id.clone(), Some(ATTENTION_HOPS * bounce::HOP_SECONDS));
+                }
+                // A hidden dock comes out for it, as on macOS: otherwise the
+                // bounce and the badge show nowhere (issue #120).
+                self.peek_for_attention(ATTENTION_HOPS * bounce::HOP_SECONDS)?;
             }
             if changed {
                 self.sync_badge_visuals()?;

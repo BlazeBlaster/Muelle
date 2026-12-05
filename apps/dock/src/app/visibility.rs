@@ -73,6 +73,24 @@ impl App {
         // One decision for timer, settings and overlap changes. Automatic
         // hiding wins; intelligent hiding matters only in its absence.
         let hidden = self.config.auto_hide || (self.config.smart_hide && self.smart_hidden);
+        if hidden && let Some(until) = self.peek_until {
+            // Out for an app asking for attention: hide once its bounce is
+            // over. Other paths can re-arm the timer sooner; it waits again.
+            let left = until.saturating_duration_since(Instant::now());
+            if !left.is_zero() {
+                // SAFETY: Existing hide timer on the dock input window.
+                unsafe {
+                    SetTimer(
+                        Some(self.input),
+                        HIDE_TIMER,
+                        millis(left) + HIDE_DELAY_MS,
+                        None,
+                    );
+                }
+                return Ok(());
+            }
+            self.peek_until = None;
+        }
         if hidden
             && (self.mascot.is_some()
                 || self.weather_holds_open()
@@ -101,6 +119,31 @@ impl App {
         self.slide.target = target;
         self.last_frame = Instant::now();
         self.place_windows()
+    }
+
+    /// Brings a hidden dock out for `seconds`, while an app's icon bounces
+    /// for attention, then lets it hide again. Not over a full-screen app or
+    /// during Alt+Tab, and only on its own display: it does not move.
+    pub(super) fn peek_for_attention(&mut self, seconds: f32) -> Result<()> {
+        let shows = self.slide.target == 0.0;
+        if !self.config.hides_automatically() || shows || self.fullscreen || self.switching {
+            return Ok(());
+        }
+        let peek = std::time::Duration::from_secs_f32(seconds);
+        self.peek_until = Some(Instant::now() + peek);
+        self.slide.target = 0.0;
+        self.last_frame = Instant::now();
+        // SAFETY: Existing hide timer on the dock input window.
+        unsafe {
+            SetTimer(
+                Some(self.input),
+                HIDE_TIMER,
+                millis(peek) + HIDE_DELAY_MS,
+                None,
+            );
+        }
+        self.place_windows()?;
+        self.render()
     }
 
     /// The screen edge chosen in Settings.
@@ -315,8 +358,11 @@ impl App {
             .as_ref()
             .is_none_or(|stage| stage.key.screen != screen);
         if switched {
+            // Everything tied to the display it leaves. Windows tells the
+            // dock of the new scale during the move, while it is busy here.
             self.close_preview();
             self.stop_mascot();
+            self.weather_environment_changed(true);
             self.dock_display = Some(screen);
             muelle_shell::log::line(&format!(
                 "el dock pasa a la pantalla {},{} {}x{}",

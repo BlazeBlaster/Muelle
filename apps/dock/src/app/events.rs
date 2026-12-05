@@ -36,7 +36,7 @@ use super::{
     PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER, REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK,
     SPI_SETWORKAREA, SPRING_TIMER, SWITCHER_TIMER, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED,
     TASKBAR_DELAY_MS, TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER,
-    UPDATE_TIMER, WELCOME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST,
+    UPDATE_TIMER, WELCOME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST, app_busy,
     feedback::query_bin_in_background,
     lifecycle::{is_tracked, main_window},
     with_app, with_app_then,
@@ -546,6 +546,10 @@ pub(super) unsafe extern "system" fn wndproc(
             BACKDROP_PENDING.store(false, Ordering::Relaxed);
             with_app("cristal del fondo de pantalla", App::refresh_backdrops);
         }
+        // The guard's probe can land while the dock answers another call
+        // (it is sent, not posted): the dock is evidently alive, and the
+        // device is checked at the next probe.
+        HEALTH_CHECK if app_busy() => {}
         HEALTH_CHECK => with_app("estado del dispositivo gráfico", |app| {
             app.gfx.check_device()
         }),
@@ -622,6 +626,11 @@ pub(super) unsafe extern "system" fn wndproc(
                 }
             }
         }
+        // The dock moving its own windows to a display of another scale
+        // (`App::reveal_dock`): Windows sends this during that move, which
+        // already rebuilds the dock for the new display and closes what
+        // belonged to the old one. Nothing is dropped (issue #120).
+        WM_DPICHANGED if app_busy() => {}
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE | WM_DPICHANGED => {
             with_app("entorno del popup del clima", |app| {
                 app.weather_environment_changed(matches!(msg, WM_DISPLAYCHANGE | WM_DPICHANGED));
@@ -636,9 +645,7 @@ pub(super) unsafe extern "system" fn wndproc(
             }
             if msg == WM_DPICHANGED {
                 // Windows rescaled a dock window: rebuild now rather than
-                // show it at the wrong scale while the displays settle. When
-                // the dock itself is moving its windows, the app is busy and
-                // this is skipped: its new stage already has the right scale.
+                // show it at the wrong scale while the displays settle.
                 with_app("escala de pantalla", |app| {
                     DISPLAYS_CHANGED.store(false, Ordering::Relaxed);
                     app.rebuild()

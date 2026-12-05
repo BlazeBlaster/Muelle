@@ -704,6 +704,9 @@ pub(crate) struct App {
     taskbar_attempts: u8,
     fullscreen: bool,
     smart_hidden: bool,
+    /// Until when a hidden dock stays out to show an app asking for
+    /// attention (see `App::peek_for_attention`).
+    peek_until: Option<Instant>,
     /// Since when the dock's window is kept out of view while it moves to
     /// another display (see `App::reveal_dock`).
     moving_since: Option<Instant>,
@@ -850,6 +853,12 @@ fn place(hwnd: HWND, zone: &RECT, visible: bool) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+/// Whether the app is in the middle of handling another message: a message
+/// arriving now was sent by Windows during one of the app's own calls.
+pub(crate) fn app_busy() -> bool {
+    APP.with(|cell| cell.try_borrow_mut().is_err())
 }
 
 /// Runs `action` on the app and logs failures; a transient failure must not
