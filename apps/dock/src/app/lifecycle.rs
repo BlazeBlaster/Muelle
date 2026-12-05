@@ -282,6 +282,7 @@ pub fn run() -> Result<()> {
             flights: Vec::new(),
             snapshots: Vec::new(),
             menubar: None,
+            dock_mirrors: Vec::new(),
             edge_watch: None,
             dock_display,
             names: HashMap::new(),
@@ -560,6 +561,7 @@ impl App {
         let dt = now.duration_since(self.last_frame).as_secs_f32();
         self.amount.step(dt);
         self.slide.step(dt);
+        self.step_dock_mirrors(dt);
         self.last_frame = now;
         if self
             .moving_since
@@ -662,5 +664,6 @@ impl App {
             || !self.bounces.is_empty()
             || !self.flights.is_empty()
             || self.moving_since.is_some()
+            || self.dock_mirrors_animating()
     }
 }

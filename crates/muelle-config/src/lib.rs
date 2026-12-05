@@ -66,6 +66,8 @@ pub struct Config {
     pub dock_position: DockPosition,
     /// Fixed display interface identity; None preserves automatic edge switching.
     pub dock_monitor: Option<String>,
+    /// Show simultaneous Docks on every connected display at the same time.
+    pub dock_all_displays: bool,
     /// Distance from the chosen screen edge, in logical pixels.
     pub dock_edge_gap: u32,
     pub dock_density: DockDensity,
@@ -553,6 +555,7 @@ impl Default for Config {
             smart_hide: true,
             icon_size: 48,
             dock_monitor: None,
+            dock_all_displays: false,
             dock_edge_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,

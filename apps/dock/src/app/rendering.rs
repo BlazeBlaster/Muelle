@@ -26,7 +26,7 @@ use super::{
 };
 
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
-fn dock_origin(
+pub(super) fn dock_origin(
     screen: RECT,
     edge: DockEdge,
     top_inset: i32,
@@ -133,6 +133,7 @@ impl App {
         if let Some(stage) = &self.stage {
             self.gfx.refresh_backdrops(&stage.scene.root)?;
         }
+        self.refresh_dock_mirror_backdrops()?;
         if let Some(bar) = &self.menubar {
             bar.refresh_backdrops(&self.gfx)?;
         }
@@ -159,6 +160,9 @@ impl App {
     pub(super) fn rebuild(&mut self) -> Result<()> {
         self.close_group_view();
         self.stage = None;
+        for mirror in &mut self.dock_mirrors {
+            mirror.stage = None;
+        }
         self.refresh()
     }
 
@@ -198,6 +202,7 @@ impl App {
             entries: self.current_entries(),
         };
         if self.stage.as_ref().is_some_and(|stage| stage.key == key) {
+            self.sync_dock_mirrors(monitor.screen)?;
             return Ok(());
         }
         self.close_preview();
@@ -524,6 +529,7 @@ impl App {
             };
             appbar.reserve(side, reservation, strip);
         }
+        self.sync_dock_mirrors(screen)?;
         Ok(())
     }
 
@@ -689,6 +695,7 @@ impl App {
             }
         }
         self.sync_weather();
+        self.render_dock_mirrors()?;
         Ok(())
     }
 }
