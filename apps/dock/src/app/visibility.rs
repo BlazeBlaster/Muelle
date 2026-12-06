@@ -48,6 +48,18 @@ fn smart_covered(app_overlap: Option<bool>, desktop: bool, was_hidden: bool) -> 
     }
 }
 
+/// Whether the app in front, showing `front` of itself, keeps the `dock` on
+/// `display` away: when it reaches into it, or when it is on another
+/// display. Working there, the dock left here would only be in the way; it
+/// comes to that display from its edge, like the automatically hidden dock.
+fn app_overlap(display: RECT, dock: RECT, front: Option<RECT>) -> Option<bool> {
+    match front {
+        Some(rect) if !rects_overlap(display, rect) => Some(true),
+        Some(rect) => Some(rects_overlap(dock, rect)),
+        None => Some(false),
+    }
+}
+
 /// The display the dock was brought to, if it is still connected exactly as
 /// it was. Unplugged, turned off by Windows+P ("PC screen only") or moved in
 /// the arrangement, it is forgotten: the dock goes back to the primary display
@@ -399,6 +411,8 @@ impl App {
                 self.set_moving(false);
                 return Err(error);
             }
+            // Intelligent hiding now judges the app in front from here.
+            self.update_smart_hiding()?;
         }
         if self
             .stage
@@ -489,25 +503,20 @@ impl App {
             && self.config.smart_hide
             && self.stage.as_ref().is_some_and(|stage| {
                 let front = tracker::foreground_window();
-                let app_overlap =
-                    self.windows
-                        .iter()
-                        .any(|window| window.hwnd == front)
-                        .then(|| {
-                            // What shows of it: its invisible resize borders
-                            // reaching into the dock must not hide it.
-                            tracker::visible_rect(front).is_some_and(|rect| {
-                                rects_overlap(
-                                    stage.screen_rect(Rect {
-                                        x: 0.0,
-                                        y: 0.0,
-                                        width: stage.layout.width,
-                                        height: stage.layout.height,
-                                    }),
-                                    rect,
-                                )
-                            })
-                        });
+                let dock = stage.screen_rect(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: stage.layout.width,
+                    height: stage.layout.height,
+                });
+                // What shows of it: its invisible resize borders reaching
+                // into the dock must not hide it.
+                let app_overlap = self
+                    .windows
+                    .iter()
+                    .any(|window| window.hwnd == front)
+                    .then(|| app_overlap(stage.key.screen, dock, tracker::visible_rect(front)))
+                    .flatten();
                 smart_covered(
                     app_overlap,
                     tracker::is_wallpaper(HWND(front as *mut _)),

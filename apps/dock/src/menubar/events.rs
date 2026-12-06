@@ -28,9 +28,9 @@ use crate::{
 };
 
 use super::{
-    Action, CLOCK_TIMER, HEIGHT, Island, IslandAction, Look, MONITOR_EVERY_MS, MONITOR_FIRST_MS,
-    MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE, Status, TRACK_GAP, TRACK_GAP_TIMER,
-    accessory_readings,
+    Action, CLOCK_TIMER, HEIGHT, INPUT_EVERY_MS, INPUT_TIMER, Island, IslandAction, Look,
+    MONITOR_EVERY_MS, MONITOR_FIRST_MS, MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE,
+    Status, TRACK_GAP, TRACK_GAP_TIMER, accessory_readings,
     controls::same_volume_indicator,
     island::{available_panel, toggle_panel, usage_moment},
 };
@@ -406,6 +406,8 @@ impl MenuBar {
             usage.refresh(false);
         }
         let appearance = appearance::menu_bar();
+        let input = system::input_language();
+        self.sync_input_timer(input.as_deref());
         let look = Look {
             tray: self
                 .tray
@@ -427,7 +429,7 @@ impl MenuBar {
                     .active_display
                     .is_some_and(|display| display != monitor.screen),
             clock: system::clock_text(),
-            input: system::input_language(),
+            input,
             battery: system::battery(),
             status: self.status,
             widgets: self.widgets,
@@ -469,6 +471,27 @@ impl MenuBar {
                 let _ = KillTimer(Some(self.hwnd), MONITOR_TIMER);
             }
         }
+    }
+
+    /// Reads the IME mode again only while the language in front has one.
+    fn sync_input_timer(&self, input: Option<&str>) {
+        // SAFETY: A timer on our own window; setting an existing id replaces it.
+        unsafe {
+            if input.is_some_and(|input| input.contains(':')) {
+                SetTimer(Some(self.hwnd), INPUT_TIMER, INPUT_EVERY_MS, None);
+            } else {
+                let _ = KillTimer(Some(self.hwnd), INPUT_TIMER);
+            }
+        }
+    }
+
+    /// Redraws when the IME mode in front changed since the last draw.
+    pub fn input_tick(&mut self, gfx: &Gfx) -> Result<()> {
+        let shown = self.look.as_ref().and_then(|look| look.input.as_deref());
+        if system::input_language().as_deref() == shown {
+            return Ok(());
+        }
+        self.refresh(gfx)
     }
 
     /// A new sample of the system monitor; redraws if what it shows changed.

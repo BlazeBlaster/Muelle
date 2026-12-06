@@ -77,17 +77,52 @@ pub(super) fn run_outside(outside: Outside) {
             let context = keyboard::Context::current();
             let layouts = keyboard::layouts(strings::text().keyboard);
             const SETTINGS: u32 = u32::MAX;
-            let mut items: Vec<MenuItem> = layouts
-                .iter()
-                .enumerate()
-                .map(|(index, layout)| MenuItem::Action {
-                    command: index as u32 + 1,
-                    label: layout.name.replace('&', "&&"),
-                    checked: context.is_some_and(|context| context.layout == layout.handle),
-                    enabled: context.is_some(),
-                    icon: None,
-                })
-                .collect();
+            // One "language: mode" choice per IME mode, so the choice says
+            // both what is typed and in which language; other layouts list
+            // their name alone.
+            let current_mode = context.and_then(|context| context.ime_mode());
+            let mut choices = Vec::new();
+            let mut items: Vec<MenuItem> = Vec::new();
+            for layout in &layouts {
+                let name = layout.name.replace('&', "&&");
+                use keyboard::ImeMode;
+                let modes: &[Option<ImeMode>] =
+                    if keyboard::ime_glyph(layout.handle, ImeMode::Katakana) == Some("カ") {
+                        // Japanese: hiragana, katakana, direct.
+                        &[
+                            Some(ImeMode::Native),
+                            Some(ImeMode::Katakana),
+                            Some(ImeMode::Direct),
+                        ]
+                    } else if keyboard::ime_glyph(layout.handle, ImeMode::Direct).is_some() {
+                        &[Some(ImeMode::Native), Some(ImeMode::Direct)]
+                    } else {
+                        &[None]
+                    };
+                for &mode in modes {
+                    let active = context.is_some_and(|context| context.layout == layout.handle);
+                    let (label, checked) = match mode {
+                        Some(mode) => {
+                            // The checked choice shows the exact mode,
+                            // width included ("ｶ", "Ａ").
+                            let current =
+                                current_mode.filter(|current| active && current.choice() == mode);
+                            let glyph = keyboard::ime_glyph(layout.handle, current.unwrap_or(mode))
+                                .unwrap_or("");
+                            (format!("{name}: {glyph}"), current.is_some())
+                        }
+                        None => (name.clone(), active),
+                    };
+                    choices.push((layout.handle, mode));
+                    items.push(MenuItem::Action {
+                        command: choices.len() as u32,
+                        label,
+                        checked,
+                        enabled: context.is_some(),
+                        icon: None,
+                    });
+                }
+            }
             if !items.is_empty() {
                 items.push(MenuItem::Separator);
             }
@@ -107,12 +142,12 @@ pub(super) fn run_outside(outside: Outside) {
                 submit(ShellAction::Open {
                     id: "ms-settings:regionlanguage".into(),
                 });
-            } else if let (Some(context), Some(layout)) = (
+            } else if let (Some(context), Some(&(layout, mode))) = (
                 context,
                 chosen
                     .and_then(|command| command.checked_sub(1))
-                    .and_then(|index| layouts.get(index as usize)),
-            ) && let Err(error) = context.request(layout.handle)
+                    .and_then(|index| choices.get(index as usize)),
+            ) && let Err(error) = context.choose(layout, mode)
             {
                 muelle_shell::log::line(&format!("cambiar teclado: {error}"));
                 shell_work::notify_not_started();
