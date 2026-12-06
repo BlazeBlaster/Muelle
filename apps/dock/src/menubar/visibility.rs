@@ -40,6 +40,10 @@ use super::{
 impl MenuBar {
     /// The pointer reached the top edge or left the bar.
     pub fn hover(&mut self, gfx: &Gfx, inside: bool) -> Result<()> {
+        // Away (see `set_away`), it is not revealed.
+        if inside && self.away {
+            return Ok(());
+        }
         if (self.volume_drag.is_some() || self.seeking()) && !inside {
             return Ok(());
         }
@@ -546,11 +550,13 @@ impl MenuBar {
             self.exit_animation = None;
         }
         let on_screen = self.visible && (!hidden || self.hide_until.is_some());
+        // Away (see `set_away`): the window stays shown, its content does not.
+        let shows = on_screen && !self.away;
         if let Some(monitor) = &self.accessories {
-            monitor.set_visible(on_screen && !hidden);
+            monitor.set_visible(shows && !hidden);
         }
-        self.sync_monitor(self.visible && !hidden);
-        if !on_screen {
+        self.sync_monitor(self.visible && !self.away && !hidden);
+        if !shows {
             // Keep the hidden tree transparent. Restoring opacity here races
             // HWND hiding and flashes its last opaque frame on the next show.
             self.park_surface()?;
@@ -606,7 +612,10 @@ impl MenuBar {
                 );
             }
         }
-        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
+        edge_watch::set_menu_bar(
+            self.hwnd,
+            (self.visible && !self.away && hidden).then_some(bounds),
+        );
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
     }
@@ -624,8 +633,10 @@ impl MenuBar {
     }
 
     pub(super) fn sync_outside_click_hook(&mut self) -> Result<()> {
-        let needed =
-            self.panel_span.width() > 0.0 && self.visible && (!self.auto_hide || self.revealed);
+        let needed = self.panel_span.width() > 0.0
+            && self.visible
+            && !self.away
+            && (!self.auto_hide || self.revealed);
         if needed && self.outside_click_hook.is_none() {
             // SAFETY: This process owns the hook procedure and installs the hook
             // only while the panel is visible.

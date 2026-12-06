@@ -298,14 +298,30 @@ impl MenuBar {
         self.place()
     }
 
-    /// Following the focused window: `away` hides the bar of a display not
+    /// Following the focused window: `away` empties the bar of a display not
     /// in use and gives its strip to the windows there, so they maximize to
     /// the full height. Only the display in use keeps a strip.
+    ///
+    /// Its window stays shown, transparent and letting the pointer through.
+    /// Hiding and showing the full-width bars of alternating displays at
+    /// every focus change left the pointer drawn frozen on one display until
+    /// the next click.
     pub fn set_away(&mut self, away: bool) -> Result<()> {
+        if away {
+            self.cancel_island_hover();
+            self.cancel_panel_close();
+            self.keyboard = None;
+            self.cancel_progress();
+            self.release_volume(None)?;
+        }
         if self.away == away {
             return Ok(());
         }
         self.away = away;
+        if away && self.auto_hide {
+            self.revealed = false;
+        }
+        super::window::set_away_bar(self.hwnd.0 as isize, away);
         self.place()
     }
 
@@ -560,7 +576,7 @@ impl MenuBar {
         self.animation_epoch = self.animation_epoch.wrapping_add(1);
         self.exit_animation = None;
         self.place()?;
-        if was_hidden && self.visible && system::animations_enabled() {
+        if was_hidden && self.visible && !self.away && system::animations_enabled() {
             // `place` showed it in its final state; slide it in from there.
             self.surface
                 .SetOffset(Vector3::new(0.0, -self.reveal_lift(), 0.0))?;
@@ -694,6 +710,7 @@ impl Drop for MenuBar {
             Ordering::Relaxed,
         );
         set_hit_zones(self.hwnd.0 as isize, None);
+        super::window::set_away_bar(self.hwnd.0 as isize, false);
         edge_watch::set_menu_bar(self.hwnd, None);
         if let Some(hook) = self.outside_click_hook.take() {
             // SAFETY: Do not leave a callback pointing at a destroyed window.

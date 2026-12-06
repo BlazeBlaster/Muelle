@@ -579,7 +579,7 @@ impl App {
             let shows_here = menu_bar_shows_on(self.followed_display, monitor.screen);
             if let Err(error) = bar
                 .set_away(!shows_here)
-                .and_then(|()| bar.set_visible(!bar_fullscreen && shows_here))
+                .and_then(|()| bar.set_visible(!bar_fullscreen))
             {
                 crate::recovery::graphics_error(&error);
                 muelle_shell::log::line(&format!("visibilidad de la barra superior: {error:#}"));
@@ -610,7 +610,7 @@ impl App {
                 let shows_here = menu_bar_shows_on(followed, display);
                 let result = mirror
                     .set_away(!shows_here)
-                    .and_then(|()| mirror.set_visible(!full && shows_here))
+                    .and_then(|()| mirror.set_visible(!full))
                     .and_then(|()| {
                         mirror.set_covered(
                             &self.gfx,
