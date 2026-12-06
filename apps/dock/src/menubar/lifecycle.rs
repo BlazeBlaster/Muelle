@@ -149,6 +149,7 @@ impl MenuBar {
             look: None,
             zones: Vec::new(),
             visible: true,
+            away: false,
             auto_hide,
             hide_setting: auto_hide,
             smart: false,
@@ -294,6 +295,17 @@ impl MenuBar {
         if !visible && self.auto_hide {
             self.revealed = false;
         }
+        self.place()
+    }
+
+    /// Following the focused window: `away` hides the bar of a display not
+    /// in use and gives its strip to the windows there, so they maximize to
+    /// the full height. Only the display in use keeps a strip.
+    pub fn set_away(&mut self, away: bool) -> Result<()> {
+        if self.away == away {
+            return Ok(());
+        }
+        self.away = away;
         self.place()
     }
 

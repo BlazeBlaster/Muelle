@@ -570,6 +570,9 @@ pub struct MenuBar {
     /// Clickable spans, in window pixels.
     zones: Vec<(f32, f32, Action)>,
     visible: bool,
+    /// Following the focused window, this bar's display is not the one in
+    /// use: it is hidden and its strip goes to the windows there.
+    away: bool,
     /// Whether the bar hides now, until the pointer reaches the top edge:
     /// always with "Automatically hide", and with "Intelligent" while the
     /// window in front reaches under it (`covered`).

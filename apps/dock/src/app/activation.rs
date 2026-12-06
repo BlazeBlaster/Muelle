@@ -327,7 +327,17 @@ impl App {
         unsafe {
             let _ = KillTimer(Some(self.input), SWITCHER_TIMER);
         }
-        let result = self.stop_following().and_then(|()| self.hide_if_unused());
+        let result = self
+            .stop_following()
+            .and_then(|()| {
+                // Alt+Tab may end on a window of another display.
+                if self.config.follow_active_display {
+                    self.follow_focus()?;
+                    self.update_fullscreen()?;
+                }
+                Ok(())
+            })
+            .and_then(|()| self.hide_if_unused());
         // No followed selection means stop_following can skip rendering.
         // Resume retained clocks even if another surface failed to update.
         self.sync_weather();
@@ -624,6 +634,7 @@ impl App {
         let attention_changed = self.read_windows();
         #[cfg(feature = "recover-browser-z-order")]
         tracker::recover_browser_z_order(&self.windows, foreground);
+        self.follow_focus()?;
         self.update_fullscreen()?;
         if attention_changed {
             self.sync_badge_visuals()?;

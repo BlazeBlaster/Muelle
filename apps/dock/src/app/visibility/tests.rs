@@ -122,6 +122,7 @@ impl Fixture {
             menubar: None,
             edge_watch: None,
             dock_display: None,
+            followed_display: None,
             names: HashMap::new(),
             calmed: Vec::new(),
             started: false,
@@ -508,6 +509,29 @@ fn native_hiding_clears_overlap_when_automatic_hiding_takes_precedence() -> Resu
         "smart-only mode shows an unobstructed desktop"
     );
     Ok(())
+}
+
+#[test]
+fn a_followed_menu_bar_shows_only_on_the_focused_display() {
+    use super::menu_bar_shows_on;
+    use windows::Win32::Foundation::RECT;
+    let left = RECT {
+        left: -1920,
+        top: 0,
+        right: 0,
+        bottom: 1080,
+    };
+    let right = RECT {
+        left: 0,
+        top: 0,
+        right: 2560,
+        bottom: 1440,
+    };
+    // Not following, or nothing focused yet: every bar shows.
+    assert!(menu_bar_shows_on(None, left));
+    assert!(menu_bar_shows_on(None, right));
+    assert!(menu_bar_shows_on(Some(right), right));
+    assert!(!menu_bar_shows_on(Some(right), left));
 }
 
 #[test]

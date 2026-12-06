@@ -60,6 +60,8 @@ export interface Config {
   dockMonitor: string | null;
   /** Show simultaneous Docks on every connected display at the same time. */
   dockAllDisplays?: boolean;
+  /** The Dock and the menu bar follow the display of the focused window. */
+  followActiveDisplay?: boolean;
   dockEdgeGap: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;
