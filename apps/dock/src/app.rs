@@ -237,6 +237,9 @@ const PREVIEW_TIMER: usize = 13;
 const MASCOT_TIMER: usize = 14;
 const MASCOT_POLL_MS: u32 = 50;
 const COMPANION_TIMER: usize = 20;
+// Shared HWND namespace: allocate domain timers here, never in each module.
+const WEATHER_TIMER: usize = 21;
+const BACKDROP_STARTUP_TIMER: usize = 22;
 const EDGE_TIMER: usize = 15;
 /// The charger act at most this often, however many times it is plugged.
 const CHARGING_AGAIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
