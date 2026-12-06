@@ -787,6 +787,9 @@ pub(crate) struct App {
     /// on its edge, as its screen rectangle. Forgotten when the displays
     /// change and it is no longer one of them (see `remembered_display`).
     dock_display: Option<RECT>,
+    /// With "follow the focused window", the display of the last window of
+    /// the user's that was in front. Kept while the desktop or the dock is.
+    followed_display: Option<RECT>,
     /// Display names already looked up, by app id.
     names: HashMap<String, String>,
     /// Windows whose system transitions are turned off (see `calm_windows`).

@@ -65,6 +65,8 @@
   "menuBarHidingIntelligentHint": "活动窗口占用其区域时隐藏。将指针移至顶部边缘可显示。",
   "menuBarAllDisplays": "在所有显示器上",
   "menuBarAllDisplaysHint": "在每个屏幕上显示菜单栏。",
+  "followActiveDisplay": "跟随活动窗口",
+  "followActiveDisplayHint": "程序坞和菜单栏只显示在你正在使用的显示器上。程序坞在自动或智能隐藏时会随之移动。",
   "menuBarContent": "栏中显示",
   "menuBarMusic": "媒体播放器",
   "menuBarMusicHint": "在岛中显示媒体内容和控制按钮。",

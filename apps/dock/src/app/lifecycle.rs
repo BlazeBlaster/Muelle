@@ -285,6 +285,7 @@ pub fn run() -> Result<()> {
             dock_mirrors: Vec::new(),
             edge_watch: None,
             dock_display,
+            followed_display: None,
             names: HashMap::new(),
             calmed: Vec::new(),
             started: false,

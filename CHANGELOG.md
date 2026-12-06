@@ -17,10 +17,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 - The hidden-icons flyout stays under the menu bar's arrow when its icons
   change while it is open. Quitting an app from its tray menu took the flyout
   to the bottom of the screen, where the taskbar would be.
-- Folders, Downloads, the Recycle Bin and the shortcuts folder's items open
-  with their default action, as a double-click does, so a file manager that
-  replaces File Explorer (OneCommander, Directory Opus, Files) opens them. With
-  one set, the File Explorer icon opens This PC in it.
+- New Settings → Dock → *Follow the focused window*, off by default: with more
+  than one display, the menu bar shows only on the display of the window you
+  are working in, and a Dock that hides automatically or intelligently moves
+  there. The other displays give the menu bar's strip to their windows, which
+  maximize to the full height. An always-visible Dock stays put, so its own
+  reserved space does not move at every switch.
 
 ### Español
 
@@ -32,11 +34,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
   de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
   tareas.
-- Las carpetas, Descargas, la Papelera y los elementos de la carpeta de
-  accesos directos se abren con su acción predeterminada, como con un doble
-  clic, así que un explorador que reemplaza al Explorador de archivos
-  (OneCommander, Directory Opus, Files) los abre. Con uno configurado, el icono
-  del Explorador de archivos abre Este equipo en él.
+- Nuevo Ajustes → Dock → *Seguir a la ventana activa*, desactivado por
+  defecto: con más de una pantalla, la barra superior solo aparece en la de la
+  ventana en la que trabajas, y un Dock que se oculta de forma automática o
+  inteligente se mueve allí. Las demás pantallas ceden la franja de la barra
+  a sus ventanas, que se maximizan a toda la altura. Un Dock siempre visible
+  se queda donde está, para no mover su espacio reservado en cada cambio.
 
 ## [0.1.31]
 

@@ -65,6 +65,8 @@
   "menuBarHidingIntelligentHint": "সক্রিয় উইন্ডো ঢেকে দিলে লুকায়। ওপরের কিনারা থেকে দেখান।",
   "menuBarAllDisplays": "সব ডিসপ্লেতে",
   "menuBarAllDisplaysHint": "প্রতিটি স্ক্রিনে বার দেখায়।",
+  "followActiveDisplay": "সক্রিয় উইন্ডো অনুসরণ করুন",
+  "followActiveDisplayHint": "Dock ও মেনু বার শুধু সেই ডিসপ্লেতে দেখায় যেখানে আপনি কাজ করছেন। স্বয়ংক্রিয় বা স্মার্টভাবে লুকালে Dock সরে যায়।",
   "menuBarContent": "বারে",
   "menuBarMusic": "মিডিয়া প্লেয়ার",
   "menuBarMusicHint": "আইল্যান্ডে মিডিয়া ও এর নিয়ন্ত্রণ দেখায়।",
