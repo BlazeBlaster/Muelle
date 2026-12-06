@@ -257,9 +257,12 @@ impl App {
                 hwnd,
                 from,
                 frame,
-                screen,
+                FlightPlacement {
+                    screen,
+                    edge: self.position(),
+                    behind: Some(self.visual),
+                },
                 self.config.genie_speed.seconds(),
-                self.position(),
             ) {
                 self.flights.push(flight);
                 self.last_frame = Instant::now();

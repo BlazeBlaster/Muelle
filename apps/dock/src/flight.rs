@@ -85,10 +85,9 @@ use windows::{
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_TOPMOST, RegisterClassW,
-            SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-            SetWindowPos, ShowWindow, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-            WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
-            WS_POPUP,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WNDCLASSW,
+            WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+            WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
         },
     },
     core::{HSTRING, Interface, h, w},
@@ -664,11 +663,15 @@ fn local(rect: RECT, screen: RECT) -> Edges {
 
 impl Flight {
     /// Puts up the stand-in of a window that is being minimized, where it was
-    /// (`from`, a screen rectangle; `screen` is the monitor the overlay
-    /// covers). The flight takes off once [`Flight::aim`] gives it its slot.
+    /// (`from`, a screen rectangle; `placement.screen` is the monitor the
+    /// overlay covers). The flight takes off once [`Flight::aim`] gives it its slot.
     ///
     /// `from` is the whole window, invisible borders included; its live
     /// thumbnail goes where the window showed in it (see `thumbnail_rect`).
+    /// `placement.behind` is the Dock: the stand-in goes up right under it, never over
+    /// it, so the window does not jump in front of the Dock for the frames
+    /// until the Dock is raised again.
+    ///
     /// `frame` bounds what the genie copies and flies (the work area for a
     /// maximized window, so no strip of the menu bar or desktop around it
     /// comes along).
@@ -677,10 +680,14 @@ impl Flight {
         hwnd: isize,
         from: RECT,
         frame: RECT,
-        screen: RECT,
+        placement: Placement,
         seconds: f32,
-        edge: DockEdge,
     ) -> Option<Self> {
+        let Placement {
+            screen,
+            edge,
+            behind,
+        } = placement;
         let turn = Turn::new(edge, screen);
         // A timed-out GDI call cannot be cancelled safely. Keep at most one
         // outstanding copy, including a worker whose overlay was abandoned.
@@ -737,7 +744,7 @@ impl Flight {
                 ..Default::default()
             };
             let _ = DwmUpdateThumbnailProperties(thumbnail, &properties);
-            let _ = ShowWindow(overlay, SW_SHOWNOACTIVATE);
+            let _ = show_overlay(overlay, behind);
             let _ = SetWindowPos(
                 stand,
                 Some(overlay),
@@ -1408,9 +1415,12 @@ mod native_tests {
             source.0.0 as isize,
             from,
             from,
-            screen,
+            Placement {
+                screen,
+                edge: DockEdge::Bottom,
+                behind: None,
+            },
             0.5,
-            DockEdge::Bottom,
         )
         .ok_or_else(|| anyhow::anyhow!("could not create the native animation"))?;
         let overlay = flight.overlay;
