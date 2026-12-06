@@ -1114,6 +1114,96 @@ impl Gfx {
         self.text_brush_sized(text, scale, 13.0, bold, ink)
     }
 
+    /// Input source in a rounded outline, as the macOS menu bar shows it:
+    /// "EN", or the IME mode of a CJK layout ("한", "あ", "A").
+    pub fn input_brush(&self, text: &str, scale: f32, ink: Ink) -> Result<LabelBrush> {
+        // "JA:あ": the language goes in the outline, as macOS outlines the
+        // input source, and the IME mode follows it as plain text.
+        let (boxed, after) = text.split_once(':').unwrap_or((text, ""));
+        // SAFETY: Strings and structures passed to each call remain alive for its duration.
+        let measure = |text: &str, weight| -> Result<(IDWriteTextLayout, DWRITE_TEXT_METRICS)> {
+            let utf16: Vec<u16> = text.encode_utf16().collect();
+            unsafe {
+                let format = self.dwrite.CreateTextFormat(
+                    text_font(),
+                    None,
+                    weight,
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    11.0 * scale,
+                    w!(""),
+                )?;
+                let layout = self
+                    .dwrite
+                    .CreateTextLayout(&utf16, &format, 256.0, 256.0)?;
+                let mut metrics = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut metrics)?;
+                Ok((layout, metrics))
+            }
+        };
+        let (layout, metrics) = measure(boxed, DWRITE_FONT_WEIGHT_SEMI_BOLD)?;
+        let mode = if after.is_empty() {
+            None
+        } else {
+            Some(measure(after, DWRITE_FONT_WEIGHT_SEMI_BOLD)?)
+        };
+        let height = (16.0 * scale).round();
+        let box_width = (metrics.width + 8.0 * scale).max(height).round();
+        let gap = (4.0 * scale).round();
+        let width = mode
+            .as_ref()
+            .map_or(box_width, |(_, mode)| (box_width + gap + mode.width).ceil());
+        let stroke = (1.2 * scale).max(1.0);
+        let brush = self.draw(width as u32, height as u32, |dc| {
+            // SAFETY: The brush and layouts live for the drawing calls.
+            unsafe {
+                let ink = dc.CreateSolidColorBrush(&ink.color(), None)?;
+                let radius = 4.0 * scale;
+                dc.DrawRoundedRectangle(
+                    &D2D1_ROUNDED_RECT {
+                        rect: D2D_RECT_F {
+                            left: stroke / 2.0,
+                            top: stroke / 2.0,
+                            right: box_width - stroke / 2.0,
+                            bottom: height - stroke / 2.0,
+                        },
+                        radiusX: radius,
+                        radiusY: radius,
+                    },
+                    &ink,
+                    stroke,
+                    None,
+                );
+                dc.DrawTextLayout(
+                    Vector2 {
+                        X: ((box_width - metrics.width) / 2.0).round(),
+                        Y: ((height - metrics.height) / 2.0).round(),
+                    },
+                    &layout,
+                    &ink,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                );
+                if let Some((layout, metrics)) = &mode {
+                    dc.DrawTextLayout(
+                        Vector2 {
+                            X: box_width + gap,
+                            Y: ((height - metrics.height) / 2.0).round(),
+                        },
+                        layout,
+                        &ink,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    );
+                }
+            }
+            Ok(())
+        })?;
+        Ok(LabelBrush {
+            brush,
+            width,
+            height,
+        })
+    }
+
     /// Text at a chosen logical font size for the expanded usage panel.
     pub fn text_brush_sized(
         &self,
