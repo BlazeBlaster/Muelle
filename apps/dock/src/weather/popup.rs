@@ -258,7 +258,7 @@ impl Popup {
         (next != self.selection).then_some(Action::Select(next))
     }
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
-        gfx.refresh_backdrops(&self.view.root)?;
+        gfx.refresh_window_backdrops(self.hwnd, &self.view.root)?;
         Ok(())
     }
 }

@@ -364,7 +364,10 @@ impl MenuBar {
 
     /// Renew the host sample without rebuilding an open island or its controls.
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
-        gfx.refresh_backdrops(&self.surface)?;
+        gfx.refresh_window_backdrops(self.hwnd, &self.surface)?;
+        for mirror in &self.mirrors {
+            mirror.refresh_backdrops(gfx)?;
+        }
         Ok(())
     }
 

@@ -193,6 +193,8 @@ impl App {
             self.config = config;
             return self.refresh_dock();
         }
+        let appearance_changed = config.appearance != self.config.appearance
+            || config.menu_bar_appearance != self.config.menu_bar_appearance;
         self.stop_mascot();
         if config.language != self.config.language {
             strings::set_language(config.language);
@@ -238,6 +240,9 @@ impl App {
         self.update_menu_bar_app()?;
         self.calm_windows();
         self.refresh()?;
+        if appearance_changed {
+            self.refresh_backdrops()?;
+        }
         if follow_changed || self.config.menu_bar_dim_inactive {
             // Turned on: dims the other displays' bars at once. Turned off:
             // brightens them.

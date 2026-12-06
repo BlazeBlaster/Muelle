@@ -10,6 +10,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Glass recovery now renews the window's DWM host permission and backdrop on
+  theme/power changes, with three bounded startup checks for cold-boot timing
+  issues (#136). The selected theme is preserved during Windows' solid fallback.
+
 - The hidden-icons flyout no longer slides up from the bottom of the screen
   before reaching the menu bar's arrow: it stays out of sight while Windows
   opens it and fades in right under the arrow, against the menu bar and on
@@ -20,8 +24,16 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Clicking an app with several windows shows them to pick from, as on the
   Windows taskbar, instead of bringing them all to the front. With one window,
   a click still brings it to the front or minimizes it.
+- The Genie restore ends on a sharp window: its last frame, which stays up
+  while the window repaints, now uses a full-resolution copy instead of the
+  half-resolution one the animation flies (#138). The copy is compressed
+  without loss, about 0.8 MB for a 1080p window.
 
 ### Español
+
+- La recuperación del cristal renueva el permiso de la ventana en DWM y el fondo
+  al cambiar tema o energía, con tres comprobaciones acotadas al arrancar (#136).
+  El tema elegido se conserva durante el modo opaco temporal de Windows.
 
 - El panel de iconos ocultos ya no sube desde el pie de la pantalla antes de
   llegar a la flecha de la barra superior: queda oculto mientras Windows lo
@@ -33,6 +45,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Al hacer clic en una app con varias ventanas se muestran para elegir una,
   como en la barra de tareas de Windows, en lugar de traerlas todas al frente.
   Con una sola ventana, el clic la sigue trayendo al frente o minimizándola.
+- La restauración con efecto genio termina con la ventana nítida: su último
+  fotograma, que se mantiene mientras la ventana se vuelve a dibujar, usa una
+  copia a resolución completa en lugar de la de media resolución con la que
+  vuela la animación (#138). La copia se guarda comprimida sin pérdida, unos
+  0,8 MB para una ventana de 1080p.
 
 ## [0.1.32]
 

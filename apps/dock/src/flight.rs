@@ -51,9 +51,11 @@
 //! off for the window (see `App::calm_windows`): it starts before the dock
 //! hears about the minimize and cannot be cancelled afterwards.
 
+mod sharp;
+
 use std::{
     sync::{
-        OnceLock,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, TryRecvError, channel},
     },
@@ -91,7 +93,7 @@ use windows::{
     },
     core::{HSTRING, Interface, h, w},
 };
-use windows_numerics::{Matrix3x2, Matrix4x4, Vector2};
+use windows_numerics::{Matrix3x2, Matrix4x4, Vector2, Vector3};
 
 use crate::gfx::Gfx;
 
@@ -115,7 +117,8 @@ const LANDING_START: f32 = 0.8;
 /// certainly appeared underneath it. Painted, too: a maximized File Explorer
 /// shows blank from about 50 ms after its restore until about 150 ms, and
 /// with 120 ms here that blank frame showed between the genie and the window
-/// (issue #120).
+/// (issue #120). That frame is the window's full-resolution copy (see
+/// `sharp`), not the reduced one the strips fly (issue #138).
 const SETTLE: Duration = Duration::from_millis(250);
 /// Abandon a stalled screen copy instead of keeping its overlay and frame loop alive.
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(750);
@@ -172,6 +175,9 @@ pub struct Snapshot {
     /// Where the window was, in screen coordinates.
     window: RECT,
     edge: DockEdge,
+    /// The same at full resolution, compressed, for the restore's last
+    /// frame (see `sharp`). `None` if it was not ready in time.
+    sharp: Option<Arc<[u8]>>,
 }
 
 impl Snapshot {
@@ -301,7 +307,7 @@ struct Piece {
 }
 
 struct Captured {
-    image: IconImage,
+    image: Arc<IconImage>,
     restore: IconImage,
 }
 
@@ -353,6 +359,12 @@ pub struct Flight {
     restore_pending: bool,
     /// Reduced restore pixels prepared on the capture worker.
     captured: Option<(IconImage, RECT)>,
+    /// A minimize's full-resolution copy, compressed on the capture worker
+    /// after the reduced one (see `sharp`).
+    packing: Option<Receiver<Option<Arc<[u8]>>>>,
+    /// A restore's full-resolution copy, unpacked on a worker while it flies,
+    /// for its last frame.
+    unpacking: Option<Receiver<Option<IconImage>>>,
 }
 
 unsafe extern "system" fn overlay_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -744,18 +756,18 @@ impl Flight {
         // runs on a worker from the first moment instead of holding the dock.
         // GDI reads what DWM composes next, and that includes the stand-in.
         let (sender, shot) = channel();
+        let (packed, packing) = channel();
         let capture = thread::Builder::new()
             .name("muelle-capture".into())
             .spawn(move || {
-                let _permit = capture_permit;
-                let shot = screen::capture(visible).map(|image| {
-                    let image = turn.image(image);
-                    Captured {
-                        restore: halved(&image),
-                        image,
-                    }
-                });
-                let _ = sender.send(shot);
+                let image = screen::capture(visible).map(|image| Arc::new(turn.image(image)));
+                drop(capture_permit);
+                let _ = sender.send(image.as_ref().map(|image| Captured {
+                    restore: halved(image),
+                    image: Arc::clone(image),
+                }));
+                // After the flight has its copy, so it does not wait for this.
+                let _ = packed.send(image.and_then(|image| sharp::pack(&image)));
             });
         if capture.is_err() {
             // SAFETY: These resources were created for this failed flight.
@@ -794,6 +806,8 @@ impl Flight {
             restoring: false,
             restore_pending: false,
             captured: None,
+            packing: Some(packing),
+            unpacking: None,
         })
     }
 
@@ -863,6 +877,8 @@ impl Flight {
             restoring: true,
             restore_pending: true,
             captured: None,
+            packing: None,
+            unpacking: snapshot.sharp.clone().and_then(sharp::unpack_later),
         };
         show_overlay(flight.overlay, behind).ok()?;
         Some(flight)
@@ -935,9 +951,15 @@ impl Flight {
                 self.phase = Phase::Settling {
                     until: now + SETTLE,
                 };
+                self.show_sharp(gfx);
                 true
             }
-            Phase::Settling { until } => now < *until,
+            Phase::Settling { until } => {
+                let settling = now < *until;
+                // A copy still being unpacked replaces the reduced one late.
+                self.show_sharp(gfx);
+                settling
+            }
         }
     }
 
@@ -993,10 +1015,15 @@ impl Flight {
     /// with the genie later.
     pub fn take_snapshot_for_restore(&mut self) -> Option<Snapshot> {
         let edge = self.turn.edge;
+        let sharp = self
+            .packing
+            .take()
+            .and_then(|packing| packing.try_recv().ok().flatten());
         self.captured.take().map(|(image, window)| Snapshot {
             image,
             window,
             edge,
+            sharp,
         })
     }
 
@@ -1013,6 +1040,45 @@ impl Flight {
             elapsed
         };
         (((t - LANDING_START) / (1.0 - LANDING_START)).clamp(0.0, 1.0) * 255.0) as u8
+    }
+
+    /// Puts the full-resolution copy over the strips once it is unpacked, at
+    /// the window's full size: the restore's last frame, which stays up
+    /// while the real window repaints, must not look blurry (issue #138).
+    fn show_sharp(&mut self, gfx: &Gfx) {
+        let Some(unpacking) = &self.unpacking else {
+            return;
+        };
+        let image = match unpacking.try_recv() {
+            Ok(Some(image)) => image,
+            Err(TryRecvError::Empty) => return,
+            Ok(None) | Err(TryRecvError::Disconnected) => {
+                self.unpacking = None;
+                return;
+            }
+        };
+        self.unpacking = None;
+        let window = self.genie.window;
+        let shown = (|| -> Result<()> {
+            let surface = gfx.image_surface(&image)?;
+            let brush = gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?;
+            brush.SetStretch(CompositionStretch::Fill)?;
+            let visual = gfx.compositor.CreateSpriteVisual()?;
+            visual.SetOffset(Vector3 {
+                X: window.left,
+                Y: window.top,
+                Z: 0.0,
+            })?;
+            visual.SetSize(Vector2 {
+                X: window.right - window.left,
+                Y: window.bottom - window.top,
+            })?;
+            visual.SetBrush(&brush)?;
+            self.root.Children()?.InsertAtTop(&visual)?;
+            Ok(())
+        })();
+        // Without it the reduced copy stays, as before.
+        let _ = shown;
     }
 
     /// Cuts the copy of the window (`image`) into strips, ties them to the

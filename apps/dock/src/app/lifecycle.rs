@@ -290,6 +290,7 @@ pub fn run() -> Result<()> {
             calmed: Vec::new(),
             started: false,
             stage: None,
+            backdrop_startup: super::backdrops::StartupRecovery::default(),
             hovering: false,
             hovered: None,
             preview_candidate: None,
@@ -432,6 +433,7 @@ pub fn run() -> Result<()> {
         RegisterDragDrop(input, &target).context("inicio: registrar arrastrar/soltar")?;
         DROP_WINDOW.store(input.0 as isize, Ordering::Relaxed);
 
+        app.schedule_backdrop_recovery();
         app.schedule_update();
         app.sync_break_timer();
         app.sync_taskband();

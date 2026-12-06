@@ -127,6 +127,7 @@ impl Fixture {
             calmed: Vec::new(),
             started: false,
             stage: None,
+            backdrop_startup: crate::app::backdrops::StartupRecovery::default(),
             hovering: false,
             hovered: None,
             preview_candidate: None,

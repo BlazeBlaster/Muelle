@@ -367,7 +367,7 @@ pub struct GroupView {
 impl GroupView {
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
         if let Some(target) = &self.target {
-            gfx.refresh_backdrops(&target.Root()?.cast()?)?;
+            gfx.refresh_window_backdrops(self.hwnd, &target.Root()?.cast()?)?;
         }
         Ok(())
     }

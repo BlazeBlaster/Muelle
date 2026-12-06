@@ -221,7 +221,7 @@ impl Card {
     }
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
         if let Ok(root) = self.target.Root() {
-            gfx.refresh_backdrops(&root.cast()?)?;
+            gfx.refresh_window_backdrops(self.hwnd, &root.cast()?)?;
         }
         Ok(())
     }

@@ -145,6 +145,20 @@ mod tests {
     }
 
     #[test]
+    fn temporary_solid_fallback_preserves_the_choice_and_restores_the_original_look() {
+        for choice in CHOICES {
+            for system_light in [true, false] {
+                let original = resolve(choice, system_light, true);
+                let fallback = resolve(choice, system_light, false);
+                assert_eq!(fallback.material, original.material);
+                assert_eq!(fallback.light, original.light);
+                assert!(!fallback.glass);
+                assert_eq!(resolve(choice, system_light, true), original);
+            }
+        }
+    }
+
+    #[test]
     fn frosted_follows_windows_palette_and_preserves_the_transparency_policy() {
         for light in [false, true] {
             for glass in [false, true] {

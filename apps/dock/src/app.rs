@@ -16,6 +16,7 @@
 
 mod activation;
 mod assets;
+mod backdrops;
 mod companion;
 pub(crate) use companion::companion_poke;
 mod drag;
@@ -798,6 +799,7 @@ pub(crate) struct App {
     /// Windows already minimized when the dock starts get no animation.
     started: bool,
     stage: Option<Stage>,
+    backdrop_startup: backdrops::StartupRecovery,
     hovering: bool,
     hovered: Option<usize>,
     preview_candidate: Option<String>,

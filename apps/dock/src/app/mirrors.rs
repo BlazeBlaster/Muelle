@@ -486,7 +486,8 @@ impl App {
     pub(super) fn refresh_dock_mirror_backdrops(&self) -> Result<()> {
         for mirror in &self.dock_mirrors {
             if let Some(stage) = &mirror.stage {
-                self.gfx.refresh_backdrops(&stage.scene.root)?;
+                self.gfx
+                    .refresh_window_backdrops(mirror.visual, &stage.scene.root)?;
             }
         }
         Ok(())

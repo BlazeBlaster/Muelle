@@ -590,6 +590,12 @@ pub(super) unsafe extern "system" fn wndproc(
     l: LPARAM,
 ) -> LRESULT {
     match msg {
+        WM_TIMER if w.0 == super::backdrops::STARTUP_TIMER => {
+            with_app(
+                "recuperación inicial del cristal",
+                App::startup_backdrop_tick,
+            );
+        }
         BACKDROP_REFRESH => {
             BACKDROP_PENDING.store(false, Ordering::Relaxed);
             with_app("cristal del fondo de pantalla", App::refresh_backdrops);
@@ -834,6 +840,7 @@ pub(super) unsafe extern "system" fn wndproc(
                     } else {
                         app.refresh()?;
                     }
+                    app.refresh_backdrops()?;
                     app.update_fullscreen()?;
                     app.power_moment();
                     Ok(())
