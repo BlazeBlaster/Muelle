@@ -411,6 +411,8 @@ impl App {
                 self.set_moving(false);
                 return Err(error);
             }
+            // Intelligent hiding now judges the app in front from here.
+            self.update_smart_hiding()?;
         }
         if self
             .stage
