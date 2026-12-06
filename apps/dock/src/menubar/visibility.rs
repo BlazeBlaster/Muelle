@@ -310,10 +310,10 @@ impl MenuBar {
         }
         let span = if y >= (self.bounds.bottom - self.bounds.top) as f32 {
             self.panel_span
-        } else if self.panel == Some(Island::Volume) {
-            // Opened from the speaker, not the island: resting on it, or above
-            // the slider, keeps it open; moving along the bar closes it.
-            self.volume_row_span
+        } else if self.panel.is_some_and(Island::hangs_from_icon) {
+            // Opened from an icon, not the island: resting on it, or above
+            // its panel, keeps it open; moving along the bar closes it.
+            self.icon_row_span
         } else if self.panel == Some(Island::Usage) && self.usage_span.width() > 0.0 {
             self.usage_span
         } else {
@@ -348,7 +348,7 @@ impl MenuBar {
 
     fn update_island_hover(&mut self, x: f32, y: f32) -> Result<()> {
         if !self.widgets.island_hover_expand
-            || self.panel == Some(Island::Volume)
+            || self.panel.is_some_and(Island::hangs_from_icon)
             || self.holds_notice()
         {
             self.cancel_island_hover();
@@ -399,7 +399,7 @@ impl MenuBar {
             || self.library_drag.is_some()
             || self.library_search_drag
             || self.panel == Some(island)
-            || self.panel == Some(Island::Volume)
+            || self.panel.is_some_and(Island::hangs_from_icon)
             || self.holds_notice()
         {
             return Ok(());

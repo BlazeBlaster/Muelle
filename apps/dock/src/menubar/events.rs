@@ -292,6 +292,15 @@ impl MenuBar {
                     }
                     return self.audio_changed(gfx);
                 }
+                IslandAction::NetworkList | IslandAction::NetworkSettings => {
+                    self.dismiss_island(gfx)?;
+                    if matches!(action, IslandAction::NetworkList) {
+                        launcher::open_network_list();
+                    } else {
+                        launcher::open_network_settings();
+                    }
+                    return Ok(());
+                }
                 IslandAction::ScrollUsage(direction) => {
                     self.scroll_usage(f32::from(direction) * 72.0)?;
                     return Ok(());
@@ -354,8 +363,9 @@ impl MenuBar {
         if y >= (self.bounds.bottom - self.bounds.top) as f32 {
             return Ok(());
         }
-        // A second click on the speaker closes its slider, as macOS does.
-        let volume_was_open = self.panel == Some(Island::Volume);
+        // A second click on the speaker or the network icon closes its
+        // panel, as macOS does.
+        let icon_panel_was_open = self.panel.filter(|panel| panel.hangs_from_icon());
         self.dismiss_island(gfx)?;
         let hit = self
             .zones
@@ -393,14 +403,18 @@ impl MenuBar {
             Some(Action::Power) => {
                 let _ = launcher::open_from("ms-settings:powersleep", origin);
             }
-            Some(Action::Network) => launcher::open_network_list_from(origin),
+            Some(Action::Network) => {
+                if icon_panel_was_open != Some(Island::Network) {
+                    self.open_network_panel(gfx)?;
+                }
+            }
             // Without an output device there is nothing to slide: Windows'
             // own sound page says why.
             Some(Action::Sound) if self.status.volume.is_none() => {
                 launcher::open_sound_from(origin)
             }
             Some(Action::Sound) => {
-                if !volume_was_open {
+                if icon_panel_was_open != Some(Island::Volume) {
                     self.open_volume_panel(gfx)?;
                 }
             }

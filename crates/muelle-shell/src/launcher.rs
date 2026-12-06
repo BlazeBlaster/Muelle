@@ -374,6 +374,11 @@ pub fn open_network_list() {
     }
 }
 
+/// Windows' Network & internet settings.
+pub fn open_network_settings() {
+    let _ = open("ms-settings:network");
+}
+
 /// Shows the desktop, or brings the windows back: what the taskbar's corner
 /// button does (Win+D).
 pub fn show_desktop() {

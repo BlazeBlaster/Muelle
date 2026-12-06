@@ -239,10 +239,11 @@ impl MenuBar {
             bluetooth: primary
                 .then(|| bluetooth::Monitor::new(hwnd.0 as isize, BLUETOOTH_CHANGED).ok())
                 .flatten(),
-            volume_row_span: Span::default(),
+            icon_row_span: Span::default(),
             held: None,
             picture: None,
             icon_center: None,
+            network_name: None,
             _network: primary
                 .then(|| NetworkWatch::new(hwnd.0 as isize, STATUS_CHANGED))
                 .flatten(),
@@ -843,7 +844,17 @@ impl MenuBar {
 
     /// The volume slider under the speaker icon (issue #55).
     pub(super) fn open_volume_panel(&mut self, gfx: &Gfx) -> Result<()> {
-        self.panel = Some(Island::Volume);
+        self.open_icon_panel(gfx, Island::Volume)
+    }
+
+    /// The network menu under the network icon.
+    pub(super) fn open_network_panel(&mut self, gfx: &Gfx) -> Result<()> {
+        self.network_name = muelle_shell::status::network_name();
+        self.open_icon_panel(gfx, Island::Network)
+    }
+
+    fn open_icon_panel(&mut self, gfx: &Gfx, island: Island) -> Result<()> {
+        self.panel = Some(island);
         let mut track = TRACKMOUSEEVENT {
             cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
             dwFlags: TME_LEAVE,

@@ -25,6 +25,7 @@ mod lifecycle;
 mod merged;
 mod music_visualizer;
 mod notice;
+mod network_panel;
 mod paint;
 mod panels;
 mod render;
@@ -82,6 +83,7 @@ use crate::{
 
 use controls::media_time;
 use island::IslandGeometry;
+use network_panel::network_panel_height;
 use paint::{rgba, usage_row_height};
 
 // Logical pixels.
@@ -452,6 +454,7 @@ impl Look {
             Some(Island::Music) if self.library_open => 428.0,
             Some(Island::Music) => self.player_height(),
             Some(Island::Volume) => 180.0,
+            Some(Island::Network) => network_panel_height(self.status.network),
             Some(Island::Notice) => NOTICE_HEIGHT,
             Some(Island::Usage) => self.usage_content_height(),
             None => 0.0,
@@ -481,6 +484,16 @@ enum Island {
     Volume,
     /// A Claude Code notice, which stays until it is answered or expires.
     Notice,
+    /// The network menu under the network icon, as macOS shows its Wi-Fi
+    /// menu: also opened from its icon only.
+    Network,
+}
+
+impl Island {
+    /// Whether it hangs under an icon of the bar rather than the island.
+    fn hangs_from_icon(self) -> bool {
+        matches!(self, Island::Volume | Island::Network)
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -548,6 +561,10 @@ enum IslandAction {
     ClearSearch,
     RefreshLibrary,
     Notice(notice::NoticeButton),
+    /// Windows' own list of networks, from the network menu.
+    NetworkList,
+    /// Windows' network settings, from the network menu.
+    NetworkSettings,
 }
 
 /// Identifies a cached cover brush (either real embedded/SMTC artwork or one
@@ -768,7 +785,9 @@ pub struct MenuBar {
     bluetooth: Option<bluetooth::Monitor>,
     /// In the bar row, where the pointer keeps the volume slider open: the
     /// speaker and the width of the slider under it. Empty while closed.
-    volume_row_span: Span,
+    /// The icon a panel was opened from and that panel, side by side: the
+    /// pointer may rest anywhere along them.
+    icon_row_span: Span,
     /// The button whose menu hangs from the bar, which stays on screen
     /// for it.
     held: Option<Action>,
@@ -776,6 +795,8 @@ pub struct MenuBar {
     picture: Option<(String, muelle_shell::icons::IconImage)>,
     /// The middle of the icon, in window pixels, while it shows.
     icon_center: Option<(f32, f32)>,
+    /// The network's name, read when its menu opens.
+    network_name: Option<String>,
     accessories: Option<accessories::Monitor>,
     accessories_enabled: bool,
     accessory_retry_at: Instant,
