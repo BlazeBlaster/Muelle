@@ -48,6 +48,13 @@
   Liquid Glass; plus a wallpaper gallery with optional automatic changes.
   Previews are bundled; originals download once and Windows handles rotation offline.
 - An optional system monitor in the menu bar: CPU, memory and network speed.
+- A search window, opened with Alt+Space or the menu bar's Search button:
+  apps, Windows settings, files by name and by content (through the Windows
+  Search index), a calculator, web and keyword searches, and offline
+  definitions. It follows the dock's theme and language; configure it, or turn
+  it off, in Settings → Search. Definitions are English only and need the
+  [WordNet 3.1](https://wordnet.princeton.edu/) dictionary: from a copy of
+  this repository, run `scripts\Get-Dictionary.ps1` once.
 - Optional music bars follow recent levels of the default audio output; no
   audio capture, and no sampling while paused, hidden or muted.
 - A pixel-art mascot for moments worth it: AI plans, the battery, the network,
@@ -63,6 +70,13 @@
   than one display, each display shows the bar.
   Promoted tray icons use Windows' cached images and may not reflect live
   animations or speaking/mute states; the hidden-icons flyout remains native.
+- A hollow circle before the app's name that opens a menu like macOS's Apple
+  menu: about this PC, settings, recent apps, Force Quit, sleep, restart, shut
+  down, lock and sign out, asking first before anything that can lose work.
+  The ring fills as the menu springs out of it. It can be Windows' logo or your
+  own picture instead: PNG (best, transparent), ICO, JPG or BMP; square, 32 to
+  1024 pixels, up to 1 MB. Settings → Menu bar turns it off, or only its menu
+  or its movement.
 - A curved island in the menu bar for usage limits from Claude Code, Codex,
   OpenCode Go, Z.ai GLM Coding Plan, Gemini CLI, and Antigravity. Z.ai shows
   its 5-hour and weekly limits; Gemini Pro and Flash quotas appear separately
@@ -160,6 +174,7 @@ pnpm build
 | `crates/muelle-core` | Platform-independent layout and animation logic |
 | `crates/muelle-shell` | Windows shell integration |
 | `crates/muelle-config` | Shared settings and persistence |
+| `crates/muelle-search` | Search window, run by the dock as a process of its own |
 | `muelle` | Astro website |
 
 ## Privacy
@@ -201,5 +216,10 @@ Weather data: [Open-Meteo](https://open-meteo.com/) · location search:
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Temperatures are rounded and hourly values grouped for display.
 Automatic city names: [BigDataCloud](https://www.bigdatacloud.com/docs/free-api/free-reverse-geocode-to-city-api).
+
+Search happens on your PC: what you type is not sent anywhere, and a web search
+opens your browser only when you choose that result. What you open from it is
+remembered in `%APPDATA%\Muelle\search-history.tsv` to rank it higher; turn that
+off, or clear it, in Settings → Search.
 
 Details: [muelle.crafter.run/privacy](https://muelle.crafter.run/privacy).

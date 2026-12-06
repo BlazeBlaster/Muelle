@@ -2153,3 +2153,51 @@ fn hover_expand_arms_only_when_enabled_and_opens_when_pointer_stays_on_trigger()
     assert_eq!(bar.panel, Some(Island::Music));
     Ok(())
 }
+
+#[test]
+#[ignore = "Creates the real menu bar window"]
+fn native_the_icon_builds_in_every_look_and_opens_its_menu() -> Result<()> {
+    use anyhow::Context;
+    use windows::Win32::System::WinRT::{
+        CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+        DispatcherQueueOptions,
+    };
+    // SAFETY: The controller initializes the test thread's own queue.
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    bar.picture = Some((
+        "picture".into(),
+        muelle_shell::icons::IconImage {
+            width: 1,
+            height: 1,
+            bgra: vec![255; 4],
+        },
+    ));
+    for icon in [MenuBarIcon::Ring, MenuBarIcon::Windows, MenuBarIcon::Custom] {
+        bar.set_widgets(
+            &gfx,
+            MenuBarWidgets {
+                icon,
+                ..MenuBarWidgets::default()
+            },
+        )?;
+        for open in [true, false] {
+            bar.set_system_menu(&gfx, open)?;
+        }
+        let (_, right, _) = bar
+            .zones
+            .iter()
+            .find(|(_, _, action)| *action == Action::SystemMenu)
+            .context("the icon opens its menu")?;
+        assert!(*right >= icon_side(icon));
+        assert!(bar.system_menu_origin().is_some());
+    }
+    Ok(())
+}

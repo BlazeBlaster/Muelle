@@ -19,9 +19,14 @@ import {
   ICON_SIZE,
   DOCK_EDGE_GAP,
   MAX_MAGNIFIED_SIZE,
+  type IconProblem,
+  type MenuBarIcon,
+  menuIconPreview,
+  pickMenuIcon,
   checkUpdate,
   defaultConfig,
   getAutostart,
+  initialSection,
   openAnimationSettings,
   loadWindowsPreferences,
   installUpdate,
@@ -39,10 +44,11 @@ import {
 import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
   AccessoriesTilePreview, DisplaysTilePreview, DockDensityPreview, DockItemPreview, DockPreview, HidingPreview,
-  IslandPreview, MascotPreview, MonitorTilePreview, MusicTilePreview, NotificationsTilePreview, SettingIcon,
+  IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, NotificationsTilePreview, SettingIcon,
   SpeedPreview, ThemePreview, UsageTilePreview,
 } from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
+import { SearchSection } from "./SearchSection";
 import { UpdateBanner } from "./UpdateBanner";
 import { WallpaperGallery } from "./WallpaperGallery";
 import { WeatherSettings } from "./WeatherSettings";
@@ -172,6 +178,13 @@ export function App() {
           .catch(() => alive && setUpdateState({ kind: "error" }));
       })
       .catch((error) => alive && setFailed(String(error)));
+    // The search window's "settings" result opens this app at its page.
+    initialSection()
+      .then((wanted) => { if (alive && wanted === "search") setSection("search"); })
+      .catch(() => { });
+    const shown = listen<string>("show-section", ({ payload }) => {
+      if (alive && payload === "search") setSection("search");
+    });
     getVersion()
       .then((current) => alive && setVersion(current))
       .catch(logError("version"));
@@ -220,6 +233,7 @@ export function App() {
       window.clearTimeout(timer.current);
       window.clearTimeout(resetTimer.current);
       progress.then((unlisten) => unlisten()).catch(() => { });
+      shown.then((unlisten) => unlisten()).catch(() => { });
       navigation.then((unlisten) => unlisten()).catch(() => { });
       close.then((unlisten) => unlisten()).catch(() => { });
     };
@@ -292,10 +306,33 @@ export function App() {
     setConfirmingReset(false);
     defaultConfig()
       .then(({ pinned: _pinned, recent: _recent, shortcutsFolder: _folder, ...defaults }) =>
-        update(defaults),
+        // The folders and keywords the user added are theirs, too.
+        update(config?.search ? {
+          ...defaults,
+          search: {
+            ...defaults.search,
+            folders: config.search.folders,
+            excludedFolders: config.search.excludedFolders,
+            keywords: config.search.keywords,
+          },
+        } : defaults),
       )
       .catch((error) => setFailed(String(error)));
   }, [confirmingReset, update]);
+
+  const [iconPreview, setIconPreview] = useState<string | null>(null);
+  const [iconProblem, setIconProblem] = useState<IconProblem | null>(null);
+  const iconFile = config?.menuBarIconFile;
+  useEffect(() => {
+    let alive = true;
+    setIconPreview(null);
+    if (iconFile) {
+      menuIconPreview(iconFile)
+        .then((picture) => { if (alive) setIconPreview(picture); })
+        .catch(() => { });
+    }
+    return () => { alive = false; };
+  }, [iconFile]);
 
   const appearance = config?.appearance ?? "auto";
   useEffect(() => {
@@ -316,6 +353,16 @@ export function App() {
       .then((target) => target && update({ menuBarClockTarget: target }))
       .catch((error) => setFailed(String(error)));
   };
+  const chooseMenuIcon = () => {
+    pickMenuIcon(config.menuBarIconFile ?? null, t.menuBarIconImages)
+      .then((file) => {
+        setIconProblem(null);
+        if (file) update({ menuBarIconFile: file });
+      })
+      .catch((code) => setIconProblem(ICON_PROBLEMS.find((problem) => problem === code) ?? "save"));
+  };
+  const menuIcon = config.menuBarIcon ?? "ring";
+  const iconShown = config.menuBarCircle ?? true;
   const ownMenuBarTheme = config.menuBarAppearance != null;
   const displays = windowsPreferences?.displays ?? [];
   const selectedDisplay = displays.find((display) => display.id.toLowerCase() === config.dockMonitor?.toLowerCase());
@@ -799,7 +846,70 @@ export function App() {
                   </div>
                 </SubRow>
               </Card>
+              {config.menuBar ? (
+                <>
+                  <Card title={t.menuBarExtras}>
+                    <Row label={t.menuBarCircle}>
+                      <Toggle
+                        label={t.menuBarCircle}
+                        checked={config.menuBarCircle ?? true}
+                        onChange={(menuBarCircle) => update({ menuBarCircle })}
+                      />
+                    </Row>
+                    <SubRow label={t.menuBarIconStyle} stacked open={iconShown}>
+                      <VisualChoices<MenuBarIcon>
+                        label={t.menuBarIconStyle}
+                        hideLabel
+                        value={menuIcon}
+                        options={[
+                          { value: "ring", label: t.menuBarIconRing, preview: <MenuIconPreview icon="ring" /> },
+                          { value: "windows", label: t.menuBarIconWindows, preview: <MenuIconPreview icon="windows" /> },
+                          { value: "custom", label: t.menuBarIconCustom, preview: <MenuIconPreview icon="custom" picture={iconPreview} /> },
+                        ]}
+                        onChange={(menuBarIcon) => { setIconProblem(null); update({ menuBarIcon }); }}
+                      />
+                    </SubRow>
+                    <SubRow
+                      label={t.menuBarIconFile}
+                      hint={iconProblem ? `${t[ICON_PROBLEM_TEXTS[iconProblem]]} ${t.menuBarIconRules}` : t.menuBarIconRules}
+                      open={iconShown && menuIcon === "custom"}
+                    >
+                      <div className="push-group">
+                        {config.menuBarIconFile ? (
+                          <button type="button" className="push" onClick={() => { setIconProblem(null); update({ menuBarIconFile: null }); }}>
+                            {t.menuBarIconRemove}
+                          </button>
+                        ) : null}
+                        <button type="button" className="push" onClick={chooseMenuIcon}>
+                          {t.menuBarIconChoose}
+                        </button>
+                      </div>
+                    </SubRow>
+                    <SubRow label={t.menuBarIconAnimation} hint={t.menuBarIconAnimationHint} open={iconShown}>
+                      <Toggle
+                        label={t.menuBarIconAnimation}
+                        checked={config.menuBarIconAnimation ?? true}
+                        onChange={(menuBarIconAnimation) => update({ menuBarIconAnimation })}
+                      />
+                    </SubRow>
+                    <SubRow label={t.menuBarCircleMenu} hint={t.menuBarCircleMenuHint} open={config.menuBarCircle ?? true}>
+                      <Toggle
+                        label={t.menuBarCircleMenu}
+                        checked={config.menuBarCircleMenu ?? true}
+                        onChange={(menuBarCircleMenu) => update({ menuBarCircleMenu })}
+                      />
+                    </SubRow>
+                  </Card>
+                </>
+              ) : null}
             </>
+          ) : section === "search" ? (
+            <SearchSection
+              t={t}
+              search={config.search}
+              onChange={(patch) => update({ search: { ...config.search, ...patch } })}
+              flush={flushSettings}
+            />
           ) : (
             <>
               <Card>
@@ -898,7 +1008,17 @@ function updateHint(t: Texts, state: UpdateState, version: string): string {
   }
 }
 
-const SECTIONS: readonly SectionId[] = ["appearance", "dock", "windows", "menubar", "system"];
+const SECTIONS: readonly SectionId[] = ["appearance", "dock", "windows", "menubar", "search", "system"];
+
+const ICON_PROBLEMS: readonly IconProblem[] = ["format", "size", "square", "dimensions", "save"];
+/** What each refusal says. */
+const ICON_PROBLEM_TEXTS = {
+  format: "menuBarIconBadFormat",
+  size: "menuBarIconTooBig",
+  square: "menuBarIconNotSquare",
+  dimensions: "menuBarIconBadSize",
+  save: "menuBarIconSaveFailed",
+} as const satisfies Record<IconProblem, keyof Texts>;
 
 const THEMES: readonly Appearance[] = ["auto", "light", "dark", "frosted", "clear", "liquidGlass"];
 
@@ -933,6 +1053,8 @@ function sectionTitle(t: Texts, section: SectionId): string {
       return t.windows;
     case "menubar":
       return t.menuBar;
+    case "search":
+      return t.search;
     case "system":
       return t.system;
   }

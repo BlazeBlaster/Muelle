@@ -35,6 +35,17 @@ const base = {
   showOtherWorkspaces: false,
   menuBarIslandStyle: "notch", checkUpdates: false, appearance: "auto",
   pinned: [], recent: [], shortcutsFolder: null,
+  search: {
+    enabled: true, hotkey: "Alt+Space", monitor: "mouse", keepQuery: true, closeOnBlur: true,
+    width: 680, position: 17, maxRows: 10, compact: false, headers: true,
+    showApps: true, showSystemSettings: true, showFolders: true, showFiles: true, showContents: true,
+    showDefinitions: true, showCalculator: true, showAddresses: true, showWebSearch: true,
+    contentResults: 3, learn: true,
+    standardFolders: { desktop: true, documents: true, downloads: true, pictures: true, music: true, videos: true },
+    folders: [], excludedFolders: [], hiddenFiles: false, refreshMinutes: 2,
+    engine: "google", customSearch: "", keywordsEnabled: true,
+    keywords: [{ word: "yt", url: "https://www.youtube.com/results?search_query={query}" }],
+  },
 };
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 function* elements(node) {
@@ -50,7 +61,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   const gallery = section === "gallery";
   const weather = section === "weather";
   const weatherCalls = [];
-  const wallpaperCalls = [], wallpaperPreviews = [], slideshowCalls = [], clockPicks = [], mascotPreviews = [];
+  const wallpaperCalls = [], wallpaperPreviews = [], slideshowCalls = [], clockPicks = [], mascotPreviews = [], iconPicks = [];
   const browser = {
     addEventListener(event, callback) { assert.ok(!listeners.has(event)); listeners.set(event, callback); },
     removeEventListener(event) { listeners.delete(event); },
@@ -94,6 +105,9 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
         case "windows_preferences": return { animations: true,
           displays: typeof galleryNative.displays === "function" ? galleryNative.displays() : galleryNative.displays ?? [] };
         case "wallpaper_preview": return galleryNative.preview?.() ?? null;
+        case "initial_section": return galleryNative.section ?? null;
+        case "menu_icon_preview": return null;
+        case "pick_menu_icon": iconPicks.push({ ...args }); if (galleryNative.iconProblem) throw galleryNative.iconProblem; return galleryNative.icon ?? null;
         case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
         case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
         case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
@@ -135,7 +149,7 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   }
   function find(predicate) { const node = [...elements(render())].find(predicate); assert.ok(node); return node; }
   return {
-    calls, timers, render, themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, slideshowCalls, clockPicks, mascotPreviews, weatherCalls,
+    calls, timers, render, module: (name) => load(path.join(source, name)), themes: nativeWindow.themes, wallpaperCalls, wallpaperPreviews, slideshowCalls, clockPicks, mascotPreviews, iconPicks, weatherCalls,
     external(patch) { Object.assign(loaded, patch); },
     async focus() { listeners.get("focus")?.(); await settle(); },
     async weatherTarget() { settingsTarget = "weather"; nativeEvents.get("settings-navigation")?.(); await settle(); },
@@ -199,7 +213,7 @@ test("a pending desktop preview cannot overwrite a new wallpaper chosen in Setti
 });
 
 test("each section renders only its own controls, in every language and visibility state", () => {
-  const markers = { appearance: "themeHint", dock: "size", windows: "genie", menubar: "menuBarShow", system: "autostart" };
+  const markers = { appearance: "themeHint", dock: "size", windows: "genie", menubar: "menuBarShow", search: "searchEnabledHint", system: "autostart" };
   for (const language of Object.keys(texts)) for (const menuBar of [true, false]) {
     for (const section of Object.keys(markers)) {
       const view = fixture(section, { language, menuBar });
@@ -467,13 +481,69 @@ test("retired Windows status-item overrides expose no controls and create no sav
         texts[language].menuBarMusic, texts[language].aiUsage,
         texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
         texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
-        texts[language].menuBarDimInactive, texts[language].islandHoverExpand, texts[language].musicVisualizer]);
+        texts[language].menuBarDimInactive, texts[language].islandHoverExpand, texts[language].musicVisualizer,
+        texts[language].menuBarCircle, texts[language].menuBarIconAnimation,
+        texts[language].menuBarCircleMenu]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
       assert.equal(await view.close(), false);
     } finally { unmount(); }
   }
+});
+
+test("menu bar extras start on and each saves only its own choice", async () => {
+  const view = fixture("menubar");
+  const unmount = await view.mount();
+  try {
+    const checked = (label) => [...elements(view.body())].find((node) =>
+      node.props.label === label && "checked" in node.props).props.checked;
+    for (const key of ["menuBarCircle", "menuBarIconAnimation", "menuBarCircleMenu"]) {
+      const text = texts.en[key];
+      assert.equal(checked(text), true, key);
+      view.change(text, false);
+      view.fire(32);
+      await settle();
+      assert.deepEqual(view.calls.at(-1), { [key]: false });
+    }
+  } finally { unmount(); }
+});
+
+test("the menu bar icon starts as the ring and a refused picture says why without saving", async () => {
+  const native = { icon: "C:\\kept\\icon-1.png" };
+  const view = fixture("menubar", {}, async () => {}, native);
+  const unmount = await view.mount();
+  try {
+    const style = () => [...elements(view.body())].find((node) =>
+      node.props.label === texts.en.menuBarIconStyle && "options" in node.props);
+    // The clock has a button of the same name above it.
+    const choose = () => [...elements(view.body())].filter((node) => node.type === "button"
+      && node.props.children === texts.en.menuBarIconChoose).at(-1).props.onClick();
+    assert.equal(style().props.value, "ring");
+    assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "windows", "custom"]);
+    const rules = () => renderToStaticMarkup(view.body());
+    assert.ok(rules().includes("up to 1 MB"), "the size and format rules are shown");
+    view.change(texts.en.menuBarIconStyle, "custom");
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarIcon: "custom" });
+    choose();
+    await settle();
+    view.fire(32);
+    await settle();
+    assert.deepEqual(view.calls.at(-1), { menuBarIconFile: native.icon });
+    const saved = view.calls.length;
+    for (const [code, key] of [["square", "menuBarIconNotSquare"], ["size", "menuBarIconTooBig"], ["unknown", "menuBarIconSaveFailed"]]) {
+      native.iconProblem = code;
+      choose();
+      await settle();
+      assert.ok(rules().includes(texts.en[key]), code);
+    }
+    view.fire(32);
+    await settle();
+    assert.equal(view.calls.length, saved);
+    assert.equal(view.iconPicks.at(-1).current, native.icon);
+  } finally { unmount(); }
 });
 
 test("the notifications button is opt-in and the clock target can be chosen and reset", async () => {
@@ -992,6 +1062,55 @@ test("language uses one dropdown and changing it preserves other preferences", a
   }
 });
 
+test("search settings save the whole search group and leave the dock's alone", async () => {
+  const view = fixture("search");
+  const search = () => [...elements(view.body())].find((node) => node.props.search && node.props.onChange);
+  search().props.onChange({ maxRows: 6 });
+  view.fire(32); await settle();
+  assert.deepEqual(view.calls.at(-1), { search: { ...base.search, maxRows: 6 } });
+});
+
+test("reset keeps the folders and keywords the user added to search", async () => {
+  const added = { ...base.search, width: 900, folders: ["D:\\Work"], excludedFolders: ["D:\\Old"], keywords: [] };
+  const view = fixture("system", { search: added });
+  view.button(texts.en.resetButton);
+  view.button(texts.en.resetConfirm);
+  await settle(); view.fire(32); await settle();
+  const saved = view.calls.at(-1).search;
+  assert.equal(saved.width, base.search.width);
+  assert.deepEqual(saved.folders, added.folders);
+  assert.deepEqual(saved.excludedFolders, added.excludedFolders);
+  assert.deepEqual(saved.keywords, []);
+});
+
+test("Settings opens at the search page only when asked to", async () => {
+  for (const [wanted, title] of [["search", "search"], ["elsewhere", "dock"], [null, "dock"]]) {
+    const view = fixture("dock", {}, async () => {}, { section: wanted });
+    const cleanup = await view.mount();
+    assert.equal(view.body().key, title, String(wanted));
+    cleanup();
+  }
+});
+
+test("a recorded shortcut needs Ctrl, Alt or Win and a nameable key", () => {
+  const view = fixture("search");
+  view.render();
+  const { shortcutFrom, keywordFrom } = view.module("SearchSection.tsx");
+  const press = (keyCode, ...held) => shortcutFrom({
+    keyCode, ctrlKey: held.includes("ctrl"), altKey: held.includes("alt"),
+    shiftKey: held.includes("shift"), metaKey: held.includes("win"),
+  });
+  assert.equal(press(32, "alt"), "Alt+Space");
+  assert.equal(press(75, "shift", "ctrl"), "Ctrl+Shift+K");
+  assert.equal(press(123, "win"), "Win+F12");
+  assert.equal(press(18, "alt"), undefined);
+  assert.equal(press(65, "shift"), null);
+  assert.equal(press(188, "ctrl"), null);
+  assert.equal(press(115, "alt"), null);
+  assert.deepEqual(keywordFrom(" YT ", "https://a.com/{query}"), { word: "yt", url: "https://a.com/{query}" });
+  assert.equal(keywordFrom("run", "C:\\x.exe {query}"), null);
+  assert.equal(keywordFrom("in:", "https://a.com/{query}"), null);
+});
 
 test("weather navigation reaches its controls in new and already open Settings without enabling a disabled preference", async () => {
   for (const initial of [false, true]) {

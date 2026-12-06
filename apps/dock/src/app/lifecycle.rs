@@ -436,6 +436,7 @@ pub fn run() -> Result<()> {
 
         app.schedule_backdrop_recovery();
         app.schedule_update();
+        crate::search_worker::launch(app.config.search.enabled);
         app.sync_break_timer();
         app.sync_taskband();
         // The day's greeting, or a new version's celebration; and again

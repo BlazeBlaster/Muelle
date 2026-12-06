@@ -25,7 +25,7 @@ use super::{
     preferences::{
         explorer_id, fixed_item_preference, forget_shortcuts_folder, hide_fixed_item, save_settings,
     },
-    shorten, window_of, with_app, with_app_then,
+    shorten, system_menu, window_of, with_app, with_app_then,
 };
 
 pub(super) fn run_outside(outside: Outside) {
@@ -167,6 +167,13 @@ pub(super) fn run_outside(outside: Outside) {
                 });
             if started.is_err() {
                 shell_work::notify_end_task_failed();
+            }
+        }
+        Outside::SystemMenu(request) => {
+            let next = system_menu::show(request, main_window());
+            with_app("menú del sistema cerrado", App::system_menu_closed);
+            if let Some(next) = next {
+                run_outside(next);
             }
         }
         Outside::Menu(request) => {

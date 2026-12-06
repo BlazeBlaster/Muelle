@@ -219,6 +219,9 @@ impl MenuBar {
                 .then(|| bluetooth::Monitor::new(hwnd.0 as isize, BLUETOOTH_CHANGED).ok())
                 .flatten(),
             volume_row_span: Span::default(),
+            held: None,
+            picture: None,
+            icon_center: None,
             _network: primary
                 .then(|| NetworkWatch::new(hwnd.0 as isize, STATUS_CHANGED))
                 .flatten(),
@@ -391,6 +394,7 @@ impl MenuBar {
             bar.set_smart_hide(self.smart)?;
             bar.set_clock_target(self.clock_target.as_deref());
             bar.visible = self.visible;
+            bar.picture.clone_from(&self.picture);
             self.mirrors.push(bar);
         }
         // The name dims on the other displays only while there are some.
@@ -425,6 +429,33 @@ impl MenuBar {
             .find(|bar| bar.hwnd.0 as isize == hwnd)
     }
 
+    /// This bar, or the copy that `button`, on screen, belongs to.
+    pub fn bar_at(&mut self, button: RECT) -> &mut MenuBar {
+        let x = (button.left + button.right) / 2;
+        let holds = |bounds: RECT| x >= bounds.left && x < bounds.right && button.top == bounds.top;
+        match self.mirrors.iter().position(|bar| holds(bar.bounds)) {
+            Some(index) => &mut self.mirrors[index],
+            None => self,
+        }
+    }
+
+    /// Runs `action` on this bar and on every copy of it.
+    pub fn each_bar(&mut self, mut action: impl FnMut(&mut MenuBar) -> Result<()>) -> Result<()> {
+        action(self)?;
+        self.mirrors.iter_mut().try_for_each(action)
+    }
+
+    /// Closes the popup of this bar and of every copy, before a menu opens.
+    pub fn dismiss_panels(&mut self, gfx: &Gfx) -> Result<()> {
+        self.dismiss_island(gfx)?;
+        for index in 0..self.mirrors.len() {
+            if self.mirrors[index].panel.is_some() {
+                self.lend(index, |bar| bar.dismiss_island(gfx))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The strips the bar and its copies keep for themselves.
     pub fn reserved_strips(&self) -> Vec<RECT> {
         std::iter::once(self)
@@ -448,8 +479,10 @@ impl MenuBar {
         let mut look = primary.clone();
         look.screen = monitor.screen;
         look.scale = monitor.scale;
-        // Its own popup, if open there.
+        // Its own popup, if open there, and its own pressed button.
         look.panel = self.panel;
+        look.held = self.held;
+        look.picture = self.picture.as_ref().map(|(file, _)| file.clone());
         look.dim_app = active.is_some_and(|active| active != display);
         mirror.source = Some(look.clone());
         // Whether there is a volume to slide, as on the primary bar.

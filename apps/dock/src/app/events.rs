@@ -24,6 +24,7 @@ use windows::Win32::{
     },
 };
 
+use crate::menubar::MenuBar;
 use crate::{edge_watch, folder_menu, multi_window_view::MultiWindowAction};
 
 use super::{
@@ -153,19 +154,47 @@ pub(super) fn with_app_value<T: Default>(
 
 pub fn menu_bar_clicked(x: f32, y: f32) {
     with_app_then("barra superior", |app| {
-        if let Some(bar) = &mut app.menubar {
-            if let Some(anchor) = bar.input_switcher_anchor(x, y) {
-                bar.dismiss_island(&app.gfx)?;
-                return Ok(Some(Outside::InputMenu {
-                    gfx: app.gfx.clone(),
-                    anchor,
-                    look: crate::appearance::menu_bar(),
-                }));
-            }
-            bar.click(&app.gfx, x, y)?;
-        }
-        Ok(None)
+        let Some(window) = app.menubar.as_ref().map(|bar| bar.window().0 as isize) else {
+            return Ok(None);
+        };
+        press_menu_bar(app, window, x, y)
     });
+}
+
+/// A click at `x`, `y` on the menu bar, or its copy on another display, whose
+/// window is `window`.
+fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option<Outside>> {
+    // What is under the pointer on that bar.
+    fn on<T>(
+        app: &mut App,
+        window: isize,
+        find: impl FnOnce(&mut MenuBar) -> Option<T>,
+    ) -> Option<T> {
+        app.menubar
+            .as_mut()
+            .and_then(|bar| bar.bar_mut(window))
+            .and_then(find)
+    }
+    if let Some(button) = on(app, window, |bar| bar.system_menu_button(x, y)) {
+        return app.system_menu(button);
+    }
+    let gfx = app.gfx.clone();
+    let Some(primary) = &mut app.menubar else {
+        return Ok(None);
+    };
+    let outside = primary.with_bar(&gfx, window, |bar| {
+        if let Some(anchor) = bar.input_switcher_anchor(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::InputMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+            }));
+        }
+        bar.click(&gfx, x, y)?;
+        Ok(None)
+    })?;
+    Ok(outside.flatten())
 }
 
 pub fn menu_bar_tray_changed(registry: bool) {
@@ -196,7 +225,9 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
         let Some(primary) = app.menubar.as_mut() else {
             return Ok(None);
         };
-        let outside = primary.with_bar(&gfx, hwnd.0 as isize, |bar| {
+        // A click is handled as on the primary bar, once the gesture is over.
+        let mut click = None;
+        primary.with_bar(&gfx, hwnd.0 as isize, |bar| {
             match event {
                 MirrorEvent::Context(x, y) => bar.tray_context(x, y),
                 MirrorEvent::Press(x, y) => {
@@ -211,15 +242,7 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                         bar.progress_tick(&gfx)?;
                     }
                     if !seek && !volume {
-                        if let Some(anchor) = bar.input_switcher_anchor(x, y) {
-                            bar.dismiss_island(&gfx)?;
-                            return Ok(Some(Outside::InputMenu {
-                                gfx: gfx.clone(),
-                                anchor,
-                                look: crate::appearance::menu_bar(),
-                            }));
-                        }
-                        bar.click(&gfx, x, y)?;
+                        click = Some((x, y));
                     }
                 }
                 MirrorEvent::CaptureLost => {
@@ -238,9 +261,12 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                 MirrorEvent::ProgressTick => bar.progress_tick(&gfx)?,
                 MirrorEvent::Dismiss => bar.dismiss_island(&gfx)?,
             }
-            Ok(None)
+            Ok(())
         })?;
-        Ok(outside.flatten())
+        match click {
+            Some((x, y)) => press_menu_bar(app, hwnd.0 as isize, x, y),
+            None => Ok(None),
+        }
     });
     used
 }

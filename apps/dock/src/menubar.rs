@@ -34,7 +34,7 @@ mod island_tests;
 mod mascot_tests;
 
 use anyhow::Result;
-use muelle_config::{IslandStyle, Language};
+use muelle_config::{IslandStyle, Language, MenuBarIcon};
 use muelle_shell::{
     accessories::{Kind as AccessoryKind, Snapshot as AccessorySnapshot},
     appbar::AppBar,
@@ -47,16 +47,18 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
+    Foundation::TimeSpan,
+    UI::Color,
     UI::Composition::{
         CompositionBrush, CompositionRoundedRectangleGeometry, CompositionScopedBatch,
-        CompositionSurfaceBrush, ContainerVisual, Desktop::DesktopWindowTarget, ShapeVisual,
-        SpriteVisual,
+        CompositionSurfaceBrush, Compositor, ContainerVisual, Desktop::DesktopWindowTarget,
+        ShapeVisual, SpriteVisual, Visual,
     },
     Win32::{
         Foundation::{HWND, POINT, RECT},
         UI::WindowsAndMessaging::{HHOOK, WM_APP},
     },
-    core::Interface,
+    core::{Interface, h},
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -74,12 +76,27 @@ use crate::{
 
 use controls::media_time;
 use island::IslandGeometry;
-use paint::usage_row_height;
+use paint::{rgba, usage_row_height};
 
 // Logical pixels.
 const HEIGHT: f32 = 28.0;
 const SIDE_MARGIN: f32 = 14.0;
 const ITEM_GAP: f32 = 16.0;
+/// The hollow circle before the app's name: its size, the thickness of its
+/// line and the room after it.
+const CIRCLE: f32 = 12.0;
+const CIRCLE_LINE: f32 = 1.5;
+const CIRCLE_GAP: f32 = 10.0;
+/// The other looks' sizes: Windows' squares, with the room between them, and
+/// the user's picture.
+const SQUARES: f32 = 13.0;
+const SQUARES_GAP: f32 = 1.0;
+const PICTURE: f32 = 16.0;
+/// Pixels read from the user's picture, enough for any scale.
+const PICTURE_PIXELS: u32 = 64;
+/// How long the icon takes to open or close, and how small it gets midway.
+const ICON_MS: i64 = 260;
+const ICON_DIP: f32 = 0.72;
 /// Extra clickable room around an item.
 const HIT_SLOP: f32 = 7.0;
 
@@ -188,6 +205,8 @@ pub(crate) mod glyph {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
+    /// The circle at the left end: the menu like macOS's Apple menu.
+    SystemMenu,
     AccessoryIndicator,
     QuickSettings,
     Notifications,
@@ -222,6 +241,15 @@ pub struct MenuBarWidgets {
     pub notifications: bool,
     /// CPU, memory and network speed (`Config::menu_bar_system_monitor`).
     pub system_monitor: bool,
+    /// A circle before the app's name (`Config::menu_bar_circle`).
+    pub circle: bool,
+    /// The circle opens a menu (`Config::menu_bar_circle_menu`).
+    pub circle_menu: bool,
+    /// What it looks like (`Config::menu_bar_icon`).
+    pub icon: MenuBarIcon,
+    /// It moves as its menu opens and closes
+    /// (`Config::menu_bar_icon_animation`).
+    pub icon_animation: bool,
 }
 
 impl Default for MenuBarWidgets {
@@ -232,6 +260,10 @@ impl Default for MenuBarWidgets {
             music_visualizer: false,
             notifications: false,
             system_monitor: false,
+            circle: true,
+            circle_menu: true,
+            icon: MenuBarIcon::Ring,
+            icon_animation: true,
         }
     }
 }
@@ -279,12 +311,51 @@ struct Look {
     panel: Option<Island>,
     usage_refreshing: bool,
     track: Option<Track>,
+    /// The button whose panel is open: it shows pressed.
+    held: Option<Action>,
+    /// The file of the user's picture, while one is loaded.
+    picture: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct AccessoryReading {
     kind: AccessoryKind,
     percent: Option<u8>,
+}
+
+/// How large each look of the icon is, in logical pixels.
+const fn icon_side(icon: MenuBarIcon) -> f32 {
+    match icon {
+        MenuBarIcon::Ring => CIRCLE,
+        MenuBarIcon::Windows => SQUARES,
+        MenuBarIcon::Custom => PICTURE,
+    }
+}
+
+const fn icon_time() -> TimeSpan {
+    TimeSpan {
+        Duration: ICON_MS * 10_000,
+    }
+}
+
+/// Scales `visual` through `keys`: how far along, and how large.
+fn animate_scale(c: &Compositor, visual: &Visual, keys: &[(f32, f32)]) -> Result<()> {
+    let animation = c.CreateVector3KeyFrameAnimation()?;
+    for &(at, scale) in keys {
+        animation.InsertKeyFrame(at, Vector3::new(scale, scale, 1.0))?;
+    }
+    animation.SetDuration(icon_time())?;
+    visual.StartAnimation(h!("Scale"), &animation)?;
+    Ok(())
+}
+
+/// Behind a button whose panel is open.
+fn pressed_fill(light: bool) -> Color {
+    if light {
+        rgba(0, 0, 0, 30)
+    } else {
+        rgba(255, 255, 255, 50)
+    }
 }
 
 // Compare only visible readings: unrelated names/devices do not redraw the bar.
@@ -554,6 +625,13 @@ pub struct MenuBar {
     /// In the bar row, where the pointer keeps the volume slider open: the
     /// speaker and the width of the slider under it. Empty while closed.
     volume_row_span: Span,
+    /// The button whose menu hangs from the bar, which stays on screen
+    /// for it.
+    held: Option<Action>,
+    /// The user's picture for the icon, with the file it came from.
+    picture: Option<(String, muelle_shell::icons::IconImage)>,
+    /// The middle of the icon, in window pixels, while it shows.
+    icon_center: Option<(f32, f32)>,
     accessories: Option<accessories::Monitor>,
     accessories_enabled: bool,
     accessory_retry_at: Instant,
