@@ -402,6 +402,7 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         // Windows may reuse the last flyout's window: it is new again.
         HELD_FLYOUT.store(0, Ordering::Relaxed);
         HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
+        CLOSING_FLYOUT.store(false, Ordering::Relaxed);
         // A flyout window Windows kept from the last opening shows again
         // with its first frame at the bottom: invisible before it shows.
         if let Some(flyout) = overflow_window() {
@@ -410,7 +411,13 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         tap(&[VK_SPACE]);
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
         let mut appeared = None;
+        let mut faded = false;
         while Instant::now() < until {
+            if CLOSING_FLYOUT.load(Ordering::Relaxed) {
+                // Closed while opening: `veil_closing` ends the veil.
+                faded = true;
+                break;
+            }
             if let Some(flyout) = open_overflow() {
                 // `follow_hidden_icons` may have veiled it already, as soon
                 // as Windows placed it. Once only: veiling it again after
@@ -422,15 +429,22 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
                 keep_under(flyout, anchor);
                 appeared.get_or_insert_with(Instant::now);
             }
-            if let Some(at) = appeared
+            // Once faded in, the veil is no longer this opening's: closing
+            // the flyout veils it again (`veil_closing`), and must stay so.
+            if !faded
+                && !CLOSING_FLYOUT.load(Ordering::Relaxed)
+                && let Some(at) = appeared
                 && let Some(shown) = at.elapsed().checked_sub(HIDDEN_ICONS_VEIL)
             {
                 let done = (shown.as_secs_f32() / HIDDEN_ICONS_FADE.as_secs_f32()).min(1.0);
                 fade_veiled(done);
+                faded = done >= 1.0;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        unveil();
+        if !faded {
+            unveil();
+        }
         OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
     });
 }
@@ -514,6 +528,10 @@ pub fn hidden_icons_lost_focus(front: HWND) {
     }
 }
 
+/// Set while the flyout is veiled as it closes (`veil_closing`), until the
+/// next opening.
+static CLOSING_FLYOUT: AtomicBool = AtomicBool::new(false);
+
 /// How long a flyout veiled as it closes may stay on screen before it is
 /// taken for still open (an app's menu over it) and shown again.
 const HIDDEN_ICONS_CLOSE: Duration = Duration::from_millis(600);
@@ -521,12 +539,19 @@ const HIDDEN_ICONS_CLOSE: Duration = Duration::from_millis(600);
 /// Makes the closing `flyout` invisible until Windows has hidden it, then
 /// gives its window its own look back for the next opening.
 fn veil_closing(flyout: HWND) {
-    veil(flyout);
-    if VEILED.load(Ordering::Relaxed) != flyout.0 as isize {
-        // Still opening: that veil ends on its own.
+    let raw = flyout.0 as isize;
+    if CLOSING_FLYOUT.swap(true, Ordering::Relaxed) {
         return;
     }
-    let raw = flyout.0 as isize;
+    // Still veiled if it closes while it opens; the opening then stops.
+    veil(flyout);
+    if VEILED.load(Ordering::Relaxed) != raw {
+        return;
+    }
+    // SAFETY: As in `veil`.
+    unsafe {
+        let _ = SetLayeredWindowAttributes(flyout, COLORREF(0), 0, LWA_ALPHA);
+    }
     std::thread::spawn(move || {
         let started = Instant::now();
         // SAFETY: Read-only check of a window that may be gone.
@@ -537,6 +562,11 @@ fn veil_closing(flyout: HWND) {
         }
         if VEILED.load(Ordering::Relaxed) == raw {
             unveil();
+        }
+        // Still open after all: its next close veils it again.
+        // SAFETY: As above.
+        if unsafe { IsWindowVisible(HWND(raw as *mut _)) }.as_bool() {
+            CLOSING_FLYOUT.store(false, Ordering::Relaxed);
         }
     });
 }
