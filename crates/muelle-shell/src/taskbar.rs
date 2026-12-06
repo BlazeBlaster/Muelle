@@ -17,15 +17,16 @@ use std::{
 
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, WPARAM},
+        Foundation::{COLORREF, HWND, LPARAM, POINT, RECT, WPARAM},
         UI::{
             Controls::TTM_POP,
             Shell::{ABM_GETSTATE, ABM_SETSTATE, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage},
             WindowsAndMessaging::{
                 FindWindowExW, FindWindowW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor,
-                GetLayeredWindowAttributes, GetWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
-                IsWindow, LWA_ALPHA, PostMessageW, SetLayeredWindowAttributes, SetWindowLongPtrW,
-                WS_EX_LAYERED, WS_EX_TRANSPARENT,
+                GetLayeredWindowAttributes, GetWindow, GetWindowLongPtrW, GetWindowRect,
+                GetWindowThreadProcessId, IsWindow, LWA_ALPHA, PostMessageW, SW_HIDE,
+                SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindowAsync, WS_EX_LAYERED,
+                WS_EX_TRANSPARENT,
             },
         },
     },
@@ -237,6 +238,72 @@ fn dismiss_taskbar_tooltips(bars: &[HWND]) {
     }
 }
 
+/// Windows 11 draws the taskbar's tooltips in XAML popups of their own, not
+/// in `tooltips_class32`. Its "^" button gets the keyboard focus back when
+/// the hidden-icons flyout closes, and its "Show hidden icons" tooltip then
+/// showed alone at the bottom of the screen, over the invisible taskbar.
+///
+/// Call when a window moves: hides such a popup of Explorer's in the lower
+/// half of a display whose taskbar Muelle has hidden. Explorer's other
+/// popups, such as the tooltips of the hidden-icons flyout under the menu
+/// bar, stay. One class check for any other window.
+pub fn hide_ghost_popup(hwnd: HWND) {
+    if crate::tracker::class_name(hwnd) != XAML_POPUP_CLASS {
+        return;
+    }
+    let mut rect = RECT::default();
+    // SAFETY: `rect` is a valid out parameter; a gone window fails the call.
+    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_err()
+        || rect.right <= rect.left
+        || rect.bottom <= rect.top
+    {
+        return;
+    }
+    let center = POINT {
+        x: rect.left + (rect.right - rect.left) / 2,
+        y: rect.top + (rect.bottom - rect.top) / 2,
+    };
+    let Some(monitor) = crate::system::monitor_at(center) else {
+        return;
+    };
+    let screen = monitor.screen;
+    let process = |window: HWND| {
+        let mut pid = 0;
+        // SAFETY: Read-only lookup; a gone window leaves `pid` at 0.
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        pid
+    };
+    let popup_pid = process(hwnd);
+    let over_hidden_taskbar = taskbars().into_iter().any(|bar| {
+        let mut bar_rect = RECT::default();
+        // SAFETY: As above.
+        unsafe { GetWindowRect(bar, &mut bar_rect) }.is_ok()
+            && popup_pid != 0
+            && process(bar) == popup_pid
+            && is_ghosted(bar)
+            && contains(screen, bar_rect)
+    });
+    if over_hidden_taskbar && in_lower_half(screen, center) {
+        // SAFETY: Asynchronous, so Explorer being busy never blocks the dock.
+        unsafe {
+            let _ = ShowWindowAsync(hwnd, SW_HIDE);
+        }
+    }
+}
+
+const XAML_POPUP_CLASS: &str = "Xaml_WindowedPopupClass";
+
+/// Whether the centre of `window` lies on `screen`.
+fn contains(screen: RECT, window: RECT) -> bool {
+    let x = window.left + (window.right - window.left) / 2;
+    let y = window.top + (window.bottom - window.top) / 2;
+    (screen.left..screen.right).contains(&x) && (screen.top..screen.bottom).contains(&y)
+}
+
+fn in_lower_half(screen: RECT, point: POINT) -> bool {
+    point.y >= screen.top + (screen.bottom - screen.top) / 2
+}
+
 fn taskbars() -> Vec<HWND> {
     let mut found = Vec::new();
     // SAFETY: Read-only calls with valid static strings.
@@ -355,6 +422,34 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(&self.0);
         }
+    }
+
+    #[test]
+    fn only_popups_low_on_a_hidden_taskbars_display_are_its_tooltips() {
+        let left = RECT {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        // The taskbar's "Show hidden icons" tooltip, above where it would be.
+        assert!(in_lower_half(left, POINT { x: 3450, y: 2033 }));
+        // The tooltips of the hidden-icons flyout, under the menu bar.
+        assert!(!in_lower_half(left, POINT { x: 3200, y: 42 }));
+        let taskbar = RECT {
+            left: 0,
+            top: 2076,
+            right: 3840,
+            bottom: 2160,
+        };
+        assert!(contains(left, taskbar));
+        let right = RECT {
+            left: 3840,
+            top: 0,
+            right: 7680,
+            bottom: 2160,
+        };
+        assert!(!contains(right, taskbar));
     }
 
     #[test]
