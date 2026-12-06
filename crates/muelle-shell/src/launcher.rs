@@ -16,6 +16,7 @@ use windows::{
             Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION},
         },
         UI::{
+            HiDpi::GetDpiForWindow,
             Input::KeyboardAndMouse::{
                 INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
                 SendInput, VIRTUAL_KEY, VK_A, VK_B, VK_D, VK_ESCAPE, VK_LCONTROL, VK_LWIN, VK_N,
@@ -331,6 +332,9 @@ const HIDDEN_ICONS_HOLD: Duration = Duration::from_millis(1200);
 /// Space kept between the flyout and the sides of the display, in physical
 /// pixels. It hangs from the menu bar itself, as a macOS menu does.
 const HIDDEN_ICONS_MARGIN: i32 = 6;
+/// Clear space Windows 11 leaves around the flyout inside its window, for
+/// its shadow, in pixels at 96 DPI: measured on 25H2, 21 pixels at 150%.
+const HIDDEN_ICONS_INSET: i32 = 14;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
@@ -636,6 +640,14 @@ fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
         return;
     }
     let width = rect.right - rect.left;
+    // Windows 10's flyout has no such space.
+    let inset = if crate::tracker::class_name(flyout) == "TopLevelWindowForOverflowXamlIsland" {
+        // SAFETY: Read-only; 0 for a window that is gone, then no inset.
+        HIDDEN_ICONS_INSET * unsafe { GetDpiForWindow(flyout) } as i32 / 96
+    } else {
+        0
+    };
+    let top = top - inset;
     let screen = monitor.screen;
     let left = (center - width / 2).clamp(
         screen.left + HIDDEN_ICONS_MARGIN,
