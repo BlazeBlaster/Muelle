@@ -17,6 +17,9 @@ copia la sección de la versión que se publica a la release de GitHub.
 - The hidden-icons flyout stays under the menu bar's arrow when its icons
   change while it is open. Quitting an app from its tray menu took the flyout
   to the bottom of the screen, where the taskbar would be.
+- On Windows 10, Store apps whose logo comes without its tile only in
+  `scale` sizes, such as Settings, show that logo, dark on a light taskbar,
+  instead of the tile's (#126).
 
 ### Español
 
@@ -28,6 +31,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
   de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
   tareas.
+- En Windows 10, las apps de la Store que traen su logo sin placa solo en
+  tamaños `scale`, como Configuración, muestran ese logo, oscuro sobre una
+  barra clara, en lugar del de la placa (#126).
 
 ## [0.1.31]
 
