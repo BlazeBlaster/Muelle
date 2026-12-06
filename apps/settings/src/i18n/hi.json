@@ -116,6 +116,8 @@
   "showIndicators": "खुले ऐप के संकेतक",
   "showRecents": "हाल के ऐप दिखाएँ",
   "showRecentsHint": "पिछले 3 ऐप जो पिन नहीं हैं।",
+  "separatePinned": "पिन किए गए ऐप के बाद विभाजक",
+  "separatePinnedHint": "खुले हुए बिना पिन वाले ऐप को पिन किए गए ऐप से अलग करता है।",
   "jumpLists": "जंप लिस्ट",
   "jumpListsHint": "दायाँ क्लिक: हाल की फ़ाइलें, पिन किए आइटम और कार्य।",
   "bounceOnOpen": "ऐप खुलने का एनिमेशन",
