@@ -8,7 +8,7 @@ use std::{
 use thiserror::Error;
 use windows::{
     Win32::{
-        Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM},
+        Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, POINT, RECT, WPARAM},
         Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
         System::{
             Com::CoTaskMemFree,
@@ -328,8 +328,9 @@ const HIDDEN_ICONS_FOCUS_WAIT: Duration = Duration::from_millis(800);
 /// How long the flyout is kept under the arrow while Windows finishes
 /// opening it (it may place it again during its animation).
 const HIDDEN_ICONS_HOLD: Duration = Duration::from_millis(1200);
-/// Space between the menu bar and the flyout, in physical pixels.
-const HIDDEN_ICONS_GAP: i32 = 6;
+/// Space kept between the flyout and the sides of the display, in physical
+/// pixels. It hangs from the menu bar itself, as a macOS menu does.
+const HIDDEN_ICONS_MARGIN: i32 = 6;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
@@ -620,9 +621,13 @@ fn overflow_window() -> Option<HWND> {
 }
 
 /// Moves `flyout` (keeping its size) so it hangs centred under `anchor`,
-/// inside the primary monitor. Does nothing once it is there.
+/// inside the display of that menu bar. Does nothing once it is there.
 fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
-    let Some(monitor) = crate::system::primary_monitor() else {
+    // The bar's last row of pixels: `top` is its bottom edge.
+    let Some(monitor) = crate::system::monitor_at(POINT {
+        x: center,
+        y: top - 1,
+    }) else {
         return;
     };
     let mut rect = RECT::default();
@@ -633,10 +638,9 @@ fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
     let width = rect.right - rect.left;
     let screen = monitor.screen;
     let left = (center - width / 2).clamp(
-        screen.left + HIDDEN_ICONS_GAP,
-        (screen.right - HIDDEN_ICONS_GAP - width).max(screen.left),
+        screen.left + HIDDEN_ICONS_MARGIN,
+        (screen.right - HIDDEN_ICONS_MARGIN - width).max(screen.left),
     );
-    let top = top + HIDDEN_ICONS_GAP;
     if (rect.left, rect.top) == (left, top) {
         return;
     }
