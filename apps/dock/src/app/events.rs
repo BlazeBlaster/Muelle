@@ -94,6 +94,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
         if child == 0 {
             launcher::follow_hidden_icons(hwnd);
+            launcher::hide_hidden_icons_tooltip(hwnd);
             taskbar::hide_ghost_popup(hwnd);
         }
         // Only the foreground top-level window matters. Ignore child controls,
@@ -105,6 +106,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     } else if event == EVENT_OBJECT_CREATE || event == EVENT_OBJECT_SHOW {
         if child == 0 {
             launcher::follow_hidden_icons(hwnd);
+            launcher::hide_hidden_icons_tooltip(hwnd);
         }
     } else if event == EVENT_SYSTEM_MOVESIZEEND {
         // A window let go of after a drag, even one that did not move at the

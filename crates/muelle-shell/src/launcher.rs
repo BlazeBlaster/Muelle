@@ -29,7 +29,7 @@ use windows::{
                 ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
                 GetShellWindow, GetWindowLongPtrW, GetWindowLongW, GetWindowRect,
                 GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA,
-                PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_MINIMIZE, SW_RESTORE,
+                PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_HIDE, SW_MINIMIZE, SW_RESTORE,
                 SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
                 SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
                 SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
@@ -407,8 +407,11 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         while Instant::now() < until {
             if let Some(flyout) = open_overflow() {
                 // `follow_hidden_icons` may have veiled it already, as soon
-                // as Windows placed it.
-                veil(flyout);
+                // as Windows placed it. Once only: veiling it again after
+                // the fade blinked it out for a frame.
+                if appeared.is_none() {
+                    veil(flyout);
+                }
                 HELD_FLYOUT.store(flyout.0 as isize, Ordering::Relaxed);
                 keep_under(flyout, anchor);
                 appeared.get_or_insert_with(Instant::now);
@@ -461,6 +464,32 @@ pub fn follow_hidden_icons(window: HWND) {
         keep_under(window, unpack(HELD_ANCHOR.load(Ordering::Relaxed)));
     } else {
         HELD_FLYOUT.store(0, Ordering::Relaxed);
+    }
+}
+
+/// Call when a window shows, moves or resizes. Space leaves the keyboard focus
+/// on the flyout's first icon, and Windows then shows that icon's tooltip
+/// over the menu bar, a moment after the flyout opened. A click does not.
+pub fn hide_hidden_icons_tooltip(window: HWND) {
+    let held = HELD_FLYOUT.load(Ordering::Relaxed);
+    if held == 0
+        || !OPENING_HIDDEN_ICONS.load(Ordering::Relaxed)
+        || crate::tracker::class_name(window) != "Xaml_WindowedPopupClass"
+    {
+        return;
+    }
+    let process = |window: HWND| {
+        let mut pid = 0;
+        // SAFETY: Read-only lookup; a gone window leaves `pid` at 0.
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        pid
+    };
+    let pid = process(window);
+    if pid != 0 && pid == process(HWND(held as *mut _)) {
+        // SAFETY: Asynchronous, so Explorer being busy never blocks the dock.
+        unsafe {
+            let _ = ShowWindowAsync(window, SW_HIDE);
+        }
     }
 }
 
