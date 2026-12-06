@@ -80,32 +80,11 @@ pub(super) fn set_hit_zones(window: isize, zones: Option<HitZones>) {
     all.extend(zones.map(|zones| (window, zones)));
 }
 
-/// Bars of displays not in use while following the focused window (see
-/// `MenuBar::set_away`): shown but transparent, they let the pointer through.
-pub(super) static AWAY_BARS: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
-
-pub(super) fn set_away_bar(window: isize, away: bool) {
-    let mut all = AWAY_BARS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    all.retain(|&id| id != window);
-    if away {
-        all.push(window);
-    }
-}
-
-fn is_away_bar(window: isize) -> bool {
-    AWAY_BARS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .contains(&window)
-}
-
 /// The bar window's hit test: through its transparent area, else as usual.
 pub(super) fn hit_test(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let x = (l.0 & 0xFFFF) as i16 as i32;
     let y = (l.0 >> 16) as i16 as i32;
-    if is_away_bar(hwnd.0 as isize) || hit_zones(hwnd.0 as isize).passes(x, y) {
+    if hit_zones(hwnd.0 as isize).passes(x, y) {
         return LRESULT(-1);
     }
     // SAFETY: Default hit testing for the bar and the island.

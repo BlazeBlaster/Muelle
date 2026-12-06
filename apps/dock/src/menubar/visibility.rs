@@ -582,6 +582,12 @@ impl MenuBar {
         } else {
             SWP_HIDEWINDOW
         };
+        // Away (see `set_away`), shown but without size: it covers nothing.
+        let (width, height) = if self.away {
+            (0, 0)
+        } else {
+            (bounds.right - bounds.left, self.visual_height)
+        };
         // SAFETY: Our own live window.
         unsafe {
             SetWindowPos(
@@ -589,8 +595,8 @@ impl MenuBar {
                 Some(HWND_TOPMOST),
                 bounds.left,
                 bounds.top,
-                bounds.right - bounds.left,
-                self.visual_height,
+                width,
+                height,
                 SWP_NOACTIVATE | show,
             )?;
             if on_screen && (self.auto_hide || self.panel.is_some()) {

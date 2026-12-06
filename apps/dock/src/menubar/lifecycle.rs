@@ -302,10 +302,11 @@ impl MenuBar {
     /// in use and gives its strip to the windows there, so they maximize to
     /// the full height. Only the display in use keeps a strip.
     ///
-    /// Its window stays shown, transparent and letting the pointer through.
-    /// Hiding and showing the full-width bars of alternating displays at
-    /// every focus change left the pointer drawn frozen on one display until
-    /// the next click.
+    /// Its window stays shown, transparent and without size, so it covers
+    /// nothing. Hiding and showing the full-width bars of alternating
+    /// displays at every focus change left the pointer drawn frozen on one
+    /// display until the next click. A transparent full-size window instead
+    /// took the clicks meant for other apps (browser tabs) at the top.
     pub fn set_away(&mut self, away: bool) -> Result<()> {
         if away {
             self.cancel_island_hover();
@@ -321,7 +322,6 @@ impl MenuBar {
         if away && self.auto_hide {
             self.revealed = false;
         }
-        super::window::set_away_bar(self.hwnd.0 as isize, away);
         self.place()
     }
 
@@ -710,7 +710,6 @@ impl Drop for MenuBar {
             Ordering::Relaxed,
         );
         set_hit_zones(self.hwnd.0 as isize, None);
-        super::window::set_away_bar(self.hwnd.0 as isize, false);
         edge_watch::set_menu_bar(self.hwnd, None);
         if let Some(hook) = self.outside_click_hook.take() {
             // SAFETY: Do not leave a callback pointing at a destroyed window.
