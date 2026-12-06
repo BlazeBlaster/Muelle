@@ -11,7 +11,7 @@ use windows::Win32::{
         Accessibility::HWINEVENTHOOK,
         Input::KeyboardAndMouse::GetCapture,
         WindowsAndMessaging::{
-            DefWindowProcW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_LOCATIONCHANGE,
+            DefWindowProcW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW,
             EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
             EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, HMENU, KillTimer, MA_ACTIVATE,
             MA_NOACTIVATE, OBJID_WINDOW, PostMessageW, PostQuitMessage, SPI_SETDESKWALLPAPER,
@@ -101,6 +101,10 @@ pub(super) unsafe extern "system" fn on_win_event(
         // the existing full-screen timer, without enumerating apps or polling.
         if child == 0 && hwnd.0 as isize == tracker::foreground_window() {
             unsafe { SetTimer(Some(main_window()), FULLSCREEN_TIMER, SYNC_DELAY_MS, None) };
+        }
+    } else if event == EVENT_OBJECT_SHOW {
+        if child == 0 {
+            launcher::follow_hidden_icons(hwnd);
         }
     } else if event == EVENT_SYSTEM_MOVESIZEEND {
         // A window let go of after a drag, even one that did not move at the

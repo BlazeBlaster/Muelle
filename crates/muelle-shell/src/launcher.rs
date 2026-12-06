@@ -333,9 +333,9 @@ const HIDDEN_ICONS_GAP: i32 = 6;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
-const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(250);
+const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(350);
 /// Then it fades in where it stays.
-const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(120);
+const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(100);
 /// The hidden-icons flyout: Windows 11, then Windows 10.
 const OVERFLOW_CLASSES: [PCWSTR; 2] = [
     w!("TopLevelWindowForOverflowXamlIsland"),
@@ -433,7 +433,7 @@ fn unpack(packed: i64) -> (i32, i32) {
     ((packed >> 32) as i32, packed as i32)
 }
 
-/// Call when a window moves or resizes. Windows places the hidden-icons
+/// Call when a window shows, moves or resizes. Windows places the hidden-icons
 /// flyout again, above where the taskbar would be, whenever its icons change
 /// while it is open: an app quit from it took the flyout to the bottom of the
 /// screen. This puts it back under the arrow. One comparison for any other
