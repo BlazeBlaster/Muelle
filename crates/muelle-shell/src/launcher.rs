@@ -371,6 +371,7 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
                 bring_to_front(flyout);
             }
             if GetForegroundWindow() == flyout {
+                veil_closing(flyout);
                 tap(&[VK_ESCAPE]);
             }
         }
@@ -496,6 +497,48 @@ pub fn hide_hidden_icons_tooltip(window: HWND) {
             let _ = ShowWindowAsync(window, SW_HIDE);
         }
     }
+}
+
+/// Call when another window comes to the front. The flyout closes when it
+/// loses the focus, sliding down towards where the taskbar would be, away
+/// from the menu bar it hangs from: it goes at once instead.
+pub fn hidden_icons_lost_focus(front: HWND) {
+    let held = HELD_FLYOUT.load(Ordering::Relaxed);
+    if held == 0 || front.0 as isize == held {
+        return;
+    }
+    let flyout = HWND(held as *mut _);
+    // SAFETY: Read-only check of a window that may be gone.
+    if unsafe { IsWindowVisible(flyout) }.as_bool() {
+        veil_closing(flyout);
+    }
+}
+
+/// How long a flyout veiled as it closes may stay on screen before it is
+/// taken for still open (an app's menu over it) and shown again.
+const HIDDEN_ICONS_CLOSE: Duration = Duration::from_millis(600);
+
+/// Makes the closing `flyout` invisible until Windows has hidden it, then
+/// gives its window its own look back for the next opening.
+fn veil_closing(flyout: HWND) {
+    veil(flyout);
+    if VEILED.load(Ordering::Relaxed) != flyout.0 as isize {
+        // Still opening: that veil ends on its own.
+        return;
+    }
+    let raw = flyout.0 as isize;
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        // SAFETY: Read-only check of a window that may be gone.
+        while unsafe { IsWindowVisible(HWND(raw as *mut _)) }.as_bool()
+            && started.elapsed() < HIDDEN_ICONS_CLOSE
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if VEILED.load(Ordering::Relaxed) == raw {
+            unveil();
+        }
+    });
 }
 
 /// From Win+B until the hidden-icons flyout has had time to open.
