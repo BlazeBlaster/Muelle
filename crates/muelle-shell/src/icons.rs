@@ -118,7 +118,8 @@ const PACKAGE_FOLDER: PROPERTYKEY = PROPERTYKEY {
 
 /// A Store app's logo without the tile behind it, as its taskbar button
 /// shows it (issue #73): the package's `<logo>.targetsize-N_altform-unplated
-/// .png`, its `lightunplated` form on a light taskbar. Windows 10's shell
+/// .png` (`scale-N` on Windows 10), its `lightunplated` form on a light
+/// taskbar. Windows 10's shell
 /// gives the Start tile instead, the logo on a square of the app's colour.
 ///
 /// A package without one gets, on Windows 10, its small logo as its taskbar
@@ -146,9 +147,9 @@ fn packaged_icon(parsing_name: &str, size: u32, light: bool) -> Option<IconImage
         .collect();
     let stem = logo.file_stem()?.to_str()?;
     let unplated = light
-        .then(|| unplated_logo(&names, stem, "lightunplated", size))
+        .then(|| logo_file(&names, stem, Some("lightunplated"), size))
         .flatten()
-        .or_else(|| unplated_logo(&names, stem, "unplated", size));
+        .or_else(|| logo_file(&names, stem, Some("unplated"), size));
     if let Some(chosen) = unplated {
         let bytes = fs::read(logo.with_file_name(chosen)).ok()?;
         return crate::imagery::decode(&bytes, size, 4096 * 4096);
@@ -156,7 +157,7 @@ fn packaged_icon(parsing_name: &str, size: u32, light: bool) -> Option<IconImage
     if crate::system::is_windows_11() {
         return None;
     }
-    let chosen = plated_logo(&names, stem, size)?;
+    let chosen = logo_file(&names, stem, None, size)?;
     let bytes = fs::read(logo.with_file_name(chosen)).ok()?;
     let mut image = crate::imagery::decode(&bytes, size, 4096 * 4096)?;
     if let Some(color) = tile_colour(manifest_background(&folder, aumid), background) {
@@ -223,18 +224,29 @@ fn manifest_background(folder: &str, aumid: &str) -> Option<String> {
     }
 }
 
-/// Of `names`, the small logo `stem` drawn for its tile, closest to `size`:
-/// a `targetsize-N` form, or else the largest `scale-N` one, or else the
-/// file itself.
-fn plated_logo<'a>(names: &'a [String], stem: &str, size: u32) -> Option<&'a String> {
+/// Of `names` (the files beside the logo), the form of the small logo `stem`
+/// closest to `size`: a `targetsize-N` one (the smallest at least as large,
+/// or else the largest), or else the largest `scale-N` one, or else the file
+/// with neither. `altform` asks for a form without the tile ("unplated", or
+/// "lightunplated" for a light taskbar), `None` for the logo drawn for it.
+/// Windows 11 packages size their unplated logos by target, Windows 10's by
+/// scale only (issue #126).
+fn logo_file<'a>(
+    names: &'a [String],
+    stem: &str,
+    altform: Option<&str>,
+    size: u32,
+) -> Option<&'a String> {
     let stem = stem.to_lowercase();
+    let ending = altform.map_or_else(|| ".png".to_owned(), |form| format!("_altform-{form}.png"));
     let qualified = |qualifier: &str| {
         let prefix = format!("{stem}.{qualifier}-");
+        let ending = ending.as_str();
         names.iter().filter_map(move |name| {
             let value: u32 = name
                 .to_lowercase()
                 .strip_prefix(&prefix)?
-                .strip_suffix(".png")?
+                .strip_suffix(ending)?
                 .parse()
                 .ok()?;
             Some((value, name))
@@ -249,7 +261,10 @@ fn plated_logo<'a>(names: &'a [String], stem: &str, size: u32) -> Option<&'a Str
         .or_else(|| qualified("scale").max_by_key(|(scale, _)| *scale))
         .map(|(_, name)| name)
         .or_else(|| {
-            let plain = format!("{stem}.png");
+            let plain = match altform {
+                Some(form) => format!("{stem}.altform-{form}.png"),
+                None => format!("{stem}.png"),
+            };
             names.iter().find(|name| name.to_lowercase() == plain)
         })
 }
@@ -269,28 +284,6 @@ fn on_tile(image: &mut IconImage, color: u32) {
             *channel = (u32::from(*channel) + u32::from(under) * cover / 255) as u8;
         }
     }
-}
-
-/// Of `names` (files beside the logo), the `form` of `stem` closest to `size`:
-/// the smallest at least as large, or else the largest.
-fn unplated_logo<'a>(names: &'a [String], stem: &str, form: &str, size: u32) -> Option<&'a String> {
-    let prefix = format!("{}.targetsize-", stem.to_lowercase());
-    let suffix = format!("_altform-{form}.png");
-    let sized = names.iter().filter_map(|name| {
-        let lower = name.to_lowercase();
-        let target: u32 = lower
-            .strip_prefix(&prefix)?
-            .strip_suffix(&suffix)?
-            .parse()
-            .ok()?;
-        Some((target, name))
-    });
-    let (larger, smaller): (Vec<_>, Vec<_>) = sized.partition(|(target, _)| *target >= size);
-    larger
-        .into_iter()
-        .min_by_key(|(target, _)| *target)
-        .or_else(|| smaller.into_iter().max_by_key(|(target, _)| *target))
-        .map(|(_, name)| name)
 }
 
 /// A string property of a shell item.
@@ -485,7 +478,7 @@ mod tests {
         .map(str::to_owned)
         .collect();
         let pick = |form: &str, size: u32| {
-            unplated_logo(&names, "AppList", form, size).map(String::as_str)
+            logo_file(&names, "AppList", Some(form), size).map(String::as_str)
         };
         // The smallest at least as large; names compare without case.
         assert_eq!(
@@ -506,7 +499,43 @@ mod tests {
             Some("AppList.targetsize-48_altform-lightunplated.png")
         );
         // A package without that form: the shell's image instead.
-        assert_eq!(unplated_logo(&names, "Other", "unplated", 48), None);
+        assert_eq!(logo_file(&names, "Other", Some("unplated"), 48), None);
+    }
+
+    #[test]
+    fn windows_10_unplated_logos_sized_by_scale_are_found() {
+        // Settings on Windows 10 (issue #126): no targetsize form at all.
+        let names: Vec<String> = [
+            "logo.png",
+            "logo.altform-unplated.png",
+            "logo.contrast-black_scale-400.png",
+            "logo.scale-100.png",
+            "logo.scale-400.png",
+            "logo.scale-100_altform-unplated.png",
+            "logo.scale-400_altform-unplated.png",
+            "logo.scale-100_altform-lightunplated.png",
+            "logo.scale-400_altform-lightunplated.png",
+        ]
+        .map(String::from)
+        .to_vec();
+        fn pick<'a>(names: &'a [String], form: Option<&str>) -> Option<&'a str> {
+            logo_file(names, "logo", form, 48).map(String::as_str)
+        }
+        assert_eq!(
+            pick(&names, Some("unplated")),
+            Some("logo.scale-400_altform-unplated.png")
+        );
+        assert_eq!(
+            pick(&names, Some("lightunplated")),
+            Some("logo.scale-400_altform-lightunplated.png")
+        );
+        // The plated logo never takes an unplated or high-contrast form.
+        assert_eq!(pick(&names, None), Some("logo.scale-400.png"));
+        // Neither sized: the form's own file.
+        assert_eq!(
+            pick(&names[..2], Some("unplated")),
+            Some("logo.altform-unplated.png")
+        );
     }
 
     #[test]
@@ -522,7 +551,7 @@ mod tests {
         .map(String::from)
         .to_vec();
         let pick = |names: &[String], size| {
-            plated_logo(names, "Square44x44Logo", size).map(|name| name.as_str().to_owned())
+            logo_file(names, "Square44x44Logo", None, size).map(|name| name.as_str().to_owned())
         };
         assert_eq!(
             pick(&names, 40).as_deref(),
