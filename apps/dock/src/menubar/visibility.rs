@@ -16,10 +16,9 @@ use windows::{
         UI::{
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
-                GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, HWND_TOPMOST, KillTimer,
-                PostMessageW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer,
-                SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx,
-                WH_MOUSE_LL, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+                GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, SWP_HIDEWINDOW,
+                SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowsHookExW,
+                UnhookWindowsHookEx, WH_MOUSE_LL,
             },
         },
     },
@@ -41,10 +40,6 @@ use super::{
 impl MenuBar {
     /// The pointer reached the top edge or left the bar.
     pub fn hover(&mut self, gfx: &Gfx, inside: bool) -> Result<()> {
-        // Away (see `set_away`), it is not revealed.
-        if inside && self.away {
-            return Ok(());
-        }
         if (self.volume_drag.is_some() || self.seeking()) && !inside {
             return Ok(());
         }
@@ -533,7 +528,7 @@ impl MenuBar {
     /// The strip of the screen the bar covers for good, if any: none while it
     /// auto-hides or is hidden for a full-screen app.
     pub fn reserved_strip(&self) -> Option<RECT> {
-        (self.visible && !self.away && self.reserves()).then_some(self.bounds)
+        (self.visible && self.reserves()).then_some(self.bounds)
     }
 
     /// Positions the window and reserves (or frees) its strip of the screen.
@@ -551,13 +546,11 @@ impl MenuBar {
             self.exit_animation = None;
         }
         let on_screen = self.visible && (!hidden || self.hide_until.is_some());
-        // Away (see `set_away`): the window stays shown, its content does not.
-        let shows = on_screen && !self.away;
         if let Some(monitor) = &self.accessories {
-            monitor.set_visible(shows && !hidden);
+            monitor.set_visible(on_screen && !hidden);
         }
-        self.sync_monitor(self.visible && !self.away && !hidden);
-        if !shows {
+        self.sync_monitor(self.visible && !hidden);
+        if !on_screen {
             // Keep the hidden tree transparent. Restoring opacity here races
             // HWND hiding and flashes its last opaque frame on the next show.
             self.park_surface()?;
@@ -566,11 +559,7 @@ impl MenuBar {
         }
         // An auto-hiding or intelligent bar leaves the whole screen to the
         // windows.
-        let strip = if self.reserves() && !self.away {
-            bar_height
-        } else {
-            0
-        };
+        let strip = if self.reserves() { bar_height } else { 0 };
         if let Some(appbar) = &mut self.appbar {
             appbar.reserve(Edge::Top, bounds, strip);
         }
@@ -585,18 +574,6 @@ impl MenuBar {
         };
         // SAFETY: Our own live window.
         unsafe {
-            // Away (see `set_away`), the clicks there go through to the
-            // windows underneath, whichever app they belong to.
-            let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
-            let through = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
-            let wanted = if self.away {
-                style | through
-            } else {
-                style & !through
-            };
-            if wanted != style {
-                SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, wanted);
-            }
             SetWindowPos(
                 self.hwnd,
                 Some(HWND_TOPMOST),
@@ -625,10 +602,7 @@ impl MenuBar {
                 );
             }
         }
-        edge_watch::set_menu_bar(
-            self.hwnd,
-            (self.visible && !self.away && hidden).then_some(bounds),
-        );
+        edge_watch::set_menu_bar(self.hwnd, (self.visible && hidden).then_some(bounds));
         self.release_music_if_hidden();
         self.sync_outside_click_hook()
     }
@@ -646,10 +620,8 @@ impl MenuBar {
     }
 
     pub(super) fn sync_outside_click_hook(&mut self) -> Result<()> {
-        let needed = self.panel_span.width() > 0.0
-            && self.visible
-            && !self.away
-            && (!self.auto_hide || self.revealed);
+        let needed =
+            self.panel_span.width() > 0.0 && self.visible && (!self.auto_hide || self.revealed);
         if needed && self.outside_click_hook.is_none() {
             // SAFETY: This process owns the hook procedure and installs the hook
             // only while the panel is visible.

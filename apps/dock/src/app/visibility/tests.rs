@@ -512,8 +512,8 @@ fn native_hiding_clears_overlap_when_automatic_hiding_takes_precedence() -> Resu
 }
 
 #[test]
-fn a_followed_menu_bar_shows_only_on_the_focused_display() {
-    use super::menu_bar_shows_on;
+fn only_the_menu_bars_of_other_displays_dim() {
+    use super::menu_bar_dimmed_on;
     use windows::Win32::Foundation::RECT;
     let left = RECT {
         left: -1920,
@@ -528,10 +528,10 @@ fn a_followed_menu_bar_shows_only_on_the_focused_display() {
         bottom: 1440,
     };
     // Not following, or nothing focused yet: every bar shows.
-    assert!(menu_bar_shows_on(None, left));
-    assert!(menu_bar_shows_on(None, right));
-    assert!(menu_bar_shows_on(Some(right), right));
-    assert!(!menu_bar_shows_on(Some(right), left));
+    assert!(!menu_bar_dimmed_on(None, left));
+    assert!(!menu_bar_dimmed_on(None, right));
+    assert!(!menu_bar_dimmed_on(Some(right), right));
+    assert!(menu_bar_dimmed_on(Some(right), left));
 }
 
 #[test]

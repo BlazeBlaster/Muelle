@@ -57,11 +57,10 @@ pub(super) fn remembered_display(remembered: Option<RECT>, monitors: &[RECT]) ->
     remembered.filter(|screen| monitors.contains(screen))
 }
 
-/// Whether the menu bar on `display` shows: on every display it is on,
-/// unless it follows the focused window (`followed`), then only on the
-/// display of that window.
-fn menu_bar_shows_on(followed: Option<RECT>, display: RECT) -> bool {
-    followed.is_none_or(|followed| followed == display)
+/// Whether the menu bar on `display` is dimmed: the bar of a display other
+/// than the one in use (`followed`), as on macOS.
+fn menu_bar_dimmed_on(followed: Option<RECT>, display: RECT) -> bool {
+    followed.is_some_and(|followed| followed != display)
 }
 
 pub(super) fn rects_overlap(a: RECT, b: RECT) -> bool {
@@ -176,7 +175,7 @@ impl App {
             return 0;
         }
         // With a copy of the bar on every display, each display has one.
-        let display = if self.config.menu_bar_all_displays || self.config.follow_active_display {
+        let display = if self.config.menu_bar_all_displays {
             monitor_at(POINT {
                 x: screen.left + (screen.right - screen.left) / 2,
                 y: screen.top + (screen.bottom - screen.top) / 2,
@@ -216,7 +215,7 @@ impl App {
     }
 
     fn configure_edge_watcher(&mut self, monitors: Vec<RECT>) {
-        // A followed display that is gone would hide every menu bar.
+        // A display that is gone is no longer the one in use.
         self.followed_display = remembered_display(self.followed_display, &monitors);
         let remembered = remembered_display(self.dock_display, &monitors);
         if remembered != self.dock_display {
@@ -372,7 +371,34 @@ impl App {
             .as_ref()
             .is_none_or(|stage| stage.key.screen != screen);
         if switched {
-            self.move_dock_to(screen)?;
+            // Everything tied to the display it leaves. Windows tells the
+            // dock of the new scale during the move, while it is busy here.
+            self.close_preview();
+            self.stop_mascot();
+            self.weather_environment_changed(true);
+            self.dock_display = Some(screen);
+            muelle_shell::log::line(&format!(
+                "el dock pasa a la pantalla {},{} {}x{}",
+                screen.left,
+                screen.top,
+                screen.right - screen.left,
+                screen.bottom - screen.top
+            ));
+            self.amount = Spring::at(0.0, HOVER_OMEGA);
+            self.slide = Spring::at(1.0, self.config.dock_auto_hide_speed.omega());
+            self.fullscreen = false;
+            // Windows moves the window at once but shows its new content a
+            // few frames later: meanwhile the old dock, at the other
+            // display's scale, flashed at the new place before sliding in.
+            // Keep the window out of view until the new content is there.
+            self.set_moving(true);
+            if let Err(error) = self
+                .refresh_dock()
+                .and_then(|()| self.on_commit(DOCK_MOVED))
+            {
+                self.set_moving(false);
+                return Err(error);
+            }
         }
         if self
             .stage
@@ -392,39 +418,6 @@ impl App {
         self.render()
     }
 
-    /// Takes the dock, hidden, to the display `screen`.
-    fn move_dock_to(&mut self, screen: RECT) -> Result<()> {
-        // Everything tied to the display it leaves. Windows tells the
-        // dock of the new scale during the move, while it is busy here.
-        self.close_preview();
-        self.stop_mascot();
-        self.weather_environment_changed(true);
-        self.dock_display = Some(screen);
-        muelle_shell::log::line(&format!(
-            "el dock pasa a la pantalla {},{} {}x{}",
-            screen.left,
-            screen.top,
-            screen.right - screen.left,
-            screen.bottom - screen.top
-        ));
-        self.amount = Spring::at(0.0, HOVER_OMEGA);
-        self.slide = Spring::at(1.0, self.config.dock_auto_hide_speed.omega());
-        self.fullscreen = false;
-        // Windows moves the window at once but shows its new content a
-        // few frames later: meanwhile the old dock, at the other
-        // display's scale, flashed at the new place before sliding in.
-        // Keep the window out of view until the new content is there.
-        self.set_moving(true);
-        if let Err(error) = self
-            .refresh_dock()
-            .and_then(|()| self.on_commit(DOCK_MOVED))
-        {
-            self.set_moving(false);
-            return Err(error);
-        }
-        Ok(())
-    }
-
     /// The display of the window in front, when it is one of the user's.
     fn focused_display(&self) -> Option<RECT> {
         let front = tracker::foreground_window();
@@ -442,42 +435,15 @@ impl App {
             .map(|monitor| monitor.screen)
     }
 
-    /// With "follow the focused window": notes the display of the window in
-    /// front and takes a hiding dock there. The menu bars follow in
-    /// `update_fullscreen`. An always-visible dock stays where it is: moving
-    /// it would move its reserved strip, resizing maximized windows on both
-    /// displays at every switch.
-    pub(super) fn follow_focus(&mut self) -> Result<()> {
-        if !self.config.follow_active_display {
-            self.followed_display = None;
-            return Ok(());
-        }
-        let Some(display) = self.focused_display() else {
-            return Ok(());
+    /// With "dim the menu bar on other displays": notes the display of the
+    /// window in front; `update_fullscreen` dims the bars of the others. The
+    /// desktop or a tool window in front keeps the last one.
+    pub(super) fn follow_focus(&mut self) {
+        self.followed_display = if self.config.menu_bar_dim_inactive {
+            self.focused_display().or(self.followed_display)
+        } else {
+            None
         };
-        self.followed_display = Some(display);
-        let dock_follows = self.config.hides_automatically()
-            && self.config.dock_monitor.is_none()
-            && !self.config.dock_all_displays;
-        let busy = self.hovering
-            || self.menu_open
-            || self.press.is_some()
-            || self.drag_over
-            || self.drag.is_some()
-            || self.switching
-            || !self.flights.is_empty();
-        let elsewhere = self
-            .stage
-            .as_ref()
-            .is_some_and(|stage| stage.key.screen != display);
-        if dock_follows && !busy && elsewhere {
-            self.move_dock_to(display)?;
-            // An intelligent dock comes out again on its new display unless
-            // the window in front covers it there.
-            self.update_smart_hiding()?;
-            self.hide_if_unused()?;
-        }
-        Ok(())
     }
 
     /// Keeps the dock's window out of view, or shows it again. Cloaking
@@ -575,10 +541,13 @@ impl App {
             }
         });
         if let Some(bar) = &mut self.menubar {
+            // A lone bar has no other display's bar to tell it from.
+            let followed = self
+                .followed_display
+                .filter(|_| bar.mirrors_mut().next().is_some());
             // An auxiliary bar failure must not strand a hidden dock.
-            let shows_here = menu_bar_shows_on(self.followed_display, monitor.screen);
             if let Err(error) = bar
-                .set_away(!shows_here)
+                .set_dimmed(menu_bar_dimmed_on(followed, monitor.screen))
                 .and_then(|()| bar.set_visible(!bar_fullscreen))
             {
                 crate::recovery::graphics_error(&error);
@@ -603,13 +572,11 @@ impl App {
                 && self.windows.iter().any(|window| window.hwnd == front))
             .then(|| tracker::visible_rect(front))
             .flatten();
-            let followed = self.followed_display;
             for (display, mirror) in bar.mirrors_mut() {
                 let full = tracker::foreground_is_fullscreen(display);
                 mirror_fullscreen |= full;
-                let shows_here = menu_bar_shows_on(followed, display);
                 let result = mirror
-                    .set_away(!shows_here)
+                    .set_dimmed(menu_bar_dimmed_on(followed, display))
                     .and_then(|()| mirror.set_visible(!full))
                     .and_then(|()| {
                         mirror.set_covered(
