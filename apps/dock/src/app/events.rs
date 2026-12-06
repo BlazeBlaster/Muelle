@@ -94,6 +94,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
         if child == 0 {
             launcher::follow_hidden_icons(hwnd);
+            taskbar::hide_ghost_popup(hwnd);
         }
         // Only the foreground top-level window matters. Ignore child controls,
         // carets and background animations, and coalesce resize bursts using

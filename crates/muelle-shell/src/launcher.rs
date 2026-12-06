@@ -8,7 +8,7 @@ use std::{
 use thiserror::Error;
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM},
+        Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, RECT, WPARAM},
         Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
         System::{
             Com::CoTaskMemFree,
@@ -27,12 +27,13 @@ use windows::{
             },
             WindowsAndMessaging::{
                 ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
-                GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-                IsWindow, IsWindowVisible, PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG,
-                SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
-                SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
-                SetForegroundWindow, SetWindowPos, ShowWindowAsync, SwitchToThisWindow, WM_CLOSE,
-                WM_NULL, WM_SYSCOMMAND, WS_EX_TOPMOST,
+                GetShellWindow, GetWindowLongPtrW, GetWindowLongW, GetWindowRect,
+                GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA,
+                PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_MINIMIZE, SW_RESTORE,
+                SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+                SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
+                SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
+                SwitchToThisWindow, WM_CLOSE, WM_NULL, WM_SYSCOMMAND, WS_EX_LAYERED, WS_EX_TOPMOST,
             },
         },
     },
@@ -329,6 +330,12 @@ const HIDDEN_ICONS_FOCUS_WAIT: Duration = Duration::from_millis(800);
 const HIDDEN_ICONS_HOLD: Duration = Duration::from_millis(1200);
 /// Space between the menu bar and the flyout, in physical pixels.
 const HIDDEN_ICONS_GAP: i32 = 6;
+/// How long the flyout stays invisible once it appears. Windows opens it
+/// sliding up from where the taskbar would be, the wrong way under the menu
+/// bar; it slides unseen, already under the arrow.
+const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(250);
+/// Then it fades in where it stays.
+const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(120);
 /// The hidden-icons flyout: Windows 11, then Windows 10.
 const OVERFLOW_CLASSES: [PCWSTR; 2] = [
     w!("TopLevelWindowForOverflowXamlIsland"),
@@ -386,16 +393,30 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
             std::thread::sleep(Duration::from_millis(10));
         }
         std::thread::sleep(HIDDEN_ICONS_DELAY.saturating_sub(pressed.elapsed()));
+        // Windows may reuse the last flyout's window: it is new again.
+        HELD_FLYOUT.store(0, Ordering::Relaxed);
+        HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
         tap(&[VK_SPACE]);
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
+        let mut appeared = None;
         while Instant::now() < until {
             if let Some(flyout) = open_overflow() {
+                // `follow_hidden_icons` may have veiled it already, as soon
+                // as Windows placed it.
+                veil(flyout);
                 HELD_FLYOUT.store(flyout.0 as isize, Ordering::Relaxed);
-                HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
                 keep_under(flyout, anchor);
+                appeared.get_or_insert_with(Instant::now);
+            }
+            if let Some(at) = appeared
+                && let Some(shown) = at.elapsed().checked_sub(HIDDEN_ICONS_VEIL)
+            {
+                let done = (shown.as_secs_f32() / HIDDEN_ICONS_FADE.as_secs_f32()).min(1.0);
+                fade_veiled(done);
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+        unveil();
         OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
     });
 }
@@ -419,6 +440,14 @@ fn unpack(packed: i64) -> (i32, i32) {
 /// window.
 pub fn follow_hidden_icons(window: HWND) {
     let held = HELD_FLYOUT.load(Ordering::Relaxed);
+    if held == 0 && OPENING_HIDDEN_ICONS.load(Ordering::Relaxed) && is_overflow(window) {
+        // Just opened: out of sight before it draws its first frame at the
+        // bottom of the screen, and under the arrow at once.
+        veil(window);
+        HELD_FLYOUT.store(window.0 as isize, Ordering::Relaxed);
+        keep_under(window, unpack(HELD_ANCHOR.load(Ordering::Relaxed)));
+        return;
+    }
     if held == 0 || window.0 as isize != held {
         return;
     }
@@ -468,6 +497,78 @@ static OVERFLOW_OPEN_AT_PRESS: AtomicBool = AtomicBool::new(false);
 /// Call on mouse-button down over the menu bar, before its click.
 pub fn note_menu_bar_press() {
     OVERFLOW_OPEN_AT_PRESS.store(open_overflow().is_some(), Ordering::Relaxed);
+}
+
+/// Whether `window` is the hidden-icons flyout, by its class.
+fn is_overflow(window: HWND) -> bool {
+    let class = crate::tracker::class_name(window);
+    [
+        "TopLevelWindowForOverflowXamlIsland",
+        "NotifyIconOverflowWindow",
+    ]
+    .contains(&class.as_str())
+}
+
+/// The flyout made invisible while it opens (`veil`), and its own extended
+/// style, to give back once it shows.
+static VEILED: AtomicIsize = AtomicIsize::new(0);
+static VEILED_STYLE: AtomicIsize = AtomicIsize::new(0);
+
+/// Makes `flyout` invisible, as Muelle makes the taskbar (see `taskbar`).
+/// Once per opening, from whichever thread sees it first.
+fn veil(flyout: HWND) {
+    if VEILED
+        .compare_exchange(0, flyout.0 as isize, Ordering::AcqRel, Ordering::Relaxed)
+        .is_err()
+    {
+        return;
+    }
+    // SAFETY: Style and opacity of a window of the same session; the calls
+    // have no effect on a window that is gone.
+    unsafe {
+        let style = GetWindowLongPtrW(flyout, GWL_EXSTYLE);
+        VEILED_STYLE.store(style, Ordering::Relaxed);
+        SetWindowLongPtrW(flyout, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
+        let _ = SetLayeredWindowAttributes(flyout, COLORREF(0), 0, LWA_ALPHA);
+    }
+}
+
+/// Shows the veiled flyout `done` (0 to 1) of the way.
+fn fade_veiled(done: f32) {
+    let veiled = VEILED.load(Ordering::Relaxed);
+    if veiled == 0 {
+        return;
+    }
+    if done >= 1.0 {
+        unveil();
+        return;
+    }
+    // SAFETY: As in `veil`.
+    unsafe {
+        let _ = SetLayeredWindowAttributes(
+            HWND(veiled as *mut _),
+            COLORREF(0),
+            (done * 255.0) as u8,
+            LWA_ALPHA,
+        );
+    }
+}
+
+/// Gives the veiled flyout, if any, its full opacity and own style back.
+fn unveil() {
+    let veiled = VEILED.swap(0, Ordering::Relaxed);
+    if veiled == 0 {
+        return;
+    }
+    let flyout = HWND(veiled as *mut _);
+    let style = VEILED_STYLE.load(Ordering::Relaxed);
+    // SAFETY: As in `veil`.
+    unsafe {
+        let _ = SetLayeredWindowAttributes(flyout, COLORREF(0), 255, LWA_ALPHA);
+        if style & WS_EX_LAYERED.0 as isize == 0 {
+            SetWindowLongPtrW(flyout, GWL_EXSTYLE, style);
+        }
+    }
 }
 
 /// The hidden-icons flyout, if it is open.
