@@ -552,6 +552,13 @@ export function App() {
                     onChange={(dockAllDisplays) => update({ dockAllDisplays })}
                   />
                 </Row>
+                <Row icon={<SettingIcon name="windows" />} label={t.followActiveDisplay} hint={t.followActiveDisplayHint}>
+                  <Toggle
+                    label={t.followActiveDisplay}
+                    checked={config.followActiveDisplay ?? false}
+                    onChange={(followActiveDisplay) => update({ followActiveDisplay })}
+                  />
+                </Row>
                 <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
                   <Toggle
                     label={t.bounceOnOpen}

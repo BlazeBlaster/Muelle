@@ -68,6 +68,10 @@ pub struct Config {
     pub dock_monitor: Option<String>,
     /// Show simultaneous Docks on every connected display at the same time.
     pub dock_all_displays: bool,
+    /// The dock and the menu bar follow the focused window: the dock moves to
+    /// its display (while it hides automatically or intelligently) and the
+    /// menu bar shows only there. Off by default.
+    pub follow_active_display: bool,
     /// Distance from the chosen screen edge, in logical pixels.
     pub dock_edge_gap: u32,
     pub dock_density: DockDensity,
@@ -558,6 +562,7 @@ impl Default for Config {
             icon_size: 48,
             dock_monitor: None,
             dock_all_displays: false,
+            follow_active_display: false,
             dock_edge_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
@@ -1440,6 +1445,16 @@ mod tests {
         let newer: Config = serde_json::from_str(r#"{"mascotCharacter":"owl"}"#)?;
         assert_eq!(newer.mascot_character, MascotCharacter::Santa);
         assert_eq!(serde_json::to_value(MascotCharacter::Cat)?, "cat");
+        Ok(())
+    }
+
+    #[test]
+    fn following_the_focused_window_is_off_unless_chosen() -> Result<(), serde_json::Error> {
+        assert!(!Config::default().follow_active_display);
+        let older: Config = serde_json::from_str("{}")?;
+        assert!(!older.follow_active_display);
+        let chosen: Config = serde_json::from_str(r#"{"followActiveDisplay":true}"#)?;
+        assert!(chosen.follow_active_display);
         Ok(())
     }
 

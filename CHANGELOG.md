@@ -17,9 +17,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 - The hidden-icons flyout stays under the menu bar's arrow when its icons
   change while it is open. Quitting an app from its tray menu took the flyout
   to the bottom of the screen, where the taskbar would be.
-- On Windows 10, Store apps whose logo comes without its tile only in
-  `scale` sizes, such as Settings, show that logo, dark on a light taskbar,
-  instead of the tile's (#126).
+- New Settings → Dock → *Follow the focused window*, off by default: with more
+  than one display, the menu bar shows only on the display of the window you
+  are working in, and a Dock that hides automatically or intelligently moves
+  there. The other displays give the menu bar's strip to their windows, which
+  maximize to the full height. An always-visible Dock stays put, so its own
+  reserved space does not move at every switch.
 
 ### Español
 
@@ -31,9 +34,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
   de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
   tareas.
-- En Windows 10, las apps de la Store que traen su logo sin placa solo en
-  tamaños `scale`, como Configuración, muestran ese logo, oscuro sobre una
-  barra clara, en lugar del de la placa (#126).
+- Nuevo Ajustes → Dock → *Seguir a la ventana activa*, desactivado por
+  defecto: con más de una pantalla, la barra superior solo aparece en la de la
+  ventana en la que trabajas, y un Dock que se oculta de forma automática o
+  inteligente se mueve allí. Las demás pantallas ceden la franja de la barra
+  a sus ventanas, que se maximizan a toda la altura. Un Dock siempre visible
+  se queda donde está, para no mover su espacio reservado en cada cambio.
 
 ## [0.1.31]
 

@@ -65,6 +65,8 @@
   "menuBarHidingIntelligentHint": "Oculta-se quando a janela ativa a cobre. Exiba pela borda superior.",
   "menuBarAllDisplays": "Em todas as telas",
   "menuBarAllDisplaysHint": "Mostra a barra em cada tela.",
+  "followActiveDisplay": "Seguir a janela ativa",
+  "followActiveDisplayHint": "O Dock e a barra de menus aparecem só na tela em que você está trabalhando. O Dock se move quando se oculta de forma automática ou inteligente.",
   "menuBarContent": "Na barra",
   "menuBarMusic": "Reprodutor de mídia",
   "menuBarMusicHint": "Mostra o conteúdo e seus controles na ilha.",

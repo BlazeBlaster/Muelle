@@ -65,6 +65,8 @@
   "menuBarHidingIntelligentHint": "يختفي إذا غطّته النافذة النشطة. أظهره من الحافة العلوية.",
   "menuBarAllDisplays": "على كل الشاشات",
   "menuBarAllDisplaysHint": "يعرض الشريط على كل شاشة.",
+  "followActiveDisplay": "اتباع النافذة النشطة",
+  "followActiveDisplayHint": "يظهر Dock وشريط القوائم فقط على الشاشة التي تعمل عليها. ينتقل Dock عندما يختفي تلقائيًا أو بذكاء.",
   "menuBarContent": "في الشريط",
   "menuBarMusic": "مشغل الوسائط",
   "menuBarMusicHint": "يعرض المحتوى وعناصر التحكم في الجزيرة.",
