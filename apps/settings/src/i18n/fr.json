@@ -116,6 +116,8 @@
   "showIndicators": "Indicateurs des apps ouvertes",
   "showRecents": "Afficher les apps récentes",
   "showRecentsHint": "Les 3 dernières apps non épinglées.",
+  "separatePinned": "Séparateur après les apps épinglées",
+  "separatePinnedHint": "Sépare les apps ouvertes non épinglées des apps épinglées.",
   "jumpLists": "Listes de raccourcis",
   "jumpListsHint": "Clic droit : fichiers récents, éléments épinglés et tâches.",
   "bounceOnOpen": "Animer l'ouverture des apps",

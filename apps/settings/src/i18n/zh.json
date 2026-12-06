@@ -116,6 +116,8 @@
   "showIndicators": "已打开应用指示器",
   "showRecents": "显示最近使用的应用",
   "showRecentsHint": "最近打开的 3 个未固定应用。",
+  "separatePinned": "固定应用后的分隔线",
+  "separatePinnedHint": "将未固定的已打开应用与固定应用分开。",
   "jumpLists": "跳转列表",
   "jumpListsHint": "右键查看最近文件、固定项目和任务。",
   "bounceOnOpen": "启动应用时播放动画",

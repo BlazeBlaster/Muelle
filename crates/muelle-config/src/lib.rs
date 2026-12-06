@@ -149,6 +149,9 @@ pub struct Config {
     pub show_indicators: bool,
     /// The section of recently used apps that are not pinned.
     pub show_recents: bool,
+    /// A divider between the pinned apps and the running apps that are not
+    /// pinned. Off by default, as macOS has none.
+    pub separate_pinned: bool,
     /// Icons bounce while the app they open is starting.
     pub bounce_on_open: bool,
     /// The mascot comes out for moments worth it (an AI plan resetting or
@@ -599,6 +602,7 @@ impl Default for Config {
             weather_city: None,
             show_indicators: true,
             show_recents: true,
+            separate_pinned: false,
             bounce_on_open: true,
             mascot: true,
             mascot_character: MascotCharacter::Santa,
@@ -1455,6 +1459,16 @@ mod tests {
         assert!(!older.follow_active_display);
         let chosen: Config = serde_json::from_str(r#"{"followActiveDisplay":true}"#)?;
         assert!(chosen.follow_active_display);
+        Ok(())
+    }
+
+    #[test]
+    fn the_pinned_apps_divider_is_off_unless_chosen() -> Result<(), serde_json::Error> {
+        assert!(!Config::default().separate_pinned);
+        let older: Config = serde_json::from_str("{}")?;
+        assert!(!older.separate_pinned);
+        let chosen: Config = serde_json::from_str(r#"{"separatePinned":true}"#)?;
+        assert!(chosen.separate_pinned);
         Ok(())
     }
 

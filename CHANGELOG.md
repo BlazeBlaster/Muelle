@@ -23,6 +23,8 @@ copia la sección de la versión que se publica a la release de GitHub.
   there. The other displays give the menu bar's strip to their windows, which
   maximize to the full height. An always-visible Dock stays put, so its own
   reserved space does not move at every switch.
+- New Settings → Dock → *Divider after pinned apps*, off by default: a
+  divider sets running apps that are not pinned apart from pinned ones.
 
 ### Español
 
@@ -40,6 +42,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   inteligente se mueve allí. Las demás pantallas ceden la franja de la barra
   a sus ventanas, que se maximizan a toda la altura. Un Dock siempre visible
   se queda donde está, para no mover su espacio reservado en cada cambio.
+- Nuevo Ajustes → Dock → *Separador tras las apps fijadas*, desactivado por
+  defecto: un separador aparta las apps abiertas que no están fijadas de las
+  fijadas.
 
 ## [0.1.31]
 

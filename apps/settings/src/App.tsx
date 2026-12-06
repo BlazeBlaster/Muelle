@@ -620,6 +620,13 @@ export function App() {
                     onChange={(showRecents) => update({ showRecents })}
                   />
                 </Row>
+                <Row icon={<SettingIcon name="divider" />} label={t.separatePinned} hint={t.separatePinnedHint}>
+                  <Toggle
+                    label={t.separatePinned}
+                    checked={config.separatePinned ?? false}
+                    onChange={(separatePinned) => update({ separatePinned })}
+                  />
+                </Row>
                 <Row icon={<SettingIcon name="jumpList" />} label={t.jumpLists} hint={t.jumpListsHint}>
                   <Toggle
                     label={t.jumpLists}

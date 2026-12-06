@@ -46,9 +46,17 @@ pub(super) fn dock_origin(
     }
 }
 
+/// Where the divider after the pinned apps goes among `apps` app icons, if
+/// it shows: apps come pinned first, and it only sets apart running apps that
+/// are not pinned after them.
+fn pinned_divider_at(enabled: bool, pinned: usize, apps: usize) -> Option<usize> {
+    (enabled && pinned > 0 && apps > pinned).then_some(pinned)
+}
+
 impl App {
     /// List of items: apps, recents, Downloads, and recycle bin, separated into
-    /// sections as in macOS.
+    /// sections as in macOS. Optionally, pinned apps are also set apart from
+    /// running ones (`Config::separate_pinned`).
     pub(super) fn current_entries(&self) -> Vec<Entry> {
         let separator = || Entry {
             kind: ItemKind::Separator,
@@ -77,6 +85,13 @@ impl App {
                 None => icon(&app.id, Role::App, app.running),
             })
             .collect();
+        if let Some(at) = pinned_divider_at(
+            self.config.separate_pinned,
+            self.roster.pinned().len(),
+            entries.len(),
+        ) {
+            entries.insert(at, separator());
+        }
         if self.config.show_start {
             entries.insert(0, icon(START_ID, Role::Start, false));
         }
@@ -728,5 +743,21 @@ mod placement_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod pinned_divider_tests {
+    use super::pinned_divider_at;
+
+    #[test]
+    fn the_pinned_divider_only_sets_running_apps_apart_when_chosen() {
+        // Off by default, as macOS.
+        assert_eq!(pinned_divider_at(false, 2, 4), None);
+        // Between the pinned apps and the running ones.
+        assert_eq!(pinned_divider_at(true, 2, 4), Some(2));
+        // Nothing to set apart: only pinned apps, or none pinned.
+        assert_eq!(pinned_divider_at(true, 2, 2), None);
+        assert_eq!(pinned_divider_at(true, 0, 3), None);
     }
 }

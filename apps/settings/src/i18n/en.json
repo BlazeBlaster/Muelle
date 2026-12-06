@@ -116,6 +116,8 @@
   "showIndicators": "Open app indicators",
   "showRecents": "Show recent apps",
   "showRecentsHint": "The last 3 unpinned apps.",
+  "separatePinned": "Divider after pinned apps",
+  "separatePinnedHint": "Sets running apps that are not pinned apart from pinned ones.",
   "jumpLists": "Jump lists",
   "jumpListsHint": "Right-click for recent files, pinned items and tasks.",
   "bounceOnOpen": "Animate opening apps",

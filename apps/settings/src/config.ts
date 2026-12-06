@@ -100,6 +100,8 @@ export interface Config {
   menuBarAllDisplays?: boolean;
   showIndicators: boolean;
   showRecents: boolean;
+  /** A divider between pinned apps and running apps that are not pinned. */
+  separatePinned?: boolean;
   bounceOnOpen: boolean;
   mascot: boolean;
   mascotCharacter?: MascotCharacter;
