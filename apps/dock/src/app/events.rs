@@ -83,6 +83,7 @@ pub(super) unsafe extern "system" fn on_win_event(
         // its thumbnail and skipped the genie on its next minimize.
         with_app("restaurar", App::sync);
     } else if event == EVENT_SYSTEM_FOREGROUND {
+        launcher::follow_panel(hwnd);
         launcher::hidden_icons_lost_focus();
         if tracker::is_task_switcher(hwnd) {
             with_app("Alt+Tab", App::task_switcher_opened);
@@ -95,6 +96,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     } else if event == EVENT_OBJECT_LOCATIONCHANGE {
         if child == 0 {
             launcher::follow_hidden_icons(hwnd);
+            launcher::follow_panel(hwnd);
             launcher::hide_hidden_icons_tooltip(hwnd);
             taskbar::hide_ghost_popup(hwnd);
             with_app("pantalla de una app", |app| {
@@ -115,6 +117,7 @@ pub(super) unsafe extern "system" fn on_win_event(
     } else if event == EVENT_OBJECT_CREATE || event == EVENT_OBJECT_SHOW {
         if child == 0 {
             launcher::follow_hidden_icons(hwnd);
+            launcher::follow_panel(hwnd);
             launcher::hide_hidden_icons_tooltip(hwnd);
         }
     } else if event == EVENT_SYSTEM_MOVESIZEEND {

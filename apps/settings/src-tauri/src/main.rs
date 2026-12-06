@@ -359,7 +359,7 @@ async fn update_in_background(app: AppHandle) {
 }
 
 /// Opens the Settings window, or brings it forward if it is open.
-fn show_window(app: &AppHandle) {
+fn show_window(app: &AppHandle, point: Option<(i32, i32)>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -369,10 +369,33 @@ fn show_window(app: &AppHandle) {
     let Some(config) = app.config().app.windows.first() else {
         return;
     };
-    if let Err(error) =
-        WebviewWindowBuilder::from_config(app, config).and_then(|window| window.build())
+    match WebviewWindowBuilder::from_config(app, config)
+        .and_then(|window| window.visible(false).build())
     {
-        eprintln!("muelle-settings: {error}");
+        Ok(window) => {
+            if let Some((x, y)) = point
+                && let Some(monitor) =
+                    muelle_shell::system::monitor_at(windows::Win32::Foundation::POINT { x, y })
+            {
+                // Move while hidden; querying again accommodates a DPI change.
+                for _ in 0..2 {
+                    if let Ok(size) = window.outer_size() {
+                        let width = monitor.work_right - monitor.work_left;
+                        let height = monitor.work_bottom - monitor.work_top;
+                        let x = monitor.work_left + ((width - size.width as i32) / 2).max(0);
+                        let y = monitor.work_top + ((height - size.height as i32) / 2).max(0);
+                        if let Err(error) = window.set_position(tauri::PhysicalPosition::new(x, y))
+                        {
+                            muelle_shell::log::line(&format!("settings: colocar ventana: {error}"));
+                            break;
+                        }
+                    }
+                }
+            }
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        Err(error) => eprintln!("muelle-settings: {error}"),
     }
 }
 
@@ -396,7 +419,7 @@ fn main() {
                 if weather {
                     app.state::<navigation::Navigation>().request_weather();
                 }
-                show_window(app);
+                show_window(app, navigation::display_point(&args));
                 if weather {
                     let _ = app.emit(navigation::EVENT, ());
                 }
@@ -413,7 +436,10 @@ fn main() {
             if background {
                 tauri::async_runtime::spawn(update_in_background(app.handle().clone()));
             } else {
-                show_window(app.handle());
+                show_window(
+                    app.handle(),
+                    navigation::display_point(&env::args().collect::<Vec<_>>()),
+                );
             }
             Ok(())
         })

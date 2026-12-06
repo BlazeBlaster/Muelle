@@ -33,6 +33,7 @@ fn shell_panel(class: &str, image: &str) -> bool {
         "Windows.UI.Core.CoreWindow" => [
             "ShellExperienceHost.exe",
             "ShellHost.exe",
+            "NetworkUXBroker.exe",
             "StartMenuExperienceHost.exe",
             "SearchHost.exe",
             "SearchApp.exe",
@@ -48,6 +49,33 @@ fn shell_panel(class: &str, image: &str) -> bool {
 }
 
 pub(super) fn foreground() -> Option<HWND> {
+    foreground_impl(false)
+}
+
+/// Placement excludes Start, Search and third-party CoreWindow applications.
+pub(super) fn foreground_panel() -> Option<HWND> {
+    foreground_impl(true)
+}
+
+fn positionable(class: &str, image: &str) -> bool {
+    let name = Path::new(image)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    match class {
+        "ControlCenterWindow" => name.eq_ignore_ascii_case("ShellHost.exe"),
+        "Windows.UI.Core.CoreWindow" => [
+            "ShellExperienceHost.exe",
+            "ShellHost.exe",
+            "NetworkUXBroker.exe",
+        ]
+        .iter()
+        .any(|known| name.eq_ignore_ascii_case(known)),
+        _ => false,
+    }
+}
+
+fn foreground_impl(placement: bool) -> Option<HWND> {
     // SAFETY: Read-only queries; the process handle is always closed.
     unsafe {
         let window = GetForegroundWindow();
@@ -80,7 +108,13 @@ pub(super) fn foreground() -> Option<HWND> {
         );
         let _ = CloseHandle(process);
         read.ok()?;
-        shell_panel(&class, &String::from_utf16_lossy(&image[..len as usize])).then_some(window)
+        let image = String::from_utf16_lossy(&image[..len as usize]);
+        (if placement {
+            positionable(&class, &image)
+        } else {
+            shell_panel(&class, &image)
+        })
+        .then_some(window)
     }
 }
 
@@ -136,6 +170,26 @@ fn dismiss_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn placement_excludes_start_search_and_unrelated_core_windows() {
+        assert!(positionable(
+            "ControlCenterWindow",
+            "C:\\Windows\\SystemApps\\ShellHost.exe"
+        ));
+        assert!(positionable(
+            "Windows.UI.Core.CoreWindow",
+            "NetworkUXBroker.exe"
+        ));
+        for image in [
+            "StartMenuExperienceHost.exe",
+            "SearchHost.exe",
+            "Video.UI.exe",
+            "brave.exe",
+        ] {
+            assert!(!positionable("Windows.UI.Core.CoreWindow", image));
+        }
+        assert!(!positionable("Chrome_WidgetWin_1", "ShellHost.exe"));
+    }
 
     #[test]
     fn panel_must_release_focus_before_activation_and_never_sends_escape_to_another_app() {

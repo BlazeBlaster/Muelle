@@ -444,8 +444,10 @@ pub(crate) enum Outside {
         look: crate::appearance::Look,
     },
     QuitDock,
-    OpenSettings,
-    OpenWeatherSettings,
+    OpenSettings {
+        weather: bool,
+        point: POINT,
+    },
     OpenAsAdmin(String),
     /// Unpin from the Windows taskbar too (see `pins::unpin_from_taskbar`).
     UnpinFromTaskbar(String),

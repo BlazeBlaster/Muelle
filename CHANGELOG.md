@@ -10,6 +10,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Menu-bar system panels receive the clicked display's origin (#145); new
+  supported native flyouts are anchored there, while existing windows keep their
+  position. New Muelle Settings windows open on the requesting display. Fixed
+  early/stale anchoring and hidden-instance selection in the `^` flyout.
+
 - Fixed weather remaining on “Checking weather…” after startup: the glass
   recovery timer shared the weather timer's ID and intercepted its updates.
 
@@ -37,6 +42,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   without loss, about 0.8 MB for a 1080p window.
 
 ### Español
+
+- Los paneles del sistema reciben la pantalla del clic en la barra superior
+  (#145); los paneles nativos nuevos compatibles se colocan allí y las ventanas
+  existentes conservan su posición. Ajustes de Muelle se abre en la pantalla de
+  origen. Corregidos el anclaje anticipado y la selección de paneles ocultos de `^`.
 
 - Corregido el clima atascado en «Consultando clima…» tras arrancar: el
   temporizador del cristal compartía el identificador del clima e interceptaba sus avisos.

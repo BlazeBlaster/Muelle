@@ -39,7 +39,10 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     /// A fixed Settings destination; no frontend-supplied command or arguments.
-    WeatherSettings,
+    Settings {
+        weather: bool,
+        point: (i32, i32),
+    },
     Open {
         id: String,
     },
@@ -76,7 +79,7 @@ impl Action {
     fn launch_timeout_ms(&self) -> Option<u32> {
         match self {
             Self::Open { .. }
-            | Self::WeatherSettings
+            | Self::Settings { .. }
             | Self::OpenWith { .. }
             | Self::Reveal { .. }
             | Self::OpenJump { .. } => Some(30_000),
@@ -97,11 +100,14 @@ impl Action {
         // the dock their owner would disable its input during long operations.
         let owner = HWND::default();
         match self {
-            Self::WeatherSettings => {
+            Self::Settings { weather, point } => {
                 let settings = env::current_exe()?.with_file_name("muelle-settings.exe");
-                let child = Command::new(settings).arg("--weather").spawn()?;
-                // SAFETY: Pass on the foreground right granted by this Dock
-                // click so Settings can legitimately request location consent.
+                let mut command = Command::new(settings);
+                command.arg(format!("--display-point={},{}", point.0, point.1));
+                if weather {
+                    command.arg("--weather");
+                }
+                let child = command.spawn()?;
                 unsafe {
                     let _ = AllowSetForegroundWindow(child.id());
                 }
@@ -326,6 +332,24 @@ pub fn worker_main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn settings_origin_survives_the_worker_queue_and_keeps_weather_navigation() -> Result<()> {
+        let action = Action::Settings {
+            weather: true,
+            point: (-1050, -200),
+        };
+        let parsed = read_action(serde_json::to_vec(&action)?.as_slice())?;
+        assert!(matches!(
+            parsed,
+            Action::Settings {
+                weather: true,
+                point: (-1050, -200)
+            }
+        ));
+        assert_eq!(parsed.launch_timeout_ms(), Some(30_000));
+        assert!(!parsed.modifies_files());
+        Ok(())
+    }
     use std::{
         sync::{Condvar, mpsc::channel},
         time::Duration,

@@ -1,6 +1,6 @@
 //! Context menus and deferred shell actions, always outside the App borrow.
 
-use std::{env, sync::atomic::Ordering, thread};
+use std::{sync::atomic::Ordering, thread};
 
 use anyhow::Result;
 use muelle_core::{layout::Rect, magnify::magnify};
@@ -38,7 +38,6 @@ pub(super) fn run_outside(outside: Outside) {
     };
     match outside {
         Outside::Open(id) => submit(ShellAction::Open { id }),
-        Outside::OpenWeatherSettings => submit(ShellAction::WeatherSettings),
         Outside::OpenStart => launcher::open_start_menu(),
         Outside::Activate(windows) => launcher::activate(&windows),
         Outside::Minimize(windows) => launcher::minimize(&windows),
@@ -60,18 +59,10 @@ pub(super) fn run_outside(outside: Outside) {
         Outside::ShowDesktop => launcher::show_desktop(),
         Outside::UnpinFromTaskbar(id) => submit(ShellAction::Unpin { id }),
         Outside::OpenJump { target, program } => submit(ShellAction::OpenJump { target, program }),
-        Outside::OpenSettings => {
-            // The settings app is installed next to the dock.
-            let settings = env::current_exe()
-                .ok()
-                .map(|exe| exe.with_file_name("muelle-settings.exe"));
-            match settings {
-                Some(path) if path.exists() => submit(ShellAction::Open {
-                    id: path.to_string_lossy().into_owned(),
-                }),
-                _ => eprintln!("muelle: no se encontró muelle-settings.exe junto al dock"),
-            }
-        }
+        Outside::OpenSettings { weather, point } => submit(ShellAction::Settings {
+            weather,
+            point: (point.x, point.y),
+        }),
         Outside::InputMenu { gfx, anchor, look } => {
             use muelle_shell::keyboard;
             let context = keyboard::Context::current();
@@ -186,7 +177,7 @@ pub(super) fn run_outside(outside: Outside) {
             with_app("menú cerrado", App::after_menu);
             if let Some(command) = chosen {
                 with_app_then("orden del menú", |app| {
-                    app.on_command(request.target, command)
+                    app.on_command(request.target, command, request.anchor)
                 });
             }
         }
@@ -514,9 +505,10 @@ impl App {
         &mut self,
         target: MenuTarget,
         command: u32,
+        point: POINT,
     ) -> Result<Option<Outside>> {
         if matches!(&target, MenuTarget::Weather) {
-            return self.weather_command(command);
+            return self.weather_command(command, point);
         }
         let MenuTarget::Entry {
             id,
@@ -533,7 +525,10 @@ impl App {
                 CMD_TASK_MANAGER => Ok(Some(Outside::Open("taskmgr.exe".into()))),
                 CMD_TASKBAR_SETTINGS => Ok(Some(Outside::Open("ms-settings:taskbar".into()))),
                 CMD_WINDOWS_SETTINGS => Ok(Some(Outside::Open("ms-settings:".into()))),
-                CMD_SETTINGS => Ok(Some(Outside::OpenSettings)),
+                CMD_SETTINGS => Ok(Some(Outside::OpenSettings {
+                    weather: false,
+                    point,
+                })),
                 _ => Ok(None),
             };
         };
@@ -558,7 +553,10 @@ impl App {
                 launcher::close(&window_of(&id).into_iter().collect::<Vec<_>>());
                 None
             }
-            CMD_SETTINGS => Some(Outside::OpenSettings),
+            CMD_SETTINGS => Some(Outside::OpenSettings {
+                weather: false,
+                point,
+            }),
             CMD_HIDE_FIXED => {
                 let saved = hide_fixed_item(&muelle_config::default_path(), role)?;
                 self.config.show_start = saved.show_start;
