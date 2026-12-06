@@ -10,12 +10,18 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- An intelligent Dock hides when you switch to a window on another display,
+  instead of coming out where nothing covers it. Point at the bottom edge of
+  that display to bring it there, where intelligent hiding then applies.
 - Clicking an app with several windows shows them to pick from, as on the
   Windows taskbar, instead of bringing them all to the front. With one window,
   a click still brings it to the front or minimizes it.
 
 ### Español
 
+- Un Dock inteligente se oculta al pasar a una ventana de otra pantalla, en
+  lugar de aparecer donde nada lo cubre. Lleva el puntero al borde inferior de
+  esa pantalla para traerlo, y allí se aplica la ocultación inteligente.
 - Al hacer clic en una app con varias ventanas se muestran para elegir una,
   como en la barra de tareas de Windows, en lugar de traerlas todas al frente.
   Con una sola ventana, el clic la sigue trayendo al frente o minimizándola.
