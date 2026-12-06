@@ -68,10 +68,6 @@ pub struct Config {
     pub dock_monitor: Option<String>,
     /// Show simultaneous Docks on every connected display at the same time.
     pub dock_all_displays: bool,
-    /// The dock and the menu bar follow the focused window: the dock moves to
-    /// its display (while it hides automatically or intelligently) and the
-    /// menu bar shows only there. Off by default.
-    pub follow_active_display: bool,
     /// Distance from the chosen screen edge, in logical pixels.
     pub dock_edge_gap: u32,
     pub dock_density: DockDensity,
@@ -132,6 +128,9 @@ pub struct Config {
     /// primary one. On by default; the other displays show the same bar,
     /// with the app name dimmed where that app is not.
     pub menu_bar_all_displays: bool,
+    /// With the bar on every display, the bars of the displays other than
+    /// the one of the focused window dim, as on macOS. Off by default.
+    pub menu_bar_dim_inactive: bool,
     /// Opt-in peripheral monitoring. Off means no accessory reader or queries.
     pub accessory_battery: bool,
     /// Weather card; enabled by default.
@@ -562,7 +561,6 @@ impl Default for Config {
             icon_size: 48,
             dock_monitor: None,
             dock_all_displays: false,
-            follow_active_display: false,
             dock_edge_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
@@ -589,6 +587,7 @@ impl Default for Config {
             menu_bar_notifications: false,
             menu_bar_system_monitor: false,
             menu_bar_all_displays: true,
+            menu_bar_dim_inactive: false,
             menu_bar_clock_target: None,
             accessory_battery: false,
             weather: true,
@@ -1449,12 +1448,12 @@ mod tests {
     }
 
     #[test]
-    fn following_the_focused_window_is_off_unless_chosen() -> Result<(), serde_json::Error> {
-        assert!(!Config::default().follow_active_display);
+    fn other_displays_bars_dim_only_when_chosen() -> Result<(), serde_json::Error> {
+        assert!(!Config::default().menu_bar_dim_inactive);
         let older: Config = serde_json::from_str("{}")?;
-        assert!(!older.follow_active_display);
-        let chosen: Config = serde_json::from_str(r#"{"followActiveDisplay":true}"#)?;
-        assert!(chosen.follow_active_display);
+        assert!(!older.menu_bar_dim_inactive);
+        let chosen: Config = serde_json::from_str(r#"{"menuBarDimInactive":true}"#)?;
+        assert!(chosen.menu_bar_dim_inactive);
         Ok(())
     }
 

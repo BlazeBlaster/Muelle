@@ -46,58 +46,28 @@ copia la sección de la versión que se publica a la release de GitHub.
   File Explorer.
 
 - The hidden-icons flyout stays under the menu bar's arrow when its icons
-  change while it is open.
-
-- The Dock's Start button opens Start when no window is open by asking the
-  taskbar directly.
-
-- On Windows 10, Store apps without their own taskbar logo now use their proper
-  small logo in the Dock instead of a tiny logo on a large square.
-
-- Windows' input host no longer appears in the Dock as an app.
-
-- The menu bar's music notch now identifies the media player correctly, rather
-  than showing part of its internal session ID.
+  change while it is open. Quitting an app from its tray menu took the flyout
+  to the bottom of the screen, where the taskbar would be.
+- New Settings → Menu bar → *Dim on other displays*, off by default: with the
+  menu bar on every display, the bars of the displays you are not working on
+  dim, as on macOS. They stay where they are and keep working; only the one
+  of the focused window's display shows at full strength.
 
 ### Español
 
-- El visualizador opcional de música de la barra superior ahora sigue los
-  niveles reales de salida, en lugar de repetir una animación. Un único lector
-  consulta como máximo 20 veces por segundo y se detiene si la reproducción
-  está pausada, oculta o silenciada, o si Windows desactiva las animaciones.
-  Lee los niveles de salida sin capturar muestras de audio.
-
-- La muesca de música ajusta su ancho al título de la canción, y el visualizador
-  opcional añade cuatro barras animadas a su lado.
-
-- Nuevo Ajustes → Dock → *Seguir a la ventana activa*, desactivado por defecto.
-  Con varias pantallas, la barra superior aparece solo en la pantalla de la
-  ventana que estás usando. Un Dock que se oculta automática o inteligentemente
-  se mueve allí; si siempre está visible, permanece en su sitio.
-
-- El Dock puede mostrarse opcionalmente en todas las pantallas, con el efecto
-  de pasar el cursor y la ocultación por pantalla completa independientes en
-  cada una.
-
-- Las carpetas abiertas desde el Dock ahora usan el administrador de archivos
-  predeterminado de Windows. Si hay un reemplazo instalado, el botón del
-  Explorador abre Este equipo con ese programa; si no, todo sigue igual.
-  «Mostrar en carpeta» todavía usa el Explorador de archivos.
-
-- El panel de iconos ocultos permanece bajo la flecha de la barra superior
-  aunque sus iconos cambien mientras está abierto.
-
-- El botón Inicio del Dock vuelve a abrir Inicio cuando no hay ventanas
-  abiertas; ahora se lo pide directamente a la barra de tareas.
-
-- En Windows 10, las apps de la Store que no tienen logo propio para la barra
-  de tareas ahora muestran en el Dock su logo pequeño correcto, en vez de un
-  logo diminuto dentro de un cuadrado grande.
-
-- El host de entrada de Windows ya no aparece en el Dock como si fuera una app.
-
-- La muesca de música de la barra superior ahora identifica correctamente al
-  reproductor, en vez de mostrar parte del ID interno de su sesión.
+- El visualizador de música opcional sigue el nivel real de salida, en lugar
+  de una animación repetitiva. Un único lector consulta como máximo 20 veces/s
+  y se detiene en pausa, oculto, silenciado o sin animaciones de Windows. Lee
+  la mezcla de la salida predeterminada, sin capturar muestras de audio.
+- El panel de iconos ocultos se queda bajo la flecha de la barra superior
+  aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
+  de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
+  tareas.
+- Nuevo Ajustes → Barra superior → *Atenuar en otras pantallas*, desactivado
+  por defecto: con la barra en todas las pantallas, las barras de las
+  pantallas en las que no trabajas se atenúan, como en macOS. Se quedan donde
+  están y siguen funcionando; solo la de la pantalla de la ventana activa se
+  ve con toda su intensidad.
 
 ## [0.1.31]
 

@@ -209,7 +209,7 @@ impl App {
         let hiding_changed = config.auto_hide != self.config.auto_hide
             || config.smart_hide != self.config.smart_hide;
         let workspaces_changed = config.show_other_workspaces != self.config.show_other_workspaces;
-        let follow_changed = config.follow_active_display != self.config.follow_active_display;
+        let follow_changed = config.menu_bar_dim_inactive != self.config.menu_bar_dim_inactive;
         let moved = config.dock_position != self.config.dock_position
             || config.dock_monitor != self.config.dock_monitor;
         apply_explorer_pin(&mut self.roster, config.pin_explorer);
@@ -238,10 +238,10 @@ impl App {
         self.update_menu_bar_app()?;
         self.calm_windows();
         self.refresh()?;
-        if follow_changed || self.config.follow_active_display {
-            // Turned on: to the focused window's display at once. Turned
-            // off: the menu bar shows on every display it is on again.
-            self.follow_focus()?;
+        if follow_changed || self.config.menu_bar_dim_inactive {
+            // Turned on: dims the other displays' bars at once. Turned off:
+            // brightens them.
+            self.follow_focus();
             self.update_fullscreen()?;
         }
         if hiding_changed {
@@ -406,16 +406,14 @@ impl App {
             return;
         };
         let primary = primary_monitor().map(|monitor| monitor.screen);
-        // Following the focused window needs a bar on each display to show.
-        let displays: Vec<_> =
-            if self.config.menu_bar_all_displays || self.config.follow_active_display {
-                monitor_rects()
-                    .into_iter()
-                    .filter(|screen| Some(*screen) != primary)
-                    .collect()
-            } else {
-                Vec::new()
-            };
+        let displays: Vec<_> = if self.config.menu_bar_all_displays {
+            monitor_rects()
+                .into_iter()
+                .filter(|screen| Some(*screen) != primary)
+                .collect()
+        } else {
+            Vec::new()
+        };
         if let Err(error) = bar.set_displays(&self.gfx, &displays) {
             muelle_shell::log::line(&format!("barra superior en otras pantallas: {error:#}"));
         }
