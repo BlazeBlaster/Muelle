@@ -7,6 +7,7 @@ import {
   type Config,
   type DockPosition,
   type DockDensity,
+  type DockApps,
   type DockAutoHideSpeed,
   type DockHidingMode,
   type GenieSpeed,
@@ -545,12 +546,17 @@ export function App() {
                     onChange={(dockAutoHideSpeed) => update({ dockAutoHideSpeed })}
                   />
                 </SubRow>
-                <Row icon={<SettingIcon name="windows" />} label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint}>
+                <Row icon={<SettingIcon name="windows" />} label={t.dockAllDisplays} hint={t.dockAllDisplaysHint}>
                   <Toggle
-                    label={t.menuBarAllDisplays}
+                    label={t.dockAllDisplays}
                     checked={config.dockAllDisplays ?? false}
                     onChange={(dockAllDisplays) => update({ dockAllDisplays })}
                   />
+                </Row>
+                <Row label={t.dockApps} hint={t.dockAppsHint}>
+                  <Select<DockApps> label={t.dockApps} value={config.dockApps ?? "all"}
+                    options={[{ value: "all", label: t.dockAppsAll }, { value: "display", label: t.dockAppsDisplay }]}
+                    onChange={(dockApps) => update({ dockApps })} />
                 </Row>
                 <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
                   <Toggle

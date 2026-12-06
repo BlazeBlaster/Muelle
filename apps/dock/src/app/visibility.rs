@@ -532,6 +532,10 @@ impl App {
     }
 
     pub(super) fn update_fullscreen(&mut self) -> Result<()> {
+        if self.flush_display_apps() {
+            self.refresh()?;
+            self.sync_preview()?;
+        }
         // The window in front is where the user works: note where it is now.
         let front = tracker::foreground_window();
         if self.windows.iter().any(|window| window.hwnd == front) {

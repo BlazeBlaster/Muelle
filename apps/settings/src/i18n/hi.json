@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "सभी डिस्प्ले पर Dock दिखाएँ",
+  "dockAllDisplaysHint": "हर जुड़े डिस्प्ले पर Dock रखें।",
+  "dockApps": "खुले ऐप",
+  "dockAppsHint": "पिन किए गए ऐप सभी डिस्प्ले पर उपलब्ध रहते हैं।",
+  "dockAppsAll": "सभी डिस्प्ले",
+  "dockAppsDisplay": "केवल यह डिस्प्ले",
   "dockMonitor": "डिस्प्ले",
   "dockMonitorAutomatic": "स्वचालित",
   "dockMonitorPrimary": "मुख्य",

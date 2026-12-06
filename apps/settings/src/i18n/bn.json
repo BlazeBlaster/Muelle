@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "সব ডিসপ্লেতে Dock দেখান",
+  "dockAllDisplaysHint": "প্রতিটি সংযুক্ত ডিসপ্লেতে Dock রাখুন।",
+  "dockApps": "খোলা অ্যাপ",
+  "dockAppsHint": "পিন করা অ্যাপ সব ডিসপ্লেতে উপলব্ধ থাকে।",
+  "dockAppsAll": "সব ডিসপ্লে",
+  "dockAppsDisplay": "শুধু এই ডিসপ্লে",
   "dockMonitor": "ডিসপ্লে",
   "dockMonitorAutomatic": "স্বয়ংক্রিয়",
   "dockMonitorPrimary": "প্রধান",

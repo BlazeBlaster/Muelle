@@ -10,6 +10,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Settings → Dock → Open apps can show running apps from all displays or only
+  each Dock's own display (#142). Pins remain available everywhere; minimized
+  windows, indicators and activation follow that scope without monitor polling.
+
 - Glass recovery now renews the window's DWM host permission and backdrop on
   theme/power changes, with three bounded startup checks for cold-boot timing
   issues (#136). The selected theme is preserved during Windows' solid fallback.
@@ -30,6 +34,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   without loss, about 0.8 MB for a 1080p window.
 
 ### Español
+
+- Ajustes → Dock → Apps abiertas permite mostrar las apps de todas las pantallas
+  o solo las de cada Dock (#142). Los anclajes siguen disponibles; las ventanas
+  minimizadas, los indicadores y la activación respetan el filtro sin sondeo.
 
 - La recuperación del cristal renueva el permiso de la ventana en DWM y el fondo
   al cambiar tema o energía, con tres comprobaciones acotadas al arrancar (#136).

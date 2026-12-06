@@ -355,7 +355,20 @@ impl App {
     /// dock), bring its window to the front, or minimize it if it is the app
     /// in front.
     pub(super) fn click_app(&mut self, id: String) -> Option<Outside> {
-        let windows = self.windows_of(&id);
+        self.click_app_on(id, self.app_display())
+    }
+
+    pub(super) fn click_app_on(
+        &mut self,
+        id: String,
+        screen: Option<windows::Win32::Foundation::RECT>,
+    ) -> Option<Outside> {
+        let screen = if self.config.dock_apps == muelle_config::DockApps::All {
+            None
+        } else {
+            screen
+        };
+        let windows = self.windows_of_on(&id, screen);
         // As on the Windows taskbar: Shift+click opens another window of the
         // app, Ctrl+Shift+click opens it as administrator.
         // SAFETY: Read-only keyboard state queries.
@@ -386,7 +399,10 @@ impl App {
         } else if windows.is_empty() {
             self.start_bounce(id.clone(), None);
             Some(Outside::Open(id))
-        } else if windows.len() > 1 && self.show_windows_on_click(&id) {
+        } else if windows.len() > 1
+            && screen == self.app_display()
+            && self.show_windows_on_click(&id)
+        {
             None
         } else if group_is_foreground(&windows, tracker::foreground_window()) {
             Some(Outside::Minimize(windows))

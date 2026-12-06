@@ -97,6 +97,14 @@ pub(super) unsafe extern "system" fn on_win_event(
             launcher::follow_hidden_icons(hwnd);
             launcher::hide_hidden_icons_tooltip(hwnd);
             taskbar::hide_ghost_popup(hwnd);
+            with_app("pantalla de una app", |app| {
+                if app.queue_display_app(hwnd.0 as isize) {
+                    unsafe {
+                        SetTimer(Some(main_window()), FULLSCREEN_TIMER, SYNC_DELAY_MS, None);
+                    }
+                }
+                Ok(())
+            });
         }
         // Only the foreground top-level window matters. Ignore child controls,
         // carets and background animations, and coalesce resize bursts using
@@ -110,6 +118,10 @@ pub(super) unsafe extern "system" fn on_win_event(
             launcher::hide_hidden_icons_tooltip(hwnd);
         }
     } else if event == EVENT_SYSTEM_MOVESIZEEND {
+        with_app("pantalla al terminar un movimiento", |app| {
+            app.queue_display_app(hwnd.0 as isize);
+            Ok(())
+        });
         // A window let go of after a drag, even one that did not move at the
         // end: the same re-check, which keeps its title bar out from under
         // the menu bar (issue #53). One event per drag.

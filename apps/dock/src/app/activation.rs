@@ -520,16 +520,13 @@ impl App {
     }
 
     pub(super) fn windows_of(&self, id: &str) -> Vec<isize> {
-        self.windows
-            .iter()
-            .filter(|window| window.app_id == id)
-            .map(|window| window.hwnd)
-            .collect()
+        self.windows_of_on(id, self.app_display())
     }
 
     /// Refreshes open windows and recomposes the dock if anything changed.
     pub(super) fn sync(&mut self) -> Result<()> {
         let attention_changed = self.read_windows();
+        let displays_changed = self.sync_display_apps();
         self.sync_preview()?;
         let windows = &self.windows;
         self.last_rects
@@ -597,7 +594,7 @@ impl App {
         let minimized = &self.minimized;
         self.snapshots.retain(|(hwnd, _)| minimized.contains(hwnd));
 
-        if changed || self.minimized != minimized_before {
+        if changed || displays_changed || self.minimized != minimized_before {
             self.refresh()?;
         }
         let newly_minimized: Vec<isize> = self

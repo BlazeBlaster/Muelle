@@ -149,6 +149,7 @@ impl App {
     /// windows back in place: after the displays change (see `events`).
     pub(super) fn rebuild(&mut self) -> Result<()> {
         self.close_group_view();
+        self.display_apps = super::display_apps::DisplayApps::default();
         self.stage = None;
         for mirror in &mut self.dock_mirrors {
             mirror.stage = None;
@@ -170,6 +171,7 @@ impl App {
     /// another display changes nothing on the bar, and redrawing it took
     /// 25-50 ms of that move.
     pub(super) fn refresh_dock(&mut self) -> Result<()> {
+        self.sync_display_apps();
         let monitor = self
             .dock_monitor()
             .context("no se pudo consultar el monitor del dock")?;
@@ -189,7 +191,7 @@ impl App {
             max_scale: self.config.max_scale(),
             indicators: self.config.show_indicators,
             weather: self.config.weather,
-            entries: self.current_entries(),
+            entries: self.entries_on_display(monitor.screen),
         };
         if self.stage.as_ref().is_some_and(|stage| stage.key == key) {
             self.sync_dock_mirrors(monitor.screen)?;

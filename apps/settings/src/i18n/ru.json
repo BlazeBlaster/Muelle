@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "Показывать Dock на всех экранах",
+  "dockAllDisplaysHint": "Оставлять Dock на каждом подключённом экране.",
+  "dockApps": "Открытые приложения",
+  "dockAppsHint": "Закреплённые приложения доступны на всех экранах.",
+  "dockAppsAll": "Все экраны",
+  "dockAppsDisplay": "Только этот экран",
   "dockMonitor": "Экран",
   "dockMonitorAutomatic": "Автоматически",
   "dockMonitorPrimary": "Основной",

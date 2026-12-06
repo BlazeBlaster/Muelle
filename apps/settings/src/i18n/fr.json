@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "Afficher le Dock sur tous les écrans",
+  "dockAllDisplaysHint": "Garder un Dock sur chaque écran connecté.",
+  "dockApps": "Applications ouvertes",
+  "dockAppsHint": "Les apps épinglées restent disponibles sur tous les écrans.",
+  "dockAppsAll": "Tous les écrans",
+  "dockAppsDisplay": "Cet écran uniquement",
   "dockMonitor": "Écran",
   "dockMonitorAutomatic": "Automatique",
   "dockMonitorPrimary": "Principal",

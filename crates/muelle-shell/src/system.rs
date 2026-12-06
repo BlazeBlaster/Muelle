@@ -199,6 +199,35 @@ pub fn monitor_at(point: POINT) -> Option<Monitor> {
     monitor_info(unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) })
 }
 
+/// The display containing most of a window. Windows uses its restore rectangle
+/// when minimized, rather than the off-screen minimized coordinates. No DPI query.
+#[must_use]
+pub fn window_screen(window: isize) -> Option<RECT> {
+    use windows::Win32::{
+        Foundation::HWND,
+        Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow},
+    };
+    if window == 0
+        || !unsafe {
+            windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(HWND(window as *mut _)))
+        }
+        .as_bool()
+    {
+        return None;
+    }
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: Read-only lookup; Windows fills this initialized structure.
+    unsafe {
+        let monitor = MonitorFromWindow(HWND(window as *mut _), MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info)
+            .as_bool()
+            .then_some(info.rcMonitor)
+    }
+}
+
 /// Physical bounds of the connected displays, including negative coordinates.
 #[must_use]
 pub fn monitor_rects() -> Vec<RECT> {

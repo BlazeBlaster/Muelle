@@ -1253,3 +1253,25 @@ test("old automatic fixes without city names are resolved once and failures keep
     assert.equal(view.timers.size, 0);
   } finally { unmount(); }
 });
+
+
+test("display app scope is a Dock dropdown independent of mirror and workspace preferences", async () => {
+  const view = fixture("dock", { dockApps: undefined, dockAllDisplays: true, showOtherWorkspaces: true });
+  const cleanup = await view.mount();
+  const selector = () => [...elements(view.body())].find((node) => node.props.label === texts.en.dockApps && "options" in node.props);
+  try {
+    assert.equal(selector().props.value, "all");
+    assert.deepEqual(selector().props.options.map((option) => option.value), ["all", "display"]);
+    assert.ok([...elements(view.body())].some((node) => node.props.label === texts.en.dockAllDisplays && node.props.checked === true));
+    for (const choice of ["display", "all"]) {
+      view.change(texts.en.dockApps, choice);
+      view.fire(32);
+      await settle();
+      assert.equal(selector().props.value, choice);
+      assert.deepEqual(view.calls.at(-1), { dockApps: choice });
+    }
+    for (const section of ["appearance", "windows", "menubar", "system"]) {
+      assert.ok(![...elements(fixture(section).body())].some((node) => node.props.label === texts.en.dockApps));
+    }
+  } finally { cleanup(); }
+});

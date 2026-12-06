@@ -33,7 +33,11 @@ impl App {
         if self.placeholder.is_none() {
             self.placeholder = self.gfx.placeholder_brush(wanted, light).ok();
         }
-        for entry in &self.entries {
+        let all_entries = (self.config.dock_all_displays
+            && self.config.dock_apps == muelle_config::DockApps::Display)
+            .then(|| self.current_entries());
+        let entries = all_entries.as_deref().unwrap_or(&self.entries);
+        for entry in entries {
             let Some(id) = entry.id.as_ref() else {
                 continue;
             };
@@ -165,7 +169,6 @@ impl App {
                 },
             );
         }
-        let entries = &self.entries;
         self.assets
             .retain(|id, _| entries.iter().any(|entry| entry.id.as_ref() == Some(id)));
         let windows = &self.windows;
@@ -199,6 +202,11 @@ impl App {
             .collect();
         for id in &groups {
             self.assets.remove(id);
+        }
+        // Mirror scenes also retained the previous placeholder/brush. Their
+        // entries can stay identical while an icon finishes loading.
+        for mirror in &mut self.dock_mirrors {
+            mirror.stage = None;
         }
         self.stage = None;
         self.refresh()?;

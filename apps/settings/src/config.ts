@@ -22,6 +22,7 @@ export type MascotCharacter =
   | "girl"
   | "santa";
 export type DockPosition = "left" | "bottom" | "right";
+export type DockApps = "all" | "display";
 export type DockDensity = "compact" | "normal" | "spacious";
 export type DockAutoHideSpeed = "smooth" | "normal" | "fast";
 /** View of the existing two settings; saved atomically as a mutually exclusive pair. */
@@ -60,6 +61,7 @@ export interface Config {
   dockMonitor: string | null;
   /** Show simultaneous Docks on every connected display at the same time. */
   dockAllDisplays?: boolean;
+  dockApps?: DockApps;
   dockEdgeGap: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;

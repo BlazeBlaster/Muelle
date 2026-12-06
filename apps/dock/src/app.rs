@@ -19,6 +19,7 @@ mod assets;
 mod backdrops;
 mod companion;
 pub(crate) use companion::companion_poke;
+mod display_apps;
 mod drag;
 mod events;
 mod feedback;
@@ -718,6 +719,7 @@ pub(crate) struct App {
     roster: Roster,
     tracker: WindowTracker,
     windows: Vec<TrackedWindow>,
+    display_apps: display_apps::DisplayApps,
     preview_order: PreviewOrder,
     /// Where each window was last seen on screen while not maximized, for
     /// the genie of snapped windows (see `tracker::rect_before_minimize`).

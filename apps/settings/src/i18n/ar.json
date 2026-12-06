@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "إظهار Dock على جميع الشاشات",
+  "dockAllDisplaysHint": "الاحتفاظ بـ Dock على كل شاشة متصلة.",
+  "dockApps": "التطبيقات المفتوحة",
+  "dockAppsHint": "تبقى التطبيقات المثبتة متاحة على جميع الشاشات.",
+  "dockAppsAll": "جميع الشاشات",
+  "dockAppsDisplay": "هذه الشاشة فقط",
   "dockMonitor": "الشاشة",
   "dockMonitorAutomatic": "تلقائي",
   "dockMonitorPrimary": "الرئيسية",

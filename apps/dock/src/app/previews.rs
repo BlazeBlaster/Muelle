@@ -192,12 +192,15 @@ impl App {
         if let Some(hwnd) = window_of(id) {
             self.windows
                 .iter()
-                .find(|w| w.hwnd == hwnd)
+                .find(|w| w.hwnd == hwnd && self.window_on_display(hwnd, self.app_display()))
                 .map(|w| w.hwnd)
                 .into_iter()
                 .collect()
         } else {
-            self.preview_order.windows_of(&self.windows, id)
+            let mut windows = self.preview_order.windows_of(&self.windows, id);
+            let screen = self.app_display();
+            windows.retain(|&hwnd| self.window_on_display(hwnd, screen));
+            windows
         }
     }
 

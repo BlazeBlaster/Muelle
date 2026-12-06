@@ -68,6 +68,8 @@ pub struct Config {
     pub dock_monitor: Option<String>,
     /// Show simultaneous Docks on every connected display at the same time.
     pub dock_all_displays: bool,
+    /// Which running windows each dock displays; pins remain available everywhere.
+    pub dock_apps: DockApps,
     /// Distance from the chosen screen edge, in logical pixels.
     pub dock_edge_gap: u32,
     pub dock_density: DockDensity,
@@ -251,6 +253,15 @@ pub enum DockDensity {
     #[default]
     #[serde(other)]
     Normal,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockApps {
+    Display,
+    #[default]
+    #[serde(other)]
+    All,
 }
 
 impl DockDensity {
@@ -564,6 +575,7 @@ impl Default for Config {
             icon_size: 48,
             dock_monitor: None,
             dock_all_displays: false,
+            dock_apps: DockApps::All,
             dock_edge_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
@@ -1684,5 +1696,33 @@ mod tests {
         fs::write(&path, r#"{"version":1,"pinned":["a"],"auto_hide":true}"#).ok();
         let loaded = load(&path).ok().flatten();
         assert_eq!(loaded.map(|config| config.auto_hide), Some(true));
+    }
+}
+
+#[cfg(test)]
+mod dock_apps_tests {
+    use super::*;
+    #[test]
+    fn display_scope_preserves_older_defaults_and_round_trips_without_changing_other_choices()
+    -> Result<(), serde_json::Error> {
+        let old: Config = serde_json::from_str(
+            r#"{"dockAllDisplays":true,"showOtherWorkspaces":true,"pinned":["editor"]}"#,
+        )?;
+        assert_eq!(old.dock_apps, DockApps::All);
+        let selected = Config {
+            dock_apps: DockApps::Display,
+            ..old
+        };
+        assert_eq!(
+            serde_json::from_str::<Config>(&serde_json::to_string(&selected)?)?,
+            selected
+        );
+        assert!(selected.dock_all_displays && selected.show_other_workspaces);
+        assert_eq!(selected.pinned, ["editor"]);
+        assert_eq!(
+            serde_json::from_str::<Config>(r#"{"dockApps":"future-mode"}"#)?.dock_apps,
+            DockApps::All
+        );
+        Ok(())
     }
 }

@@ -37,8 +37,8 @@ use windows::{
 use crate::scene::{Frame, Scene, SceneInput, SlotContent, Theme};
 
 use super::{
-    APPBAR_CALLBACK, App, ENTER_HALO, FLOAT_MARGIN, HOVER_OMEGA, LABEL_ROOM, LEAVE_HALO, Outside,
-    RANGE_IN_ICONS, REVEAL_STRIP, Role, SHADOW_ROOM, SIDE_LABEL_MAX, Stage, StageKey,
+    APPBAR_CALLBACK, App, ENTER_HALO, Entry, FLOAT_MARGIN, HOVER_OMEGA, LABEL_ROOM, LEAVE_HALO,
+    Outside, RANGE_IN_ICONS, REVEAL_STRIP, Role, SHADOW_ROOM, SIDE_LABEL_MAX, Stage, StageKey,
     WM_MOUSELEAVE, place, rendering::dock_origin, window_of, with_app, with_app_then,
 };
 
@@ -163,10 +163,11 @@ impl DockMirror {
         place(self.input, input_zone, visible)
     }
 
-    pub(super) fn render(&mut self, entries_len: usize) -> Result<()> {
+    pub(super) fn render(&mut self) -> Result<()> {
         let Some(stage) = &mut self.stage else {
             return Ok(());
         };
+        let entries_len = stage.key.entries.len();
         let state = magnify(
             &stage.layout,
             self.cursor,
@@ -218,6 +219,13 @@ impl App {
             self.dock_mirrors.clear();
             return Ok(());
         }
+        // Turning mirrors on need not change the primary scene key. A local
+        // primary Dock may never have requested the other displays' icons.
+        if self.config.dock_apps == muelle_config::DockApps::Display
+            && let Some((scale, look, wanted, edge)) = self.assets_for
+        {
+            self.prepare_assets(wanted, scale, look, edge);
+        }
         let others: Vec<Monitor> = system::displays::connected()
             .into_iter()
             .map(|d| d.monitor)
@@ -261,7 +269,7 @@ impl App {
             max_scale: self.config.max_scale(),
             indicators: self.config.show_indicators,
             weather: false,
-            entries: self.entries.clone(),
+            entries: self.entries_on_display(monitor.screen),
         };
         if self.dock_mirrors[index]
             .stage
@@ -373,7 +381,7 @@ impl App {
             ),
             dock.height,
         );
-        let contents: Vec<SlotContent<'_>> = self
+        let contents: Vec<SlotContent<'_>> = key
             .entries
             .iter()
             .map(|entry| {
@@ -453,7 +461,7 @@ impl App {
         mirror.stage = Some(stage);
         mirror.fullscreen = tracker::foreground_is_fullscreen(screen);
         mirror.place_windows()?;
-        mirror.render(self.entries.len())?;
+        mirror.render()?;
         if let Some(appbar) = &mut mirror.appbar {
             let side = match edge {
                 DockEdge::Bottom => Edge::Bottom,
@@ -466,9 +474,8 @@ impl App {
     }
 
     pub(super) fn render_dock_mirrors(&mut self) -> Result<()> {
-        let len = self.entries.len();
         for mirror in &mut self.dock_mirrors {
-            mirror.render(len)?;
+            mirror.render()?;
         }
         Ok(())
     }
@@ -516,7 +523,6 @@ impl App {
         };
         let mut point = POINT::default();
         unsafe { GetCursorPos(&mut point)? };
-        let entries_len = self.entries.len();
         let mirror = &mut self.dock_mirrors[index];
         if mirror.fullscreen {
             return Ok(());
@@ -545,7 +551,7 @@ impl App {
         if !was_hovering {
             mirror.place_windows()?;
         }
-        mirror.render(entries_len)?;
+        mirror.render()?;
         self.last_frame = Instant::now();
         Ok(())
     }
@@ -554,7 +560,6 @@ impl App {
         let Some(index) = self.dock_mirrors.iter().position(|m| m.input == hwnd) else {
             return Ok(());
         };
-        let entries_len = self.entries.len();
         let mirror = &mut self.dock_mirrors[index];
         if !mirror.hovering {
             return Ok(());
@@ -562,12 +567,12 @@ impl App {
         mirror.hovering = false;
         mirror.amount.target = 0.0;
         mirror.place_windows()?;
-        mirror.render(entries_len)?;
+        mirror.render()?;
         self.last_frame = Instant::now();
         Ok(())
     }
 
-    fn mirror_entry_at(&self, hwnd: HWND) -> Option<(usize, POINT)> {
+    fn mirror_entry_at(&self, hwnd: HWND) -> Option<(Entry, POINT, RECT)> {
         let mirror = self.dock_mirrors.iter().find(|m| m.input == hwnd)?;
         let stage = mirror.stage.as_ref()?;
         let mut point = POINT::default();
@@ -575,35 +580,45 @@ impl App {
         let (along, _) = stage.to_dock(point);
         let state = magnify(&stage.layout, along, mirror.amount.value, &stage.magnifier);
         let idx = state.icon_at(&stage.layout, along, stage.gap)?;
-        (idx < self.entries.len()).then_some((idx, point))
+        stage
+            .key
+            .entries
+            .get(idx)
+            .cloned()
+            .map(|entry| (entry, point, mirror.screen))
     }
 
     fn mirror_click(&mut self, hwnd: HWND) -> Result<Option<Outside>> {
-        let Some((idx, _)) = self.mirror_entry_at(hwnd) else {
+        let Some((entry, _, screen)) = self.mirror_entry_at(hwnd) else {
             return Ok(None);
         };
-        let entry = &self.entries[idx];
         let (Some(id), role) = (entry.id.clone(), entry.role) else {
             return Ok(None);
         };
         Ok(match role {
-            Role::App => self.click_app(id),
+            Role::App => self.click_app_on(id, Some(screen)),
             Role::Start => Some(Outside::OpenStart),
             Role::Window => window_of(&id).and_then(|w| self.activating(vec![w])),
             Role::Folder | Role::Trash | Role::Shortcuts => Some(Outside::Open(id)),
-            Role::Group => entry
-                .members
-                .first()
-                .cloned()
-                .and_then(|first| self.click_app(first)),
+            Role::Group => {
+                let member = entry
+                    .members
+                    .iter()
+                    .find(|id| {
+                        self.config.dock_apps == muelle_config::DockApps::Display
+                            && !self.windows_of_on(id, Some(screen)).is_empty()
+                    })
+                    .or_else(|| entry.members.first())
+                    .cloned();
+                member.and_then(|id| self.click_app_on(id, Some(screen)))
+            }
         })
     }
 
     fn mirror_middle_click(&mut self, hwnd: HWND) -> Result<Option<Outside>> {
-        let Some((idx, _)) = self.mirror_entry_at(hwnd) else {
+        let Some((entry, _, _)) = self.mirror_entry_at(hwnd) else {
             return Ok(None);
         };
-        let entry = &self.entries[idx];
         let (Some(id), Role::App) = (entry.id.clone(), entry.role) else {
             return Ok(None);
         };
@@ -611,7 +626,7 @@ impl App {
     }
 
     fn mirror_right_click(&mut self, hwnd: HWND) -> Result<Option<Outside>> {
-        let Some((_, point)) = self.mirror_entry_at(hwnd) else {
+        let Some((_, point, _)) = self.mirror_entry_at(hwnd) else {
             return Ok(None);
         };
         let _ = point;

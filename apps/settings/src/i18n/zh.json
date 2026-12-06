@@ -1,4 +1,10 @@
 {
+  "dockAllDisplays": "在所有屏幕上显示 Dock",
+  "dockAllDisplaysHint": "在每个连接的屏幕上保留 Dock。",
+  "dockApps": "已打开的应用",
+  "dockAppsHint": "固定的应用在所有屏幕上均可用。",
+  "dockAppsAll": "所有屏幕",
+  "dockAppsDisplay": "仅此屏幕",
   "dockMonitor": "显示器",
   "dockMonitorAutomatic": "自动",
   "dockMonitorPrimary": "主显示器",

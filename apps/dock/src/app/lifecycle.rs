@@ -241,6 +241,7 @@ pub fn run() -> Result<()> {
             roster,
             tracker: WindowTracker::default(),
             windows: Vec::new(),
+            display_apps: crate::app::display_apps::DisplayApps::default(),
             preview_order: PreviewOrder::default(),
             last_rects: HashMap::new(),
             entries: Vec::new(),
