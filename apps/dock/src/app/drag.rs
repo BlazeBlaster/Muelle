@@ -44,8 +44,11 @@ impl App {
             let threshold = unsafe { GetSystemMetrics(SM_CXDRAG) }.max(1);
             if (point.x - press.at.x).abs() > threshold || (point.y - press.at.y).abs() > threshold
             {
+                let id = press.id.clone();
+                // A picker the press left open goes once the icon is dragged.
+                self.close_preview();
                 self.drag = Some(Dragging {
-                    id: press.id.clone(),
+                    id,
                     point,
                     removing: false,
                     merge: None,

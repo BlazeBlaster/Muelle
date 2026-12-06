@@ -115,6 +115,47 @@ impl App {
         {
             return Ok(());
         }
+        self.show_preview(candidate, index)
+    }
+
+    /// As on the Windows taskbar, a click on an app with several windows
+    /// shows them to pick from, instead of bringing them all to the front.
+    /// Whether the picker is now open for `id`: false where it cannot open
+    /// here (another icon under the pointer, a menu open, an unfolded group,
+    /// a dock on another display), and the click then does what it did.
+    pub(super) fn show_windows_on_click(&mut self, id: &str) -> bool {
+        if self.preview.as_ref().is_some_and(|view| view.app_id == id) {
+            return true;
+        }
+        let Some(index) = self
+            .preview_target()
+            .and_then(|(target, index)| (target == id).then_some(index))
+        else {
+            return false;
+        };
+        self.cancel_preview_dwell();
+        if let Err(error) = self.show_preview(id.to_owned(), index) {
+            muelle_shell::log::line(&format!("selector de ventanas al hacer clic: {error:#}"));
+        }
+        self.preview.is_some()
+    }
+
+    /// Whether a press on the hovered icon leaves its open picker up: the
+    /// click that follows only keeps it, so it must not close and open again.
+    pub(super) fn press_keeps_preview(&self) -> bool {
+        let Some(view) = &self.preview else {
+            return false;
+        };
+        self.hovered
+            .and_then(|index| self.entries.get(index))
+            .is_some_and(|entry| {
+                entry.role == Role::App
+                    && entry.id.as_deref() == Some(view.app_id.as_str())
+                    && self.windows_of(&view.app_id).len() > 1
+            })
+    }
+
+    fn show_preview(&mut self, candidate: String, index: usize) -> Result<()> {
         let Some(stage) = &self.stage else {
             return Ok(());
         };
