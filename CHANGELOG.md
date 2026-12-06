@@ -10,12 +10,26 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- The hidden-icons flyout no longer slides up from the bottom of the screen
+  before reaching the menu bar's arrow: it stays out of sight while Windows
+  opens it and fades in right under the arrow, against the menu bar and on
+  the display whose arrow was clicked. It no longer slides down when it
+  closes either: it goes at once. The taskbar's "Show hidden icons"
+  tooltip no longer shows at the bottom of the screen when it closes, nor its
+  first icon's tooltip over the menu bar when it opens.
 - Clicking an app with several windows shows them to pick from, as on the
   Windows taskbar, instead of bringing them all to the front. With one window,
   a click still brings it to the front or minimizes it.
 
 ### Español
 
+- El panel de iconos ocultos ya no sube desde el pie de la pantalla antes de
+  llegar a la flecha de la barra superior: queda oculto mientras Windows lo
+  abre y aparece con un fundido justo bajo la flecha, pegado a la barra
+  superior y en la pantalla cuya flecha se pulsó. Tampoco baja deslizándose
+  al cerrarse: desaparece al instante. La ayuda "Mostrar iconos
+  ocultos" de la barra de tareas ya no aparece al pie de la pantalla al
+  cerrarlo, ni la de su primer icono sobre la barra superior al abrirlo.
 - Al hacer clic en una app con varias ventanas se muestran para elegir una,
   como en la barra de tareas de Windows, en lugar de traerlas todas al frente.
   Con una sola ventana, el clic la sigue trayendo al frente o minimizándola.
