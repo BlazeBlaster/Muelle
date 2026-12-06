@@ -302,11 +302,12 @@ impl MenuBar {
     /// in use and gives its strip to the windows there, so they maximize to
     /// the full height. Only the display in use keeps a strip.
     ///
-    /// Its window stays shown, transparent and without size, so it covers
-    /// nothing. Hiding and showing the full-width bars of alternating
-    /// displays at every focus change left the pointer drawn frozen on one
-    /// display until the next click. A transparent full-size window instead
-    /// took the clicks meant for other apps (browser tabs) at the top.
+    /// Its window stays shown and full size, transparent and click-through
+    /// (layered and transparent, as the flight overlay), so it covers
+    /// nothing. Hiding and showing, or resizing, the full-width bars of
+    /// alternating displays at every focus change left the pointer drawn
+    /// frozen on one display until the next click. Passing hits back with
+    /// `HTTRANSPARENT` only reaches our own windows, not browser tabs.
     pub fn set_away(&mut self, away: bool) -> Result<()> {
         if away {
             self.cancel_island_hover();

@@ -16,9 +16,10 @@ use windows::{
         UI::{
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
-                GetCursorPos, HWND_TOPMOST, KillTimer, PostMessageW, SWP_HIDEWINDOW,
-                SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowPos, SetWindowsHookExW,
-                UnhookWindowsHookEx, WH_MOUSE_LL,
+                GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, HWND_TOPMOST, KillTimer,
+                PostMessageW, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer,
+                SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, UnhookWindowsHookEx,
+                WH_MOUSE_LL, WS_EX_LAYERED, WS_EX_TRANSPARENT,
             },
         },
     },
@@ -582,21 +583,27 @@ impl MenuBar {
         } else {
             SWP_HIDEWINDOW
         };
-        // Away (see `set_away`), shown but without size: it covers nothing.
-        let (width, height) = if self.away {
-            (0, 0)
-        } else {
-            (bounds.right - bounds.left, self.visual_height)
-        };
         // SAFETY: Our own live window.
         unsafe {
+            // Away (see `set_away`), the clicks there go through to the
+            // windows underneath, whichever app they belong to.
+            let style = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+            let through = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
+            let wanted = if self.away {
+                style | through
+            } else {
+                style & !through
+            };
+            if wanted != style {
+                SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, wanted);
+            }
             SetWindowPos(
                 self.hwnd,
                 Some(HWND_TOPMOST),
                 bounds.left,
                 bounds.top,
-                width,
-                height,
+                bounds.right - bounds.left,
+                self.visual_height,
                 SWP_NOACTIVATE | show,
             )?;
             if on_screen && (self.auto_hide || self.panel.is_some()) {
