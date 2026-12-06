@@ -528,7 +528,7 @@ impl MenuBar {
     /// The strip of the screen the bar covers for good, if any: none while it
     /// auto-hides or is hidden for a full-screen app.
     pub fn reserved_strip(&self) -> Option<RECT> {
-        (self.visible && !self.away && self.reserves()).then_some(self.bounds)
+        (self.visible && self.reserves()).then_some(self.bounds)
     }
 
     /// Positions the window and reserves (or frees) its strip of the screen.
@@ -559,11 +559,7 @@ impl MenuBar {
         }
         // An auto-hiding or intelligent bar leaves the whole screen to the
         // windows.
-        let strip = if self.reserves() && !self.away {
-            bar_height
-        } else {
-            0
-        };
+        let strip = if self.reserves() { bar_height } else { 0 };
         if let Some(appbar) = &mut self.appbar {
             appbar.reserve(Edge::Top, bounds, strip);
         }

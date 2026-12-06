@@ -589,6 +589,13 @@ impl App {
         if let Err(error) = self.update_menu_bar_app() {
             eprintln!("muelle: barra superior: {error:#}");
         }
+        // Otherwise no bar is dimmed until the user switches windows.
+        if self.config.menu_bar_dim_inactive {
+            self.follow_focus();
+            if let Err(error) = self.update_fullscreen() {
+                eprintln!("muelle: atenuar la barra de otras pantallas: {error:#}");
+            }
+        }
         muelle_shell::log::line(&format!(
             "inicio: barra superior lista en {} ms, tras el primer fotograma del Dock",
             started.elapsed().as_millis()

@@ -552,13 +552,6 @@ export function App() {
                     onChange={(dockAllDisplays) => update({ dockAllDisplays })}
                   />
                 </Row>
-                <Row icon={<SettingIcon name="windows" />} label={t.followActiveDisplay} hint={t.followActiveDisplayHint}>
-                  <Toggle
-                    label={t.followActiveDisplay}
-                    checked={config.followActiveDisplay ?? false}
-                    onChange={(followActiveDisplay) => update({ followActiveDisplay })}
-                  />
-                </Row>
                 <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
                   <Toggle
                     label={t.bounceOnOpen}
@@ -742,6 +735,13 @@ export function App() {
                     <FeatureTile key="notifications" label={t.menuBarNotifications} hint={t.menuBarNotificationsHint} preview={<NotificationsTilePreview />} checked={config.menuBarNotifications ?? false} onChange={(menuBarNotifications) => update({ menuBarNotifications })} />
                     <FeatureTile key="displays" label={t.menuBarAllDisplays} hint={t.menuBarAllDisplaysHint} preview={<DisplaysTilePreview />} checked={config.menuBarAllDisplays ?? true} onChange={(menuBarAllDisplays) => update({ menuBarAllDisplays })} />
                   </FeatureTiles>
+                </SubRow>
+                <SubRow label={t.menuBarDimInactive} hint={t.menuBarDimInactiveHint} open={config.menuBar && (config.menuBarAllDisplays ?? true)}>
+                  <Toggle
+                    label={t.menuBarDimInactive}
+                    checked={config.menuBarDimInactive ?? false}
+                    onChange={(menuBarDimInactive) => update({ menuBarDimInactive })}
+                  />
                 </SubRow>
                 <SubRow
                   label={t.islandStyle}

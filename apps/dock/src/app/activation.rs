@@ -331,8 +331,8 @@ impl App {
             .stop_following()
             .and_then(|()| {
                 // Alt+Tab may end on a window of another display.
-                if self.config.follow_active_display {
-                    self.follow_focus()?;
+                if self.config.menu_bar_dim_inactive {
+                    self.follow_focus();
                     self.update_fullscreen()?;
                 }
                 Ok(())
@@ -634,7 +634,7 @@ impl App {
         let attention_changed = self.read_windows();
         #[cfg(feature = "recover-browser-z-order")]
         tracker::recover_browser_z_order(&self.windows, foreground);
-        self.follow_focus()?;
+        self.follow_focus();
         self.update_fullscreen()?;
         if attention_changed {
             self.sync_badge_visuals()?;
