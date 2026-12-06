@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
+    Foundation::TimeSpan,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
@@ -26,9 +27,14 @@ use windows::{
             },
         },
     },
-    core::{BOOL, Interface, w},
+    core::{BOOL, Interface, h, w},
 };
 use windows_numerics::Vector3;
+
+/// How see-through the bar of a display not in use is (`set_dimmed`).
+const DIMMED_OPACITY: f32 = 0.55;
+/// How long the bar takes to dim or brighten.
+const DIM_MS: i64 = 150;
 
 use crate::{
     accessories, bluetooth, edge_watch, gfx::Gfx, media, tray, usage::Monitor as UsageMonitor,
@@ -132,8 +138,10 @@ impl MenuBar {
         // Our compositor owns the transition; do not combine it with DWM's
         // native show/hide effect, which can present a cached opaque frame.
         system::set_window_transitions(hwnd.0 as isize, false);
+        let dimmer = gfx.compositor.CreateContainerVisual()?;
         let surface = gfx.compositor.CreateContainerVisual()?;
-        target.SetRoot(&surface)?;
+        dimmer.Children()?.InsertAtTop(&surface)?;
+        target.SetRoot(&dimmer)?;
         let mut bar = Self {
             accessories: None,
             accessories_enabled: false,
@@ -144,12 +152,13 @@ impl MenuBar {
             hwnd,
             _target: target,
             surface,
+            dimmer,
+            dimmed: false,
             appbar: AppBar::register(hwnd, APPBAR_CALLBACK),
             app_name: String::new(),
             look: None,
             zones: Vec::new(),
             visible: true,
-            away: false,
             auto_hide,
             hide_setting: auto_hide,
             smart: false,
@@ -298,15 +307,24 @@ impl MenuBar {
         self.place()
     }
 
-    /// Following the focused window: `away` hides the bar of a display not
-    /// in use and gives its strip to the windows there, so they maximize to
-    /// the full height. Only the display in use keeps a strip.
-    pub fn set_away(&mut self, away: bool) -> Result<()> {
-        if self.away == away {
+    /// As on macOS, the bar of a display other than the one in use stays
+    /// where it is, dimmed. Only its look changes: hiding, moving or
+    /// resizing full-width bars at every focus change left the pointer
+    /// frozen on one display and took clicks meant for other apps.
+    pub fn set_dimmed(&mut self, dimmed: bool) -> Result<()> {
+        if self.dimmed == dimmed {
             return Ok(());
         }
-        self.away = away;
-        self.place()
+        self.dimmed = dimmed;
+        let c = self.dimmer.Compositor()?;
+        let fade = c.CreateScalarKeyFrameAnimation()?;
+        fade.SetDuration(TimeSpan {
+            Duration: DIM_MS * 10_000,
+        })?;
+        fade.InsertExpressionKeyFrame(0.0, h!("this.StartingValue"))?;
+        fade.InsertKeyFrame(1.0, if dimmed { DIMMED_OPACITY } else { 1.0 })?;
+        self.dimmer.StartAnimation(h!("Opacity"), &fade)?;
+        Ok(())
     }
 
     pub fn set_auto_hide(&mut self, auto_hide: bool) -> Result<()> {

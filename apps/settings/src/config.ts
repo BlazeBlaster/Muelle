@@ -60,8 +60,6 @@ export interface Config {
   dockMonitor: string | null;
   /** Show simultaneous Docks on every connected display at the same time. */
   dockAllDisplays?: boolean;
-  /** The Dock and the menu bar follow the display of the focused window. */
-  followActiveDisplay?: boolean;
   dockEdgeGap: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;
@@ -98,6 +96,8 @@ export interface Config {
   menuBarSystemMonitor?: boolean;
   /** The menu bar on every display, not only the primary one. */
   menuBarAllDisplays?: boolean;
+  /** As on macOS, the bar of a display not in use dims. */
+  menuBarDimInactive?: boolean;
   showIndicators: boolean;
   showRecents: boolean;
   bounceOnOpen: boolean;
