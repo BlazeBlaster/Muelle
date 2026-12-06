@@ -83,7 +83,7 @@ pub(super) unsafe extern "system" fn on_win_event(
         // its thumbnail and skipped the genie on its next minimize.
         with_app("restaurar", App::sync);
     } else if event == EVENT_SYSTEM_FOREGROUND {
-        launcher::hidden_icons_lost_focus(hwnd);
+        launcher::hidden_icons_lost_focus();
         if tracker::is_task_switcher(hwnd) {
             with_app("Alt+Tab", App::task_switcher_opened);
         } else if taskbar::is_hidden(hwnd) && !launcher::opening_hidden_icons() {

@@ -27,14 +27,15 @@ use windows::{
                 SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
-                GetShellWindow, GetWindowLongPtrW, GetWindowLongW, GetWindowRect,
-                GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA,
-                PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_HIDE, SW_MINIMIZE, SW_RESTORE,
-                SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-                SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
-                SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync,
-                SwitchToThisWindow, WM_CLOSE, WM_NULL, WM_SYSCOMMAND, WS_EX_LAYERED, WS_EX_TOPMOST,
+                ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GA_ROOT, GWL_EXSTYLE, GetAncestor,
+                GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowLongW,
+                GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+                LWA_ALPHA, PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_HIDE, SW_MINIMIZE,
+                SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
+                SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+                ShowWindowAsync, SwitchToThisWindow, WM_CLOSE, WM_NULL, WM_SYSCOMMAND,
+                WS_EX_LAYERED, WS_EX_TOPMOST,
             },
         },
     },
@@ -403,6 +404,7 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         HELD_FLYOUT.store(0, Ordering::Relaxed);
         HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
         CLOSING_FLYOUT.store(false, Ordering::Relaxed);
+        FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
         // A flyout window Windows kept from the last opening shows again
         // with its first frame at the bottom: invisible before it shows.
         if let Some(flyout) = overflow_window() {
@@ -516,9 +518,21 @@ pub fn hide_hidden_icons_tooltip(window: HWND) {
 /// Call when another window comes to the front. The flyout closes when it
 /// loses the focus, sliding down towards where the taskbar would be, away
 /// from the menu bar it hangs from: it goes at once instead.
-pub fn hidden_icons_lost_focus(front: HWND) {
+pub fn hidden_icons_lost_focus() {
     let held = HELD_FLYOUT.load(Ordering::Relaxed);
-    if held == 0 || front.0 as isize == held {
+    if held == 0 {
+        return;
+    }
+    // What is in front now, not what the event named: these events arrive
+    // late, and the flyout's own content window comes to the front too.
+    // SAFETY: Read-only lookups.
+    let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) };
+    if front.0 as isize == held {
+        FLYOUT_FOCUSED.store(true, Ordering::Relaxed);
+        return;
+    }
+    // While it opens, the taskbar still has the focus it gave the flyout.
+    if !FLYOUT_FOCUSED.swap(false, Ordering::Relaxed) {
         return;
     }
     let flyout = HWND(held as *mut _);
@@ -527,6 +541,10 @@ pub fn hidden_icons_lost_focus(front: HWND) {
         veil_closing(flyout);
     }
 }
+
+/// Whether the flyout has had the focus since it opened: losing it then
+/// closes it.
+static FLYOUT_FOCUSED: AtomicBool = AtomicBool::new(false);
 
 /// Set while the flyout is veiled as it closes (`veil_closing`), until the
 /// next opening.
