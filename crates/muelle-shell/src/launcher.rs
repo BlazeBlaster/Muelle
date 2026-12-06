@@ -333,8 +333,8 @@ const HIDDEN_ICONS_HOLD: Duration = Duration::from_millis(1200);
 /// pixels. It hangs from the menu bar itself, as a macOS menu does.
 const HIDDEN_ICONS_MARGIN: i32 = 6;
 /// Clear space Windows 11 leaves around the flyout inside its window, for
-/// its shadow, in pixels at 96 DPI: measured on 25H2, 21 pixels at 150%.
-const HIDDEN_ICONS_INSET: i32 = 14;
+/// its shadow, in pixels at 96 DPI: measured on 25H2, 21 pixels at 175%.
+const HIDDEN_ICONS_INSET: i32 = 12;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
