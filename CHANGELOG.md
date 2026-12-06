@@ -17,6 +17,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 - The hidden-icons flyout stays under the menu bar's arrow when its icons
   change while it is open. Quitting an app from its tray menu took the flyout
   to the bottom of the screen, where the taskbar would be.
+- Folders, Downloads, the Recycle Bin and the shortcuts folder's items open
+  with their default action, as a double-click does, so a file manager that
+  replaces File Explorer (OneCommander, Directory Opus, Files) opens them. With
+  one set, the File Explorer icon opens This PC in it.
 
 ### Español
 
@@ -28,6 +32,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
   de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
   tareas.
+- Las carpetas, Descargas, la Papelera y los elementos de la carpeta de
+  accesos directos se abren con su acción predeterminada, como con un doble
+  clic, así que un explorador que reemplaza al Explorador de archivos
+  (OneCommander, Directory Opus, Files) los abre. Con uno configurado, el icono
+  del Explorador de archivos abre Este equipo en él.
 
 ## [0.1.31]
 
