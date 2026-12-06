@@ -10,36 +10,94 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
-- The optional music visualizer now follows real output levels instead of a
-  repeating animation. One shared reader samples at most 20 times/second,
-  stopping when paused, hidden, muted or reduced motion is enabled. It reads
-  the default Windows output mix, without capturing audio samples.
-- The hidden-icons flyout stays under the menu bar's arrow when its icons
-  change while it is open. Quitting an app from its tray menu took the flyout
-  to the bottom of the screen, where the taskbar would be.
-- New Settings → Dock → *Follow the focused window*, off by default: with more
-  than one display, the menu bar shows only on the display of the window you
-  are working in, and a Dock that hides automatically or intelligently moves
-  there. The other displays give the menu bar's strip to their windows, which
-  maximize to the full height. An always-visible Dock stays put, so its own
-  reserved space does not move at every switch.
+- Clicking an app with several windows shows them to pick from, as on the
+  Windows taskbar, instead of bringing them all to the front. With one window,
+  a click still brings it to the front or minimizes it.
 
 ### Español
 
-- El visualizador de música opcional sigue el nivel real de salida, en lugar
-  de una animación repetitiva. Un único lector consulta como máximo 20 veces/s
-  y se detiene en pausa, oculto, silenciado o sin animaciones de Windows. Lee
-  la mezcla de la salida predeterminada, sin capturar muestras de audio.
-- El panel de iconos ocultos se queda bajo la flecha de la barra superior
-  aunque cambien sus iconos con él abierto. Al salir de una app desde su menú
-  de bandeja, el panel bajaba al pie de la pantalla, donde iría la barra de
-  tareas.
-- Nuevo Ajustes → Dock → *Seguir a la ventana activa*, desactivado por
-  defecto: con más de una pantalla, la barra superior solo aparece en la de la
-  ventana en la que trabajas, y un Dock que se oculta de forma automática o
-  inteligente se mueve allí. Las demás pantallas ceden la franja de la barra
-  a sus ventanas, que se maximizan a toda la altura. Un Dock siempre visible
-  se queda donde está, para no mover su espacio reservado en cada cambio.
+- Al hacer clic en una app con varias ventanas se muestran para elegir una,
+  como en la barra de tareas de Windows, en lugar de traerlas todas al frente.
+  Con una sola ventana, el clic la sigue trayendo al frente o minimizándola.
+
+## [0.1.32]
+
+### English
+
+- The optional menu bar music visualizer now follows real output levels
+  instead of a repeating animation. One shared reader samples at most 20
+  times per second and stops when paused, hidden, muted or Windows animations
+  are disabled. It reads output levels without capturing audio samples.
+
+- The music notch adjusts its width to the track title, and the optional
+  visualizer adds four animated bars beside it.
+
+- New Settings → Dock → *Follow the focused window*, off by default. With
+  multiple displays, the menu bar appears only on the display of the window
+  you are using. A Dock that hides automatically or intelligently moves there;
+  an always-visible Dock stays put.
+
+- The Dock can optionally appear on every display, with independent hover and
+  full-screen behavior on each one.
+
+- Folders opened from the Dock now use the default file manager configured in
+  Windows. If a replacement is installed, the File Explorer pin opens This PC
+  with it; otherwise, behavior stays the same. “Show in folder” still uses
+  File Explorer.
+
+- The hidden-icons flyout stays under the menu bar's arrow when its icons
+  change while it is open.
+
+- The Dock's Start button opens Start when no window is open by asking the
+  taskbar directly.
+
+- On Windows 10, Store apps without their own taskbar logo now use their proper
+  small logo in the Dock instead of a tiny logo on a large square.
+
+- Windows' input host no longer appears in the Dock as an app.
+
+- The menu bar's music notch now identifies the media player correctly, rather
+  than showing part of its internal session ID.
+
+### Español
+
+- El visualizador opcional de música de la barra superior ahora sigue los
+  niveles reales de salida, en lugar de repetir una animación. Un único lector
+  consulta como máximo 20 veces por segundo y se detiene si la reproducción
+  está pausada, oculta o silenciada, o si Windows desactiva las animaciones.
+  Lee los niveles de salida sin capturar muestras de audio.
+
+- La muesca de música ajusta su ancho al título de la canción, y el visualizador
+  opcional añade cuatro barras animadas a su lado.
+
+- Nuevo Ajustes → Dock → *Seguir a la ventana activa*, desactivado por defecto.
+  Con varias pantallas, la barra superior aparece solo en la pantalla de la
+  ventana que estás usando. Un Dock que se oculta automática o inteligentemente
+  se mueve allí; si siempre está visible, permanece en su sitio.
+
+- El Dock puede mostrarse opcionalmente en todas las pantallas, con el efecto
+  de pasar el cursor y la ocultación por pantalla completa independientes en
+  cada una.
+
+- Las carpetas abiertas desde el Dock ahora usan el administrador de archivos
+  predeterminado de Windows. Si hay un reemplazo instalado, el botón del
+  Explorador abre Este equipo con ese programa; si no, todo sigue igual.
+  «Mostrar en carpeta» todavía usa el Explorador de archivos.
+
+- El panel de iconos ocultos permanece bajo la flecha de la barra superior
+  aunque sus iconos cambien mientras está abierto.
+
+- El botón Inicio del Dock vuelve a abrir Inicio cuando no hay ventanas
+  abiertas; ahora se lo pide directamente a la barra de tareas.
+
+- En Windows 10, las apps de la Store que no tienen logo propio para la barra
+  de tareas ahora muestran en el Dock su logo pequeño correcto, en vez de un
+  logo diminuto dentro de un cuadrado grande.
+
+- El host de entrada de Windows ya no aparece en el Dock como si fuera una app.
+
+- La muesca de música de la barra superior ahora identifica correctamente al
+  reproductor, en vez de mostrar parte del ID interno de su sesión.
 
 ## [0.1.31]
 
@@ -57,25 +115,6 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Moving the Dock to a display with another scale no longer logs "the dock was
   busy" lines: those were Windows reporting the Dock's own move, which already
   handles the new display. The weather popup now closes with that move (#120).
-
-- The menu bar's music notch names the player as Start does: Spotify showed
-  as "Chromium", a piece of the ID it gives its media session (#130).
-
-- On Windows 10, Store apps without a taskbar logo of their own (iCloud,
-  Connect, Python Install Manager and others) show their small logo in the
-  Dock as on the taskbar, instead of a tiny logo on a large square: on the
-  app's own colour if it declares one, and as drawn if it is transparent
-  (#126).
-
-- Windows' own input host ("Windows Input Experience", `TextInputHost.exe`)
-  no longer shows in the Dock as an app. Its window is only hidden by the
-  shell, and it came in while the touch keyboard or an input panel was open,
-  or with windows from other desktops shown. Start's and Search's hosts are
-  left out the same way (#125).
-
-- The Dock's Start button opens Start again when no window is open: it now
-  asks the taskbar for it instead of simulating the Windows key, which Windows
-  ignored after a click on the Dock with only the desktop in front (#118).
 
 - The genie no longer jumps when it starts: the stand-in of a minimizing window
   now sits exactly where the window was, without its invisible borders. A
@@ -111,27 +150,6 @@ copia la sección de la versión que se publica a la release de GitHub.
   estaba ocupado» en el registro: eran avisos de Windows por el propio
   movimiento del Dock, que ya atiende la pantalla nueva. El popup del clima se
   cierra con ese movimiento (#120).
-
-- La isla de música de la barra superior nombra al reproductor como lo hace
-  Inicio: Spotify aparecía como «Chromium», un trozo del ID que da a su sesión
-  de medios (#130).
-
-- En Windows 10, las apps de la Store sin logo propio para la barra de tareas
-  (iCloud, Conectar, Python Install Manager y otras) muestran en el Dock su
-  logo pequeño como en la barra de tareas, en vez de un logo diminuto en un
-  cuadrado grande: sobre el color de la app si declara uno, y tal cual si es
-  transparente (#126).
-
-- El host de entrada del propio Windows («Experiencia de entrada de Windows»,
-  `TextInputHost.exe`) ya no aparece en el Dock como una app. Su ventana solo
-  la oculta el shell, y se colaba con el teclado táctil o un panel de entrada
-  abiertos, o al mostrar ventanas de otros escritorios. Los hosts de Inicio y
-  de la búsqueda quedan fuera igual (#125).
-
-- El botón Inicio del Dock vuelve a abrir Inicio cuando no hay ninguna ventana
-  abierta: ahora se lo pide a la barra de tareas en vez de simular la tecla
-  Windows, que Windows ignoraba tras un clic en el Dock con solo el escritorio
-  al frente (#118).
 
 - El efecto genio ya no da un salto al empezar: la copia de la ventana que se
   minimiza queda exactamente donde estaba, sin sus bordes invisibles. Con una
