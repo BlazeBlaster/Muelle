@@ -589,6 +589,13 @@ impl App {
         if let Err(error) = self.update_menu_bar_app() {
             eprintln!("muelle: barra superior: {error:#}");
         }
+        // Otherwise every display keeps its strip until the user switches
+        // windows.
+        if self.config.follow_active_display
+            && let Err(error) = self.follow_focus().and_then(|()| self.update_fullscreen())
+        {
+            eprintln!("muelle: seguir la ventana activa: {error:#}");
+        }
         muelle_shell::log::line(&format!(
             "inicio: barra superior lista en {} ms, tras el primer fotograma del Dock",
             started.elapsed().as_millis()
