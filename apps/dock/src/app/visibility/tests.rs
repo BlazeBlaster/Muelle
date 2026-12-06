@@ -723,7 +723,7 @@ fn native_forecast_popup_holds_autohide_ignores_foreign_events_and_closes() -> R
 }
 
 #[test]
-fn an_app_on_another_display_leaves_the_intelligent_dock_as_it_was() {
+fn an_app_on_another_display_hides_the_intelligent_dock() {
     use super::{app_overlap, smart_covered};
     use windows::Win32::Foundation::RECT;
     let first = RECT {
@@ -758,13 +758,14 @@ fn an_app_on_another_display_leaves_the_intelligent_dock_as_it_was() {
     };
     assert_eq!(app_overlap(first, dock, Some(maximized_here)), Some(true));
     assert_eq!(app_overlap(first, dock, Some(small_here)), Some(false));
-    assert_eq!(app_overlap(first, dock, Some(on_second)), None);
+    assert_eq!(app_overlap(first, dock, Some(on_second)), Some(true));
     assert_eq!(app_overlap(first, dock, None), Some(false));
-    // Hidden under a window here, it stays hidden while you work there.
+    // Working on the second display, the dock left on the first goes away.
     for was_hidden in [false, true] {
-        assert_eq!(
-            smart_covered(app_overlap(first, dock, Some(on_second)), false, was_hidden),
+        assert!(smart_covered(
+            app_overlap(first, dock, Some(on_second)),
+            false,
             was_hidden
-        );
+        ));
     }
 }

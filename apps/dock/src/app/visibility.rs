@@ -48,13 +48,13 @@ fn smart_covered(app_overlap: Option<bool>, desktop: bool, was_hidden: bool) -> 
     }
 }
 
-/// Whether the app in front, showing `front` of itself, reaches into the
-/// `dock` on `display`. An app on another display says nothing about this
-/// one (`None`): working on the second display brought the intelligent dock
-/// up on the first, which nothing covered.
+/// Whether the app in front, showing `front` of itself, keeps the `dock` on
+/// `display` away: when it reaches into it, or when it is on another
+/// display. Working there, the dock left here would only be in the way; it
+/// comes to that display from its edge, like the automatically hidden dock.
 fn app_overlap(display: RECT, dock: RECT, front: Option<RECT>) -> Option<bool> {
     match front {
-        Some(rect) if !rects_overlap(display, rect) => None,
+        Some(rect) if !rects_overlap(display, rect) => Some(true),
         Some(rect) => Some(rects_overlap(dock, rect)),
         None => Some(false),
     }
