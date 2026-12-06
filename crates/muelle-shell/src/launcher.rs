@@ -56,8 +56,24 @@ pub(crate) fn allow_foreground() {
     }
 }
 
+/// Opens `id` with its default verb, as a double-click in File Explorer does,
+/// so folders, Downloads and the Recycle Bin open in the file manager the user
+/// chose instead of always in File Explorer. With such a replacement, the File
+/// Explorer pin opens This PC in it, falling back to File Explorer if it fails.
 pub fn open(id: &str) -> Result<(), LaunchError> {
-    shell_execute(w!("open"), id, None)
+    if is_file_explorer(id)
+        && crate::file_manager::is_replaced()
+        && shell_execute(PCWSTR::null(), crate::file_manager::THIS_PC, None).is_ok()
+    {
+        return Ok(());
+    }
+    shell_execute(PCWSTR::null(), id, None)
+}
+
+/// Whether `id` is File Explorer's own program, as the dock pins it.
+fn is_file_explorer(id: &str) -> bool {
+    std::env::var("WINDIR")
+        .is_ok_and(|windir| format!("{windir}\\explorer.exe").eq_ignore_ascii_case(id))
 }
 
 /// Opens `id` as administrator, with the UAC prompt, as the taskbar's
@@ -691,6 +707,21 @@ pub fn minimize(windows: &[isize]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_windows_own_explorer_counts_as_the_file_explorer_pin() {
+        let Ok(windir) = std::env::var("WINDIR") else {
+            return;
+        };
+        // The dock stores pins lowercased; Windows reports `C:\WINDOWS`.
+        assert!(is_file_explorer(
+            &format!("{windir}\\explorer.exe").to_lowercase()
+        ));
+        assert!(is_file_explorer(&format!("{windir}\\Explorer.EXE")));
+        assert!(!is_file_explorer(&format!("{windir}\\notepad.exe")));
+        assert!(!is_file_explorer(r"C:\Program Files\Other\explorer.exe"));
+        assert!(!is_file_explorer(crate::recycle_bin::PARSING_NAME));
+    }
 
     #[test]
     fn the_flyout_anchor_survives_being_stored() {
