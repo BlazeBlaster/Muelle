@@ -10,7 +10,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
-- Settings → Dock → Open apps can show running apps from all displays or only
+- Settings → Dock → Apps shown can show running apps from all displays or only
   each Dock's own display (#142). Pins remain available everywhere; minimized
   windows, indicators and activation follow that scope without monitor polling.
 
@@ -35,7 +35,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
-- Ajustes → Dock → Apps abiertas permite mostrar las apps de todas las pantallas
+- Ajustes → Dock → Apps que se muestran permite mostrar las apps de todas las pantallas
   o solo las de cada Dock (#142). Los anclajes siguen disponibles; las ventanas
   minimizadas, los indicadores y la activación respetan el filtro sin sondeo.
 

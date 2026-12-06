@@ -28,7 +28,7 @@ en desarrollo activo.
   activa Ajustes → Ventanas → *Mostrar ventanas minimizadas* para verlas como
   miniaturas en vivo a la derecha del dock.
 - Clic en la app que ya está delante para minimizarla, como en la barra de Windows.
-- En Ajustes → Dock → *Apps abiertas*, muestra las apps de todas las pantallas
+- En Ajustes → Dock → *Apps que se muestran*, muestra las apps de todas las pantallas
   o solo las de cada Dock. Los anclajes siguen disponibles en todas.
 - Pasa por una miniatura para inspeccionar la ventana a tamaño real sin activarla.
 - Clic derecho en una app para ver su lista de saltos, con iconos, como en la

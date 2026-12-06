@@ -319,8 +319,10 @@ export function App() {
   const ownMenuBarTheme = config.menuBarAppearance != null;
   const displays = windowsPreferences?.displays ?? [];
   const selectedDisplay = displays.find((display) => display.id.toLowerCase() === config.dockMonitor?.toLowerCase());
+  const allDisplaysValue = "__all_displays__";
   const monitorChoices = [
     { value: "", label: t.dockMonitorAutomatic },
+    { value: allDisplaysValue, label: t.dockMonitorAll },
     ...displays.map((display, index) => ({
       value: display.id,
       label: `${index + 1} · ${display.name} · ${display.width} × ${display.height}${display.primary ? ` · ${t.dockMonitorPrimary}` : ""}`,
@@ -479,9 +481,18 @@ export function App() {
                   onChange={(dockPosition) => update({ dockPosition })}
                 />
                 <Row label={t.dockMonitor}>
-                  <Select label={t.dockMonitor} value={selectedDisplay?.id ?? config.dockMonitor ?? ""}
-                    options={monitorChoices} onChange={(dockMonitor) => update({ dockMonitor: dockMonitor || null })} />
+                  <Select label={t.dockMonitor} value={config.dockAllDisplays ? allDisplaysValue : selectedDisplay?.id ?? config.dockMonitor ?? ""}
+                    options={monitorChoices} onChange={(dockMonitor) => update(dockMonitor === allDisplaysValue
+                      ? { dockAllDisplays: true }
+                      : { dockAllDisplays: false, dockMonitor: dockMonitor || null })} />
                 </Row>
+                {(displays.length !== 1 || config.dockApps === "display") && (
+                  <Row label={t.dockApps} hint={t.dockAppsHint}>
+                    <Select<DockApps> label={t.dockApps} value={config.dockApps ?? "all"}
+                      options={[{ value: "all", label: t.dockAppsAll }, { value: "display", label: t.dockAppsDisplay }]}
+                      onChange={(dockApps) => update({ dockApps })} />
+                  </Row>
+                )}
                 <Row label={t.dockEdgeGap}>
                   <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
                     min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
@@ -546,18 +557,6 @@ export function App() {
                     onChange={(dockAutoHideSpeed) => update({ dockAutoHideSpeed })}
                   />
                 </SubRow>
-                <Row icon={<SettingIcon name="windows" />} label={t.dockAllDisplays} hint={t.dockAllDisplaysHint}>
-                  <Toggle
-                    label={t.dockAllDisplays}
-                    checked={config.dockAllDisplays ?? false}
-                    onChange={(dockAllDisplays) => update({ dockAllDisplays })}
-                  />
-                </Row>
-                <Row label={t.dockApps} hint={t.dockAppsHint}>
-                  <Select<DockApps> label={t.dockApps} value={config.dockApps ?? "all"}
-                    options={[{ value: "all", label: t.dockAppsAll }, { value: "display", label: t.dockAppsDisplay }]}
-                    onChange={(dockApps) => update({ dockApps })} />
-                </Row>
                 <Row icon={<SettingIcon name="bounce" />} label={t.bounceOnOpen}>
                   <Toggle
                     label={t.bounceOnOpen}

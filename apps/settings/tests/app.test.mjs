@@ -758,10 +758,10 @@ test("Dock display and edge distance choices save independently and allow 24px i
     view.change(texts.en.dockEdgeGap, 32);
     view.change(texts.en.size, 24);
     view.fire(32); await settle();
-    assert.deepEqual(view.calls, [{ dockMonitor: "monitor-b", dockEdgeGap: 32, iconSize: 24 }]);
+    assert.deepEqual(view.calls, [{ dockAllDisplays: false, dockMonitor: "monitor-b", dockEdgeGap: 32, iconSize: 24 }]);
     view.change(texts.en.dockMonitor, "");
     view.fire(32); await settle();
-    assert.deepEqual(view.calls.at(-1), { dockMonitor: null });
+    assert.deepEqual(view.calls.at(-1), { dockAllDisplays: false, dockMonitor: null });
   } finally { cleanup(); }
 });
 
@@ -1262,7 +1262,8 @@ test("display app scope is a Dock dropdown independent of mirror and workspace p
   try {
     assert.equal(selector().props.value, "all");
     assert.deepEqual(selector().props.options.map((option) => option.value), ["all", "display"]);
-    assert.ok([...elements(view.body())].some((node) => node.props.label === texts.en.dockAllDisplays && node.props.checked === true));
+    const placement = [...elements(view.body())].find((node) => node.props.label === texts.en.dockMonitor && node.props.options);
+    assert.equal(placement.props.options.find((option) => option.value === placement.props.value).label, texts.en.dockMonitorAll);
     for (const choice of ["display", "all"]) {
       view.change(texts.en.dockApps, choice);
       view.fire(32);
@@ -1274,4 +1275,57 @@ test("display app scope is a Dock dropdown independent of mirror and workspace p
       assert.ok(![...elements(fixture(section).body())].some((node) => node.props.label === texts.en.dockApps));
     }
   } finally { cleanup(); }
+});
+
+
+test("one placement dropdown replaces the mirror toggle and saves compatible choices atomically", async () => {
+  const displays = [
+    { id: "monitor-a", name: "Primary", width: 1920, height: 1080, primary: true },
+    { id: "monitor-b", name: "External", width: 2560, height: 1440, primary: false },
+  ];
+  for (const language of Object.keys(texts)) {
+    const t = texts[language];
+    const view = fixture("dock", { language, dockMonitor: "monitor-b", dockAllDisplays: true,
+      dockApps: "display", showOtherWorkspaces: true, menuBarAllDisplays: false }, undefined, { displays });
+    const cleanup = await view.mount();
+    const placement = () => [...elements(view.body())].filter((node) => node.props.label === t.dockMonitor && node.props.onChange);
+    try {
+      assert.equal(placement().length, 1);
+      assert.ok(!("checked" in placement()[0].props), "one selector, no competing toggle");
+      const all = placement()[0].props.options.find((option) => option.label === t.dockMonitorAll).value;
+      assert.equal(placement()[0].props.value, all);
+      assert.equal(view.calls.length, 0, "existing settings are never normalized on mount");
+      view.change(t.dockMonitor, "monitor-a");
+      view.fire(32); await settle();
+      assert.deepEqual(view.calls.at(-1), { dockAllDisplays: false, dockMonitor: "monitor-a" });
+      view.change(t.dockMonitor, all);
+      view.fire(32); await settle();
+      assert.deepEqual(view.calls.at(-1), { dockAllDisplays: true }, "all displays preserves the remembered monitor");
+      assert.equal(placement()[0].props.value, all);
+      view.change(t.dockMonitor, "");
+      view.fire(32); await settle();
+      assert.deepEqual(view.calls.at(-1), { dockAllDisplays: false, dockMonitor: null });
+      const selectors = [...elements(view.body())].filter((node) => node.props.options);
+      const locationIndex = selectors.findIndex((node) => node.props.label === t.dockMonitor);
+      assert.equal(selectors[locationIndex + 1].props.label, t.dockApps, "related choices stay adjacent");
+      assert.equal(selectors[locationIndex + 1].props.value, "display");
+      assert.ok(view.calls.every((change) => Object.keys(change).every((key) => ["dockMonitor", "dockAllDisplays"].includes(key))));
+    } finally { cleanup(); }
+  }
+});
+
+test("the app display filter hides for one screen unless a saved local choice needs to stay editable", async () => {
+  const one = [{ id: "a", name: "Panel", width: 1920, height: 1080, primary: true }];
+  for (const [displays, dockApps, visible] of [[one, undefined, false], [one, "all", false], [one, "display", true],
+    [[...one, { ...one[0], id: "b" }], "all", true], [[], "all", true]]) {
+    const view = fixture("dock", { dockApps }, undefined, { displays });
+    const cleanup = await view.mount();
+    try {
+      const selector = [...elements(view.body())].find((node) => node.props.label === texts.en.dockApps && node.props.onChange);
+      assert.equal(Boolean(selector), visible);
+      if (dockApps === "display") assert.equal(selector.props.value, "display");
+      assert.deepEqual(view.calls, []);
+      assert.equal(view.timers.size, 0, "no monitor polling introduced");
+    } finally { cleanup(); }
+  }
 });

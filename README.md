@@ -24,7 +24,7 @@
 - Glass-style dock with smooth, cursor-based icon magnification.
 - Choose the dock's screen edge in Settings → Dock → *Position on screen*:
   left, bottom, or right. Bottom is the default.
-- In Settings → Dock → *Open apps*, show all displays' running apps or only
+- In Settings → Dock → *Apps shown*, show all displays' running apps or only
   this display's. Pinned apps stay available on every Dock.
 - Launch, pin, reorder, and manage apps, including recent apps and open windows.
 - Group pinned apps into a single dock icon: drop one app onto another, click
