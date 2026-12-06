@@ -31,7 +31,7 @@ use windows::{
             Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
             Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_TAB},
             WindowsAndMessaging::{
-                CreateWindowExW, DispatchMessageW, EVENT_OBJECT_CLOAKED,
+                CreateWindowExW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
                 EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
                 EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
                 EVENT_SYSTEM_MOVESIZEEND, FindWindowW, GetMessageW, IDC_ARROW, KillTimer,
@@ -413,10 +413,12 @@ pub fn run() -> Result<()> {
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
         );
         MOVESIZE_HOOK.store(movesize_hook.0 as isize, Ordering::Relaxed);
-        // The hidden-icons flyout as soon as Windows shows it, before it
-        // draws at the bottom of the screen (see `launcher::follow_hidden_icons`).
+        // The hidden-icons flyout as soon as Windows creates or shows it,
+        // before it draws at the bottom of the screen (see
+        // `launcher::follow_hidden_icons`). The range includes
+        // EVENT_OBJECT_DESTROY, which `on_win_event` ignores.
         let show_hook = SetWinEventHook(
-            EVENT_OBJECT_SHOW,
+            EVENT_OBJECT_CREATE,
             EVENT_OBJECT_SHOW,
             None,
             Some(on_win_event),

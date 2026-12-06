@@ -333,9 +333,9 @@ const HIDDEN_ICONS_GAP: i32 = 6;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
-const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(350);
-/// Then it fades in where it stays.
-const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(100);
+const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(200);
+/// Then it fades in where it stays, over the end of that slide.
+const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(120);
 /// The hidden-icons flyout: Windows 11, then Windows 10.
 const OVERFLOW_CLASSES: [PCWSTR; 2] = [
     w!("TopLevelWindowForOverflowXamlIsland"),
@@ -396,6 +396,11 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
         // Windows may reuse the last flyout's window: it is new again.
         HELD_FLYOUT.store(0, Ordering::Relaxed);
         HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
+        // A flyout window Windows kept from the last opening shows again
+        // with its first frame at the bottom: invisible before it shows.
+        if let Some(flyout) = overflow_window() {
+            veil(flyout);
+        }
         tap(&[VK_SPACE]);
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
         let mut appeared = None;
@@ -573,13 +578,15 @@ fn unveil() {
 
 /// The hidden-icons flyout, if it is open.
 fn open_overflow() -> Option<HWND> {
+    // SAFETY: Read-only check of a window that may be gone.
+    overflow_window().filter(|&window| unsafe { IsWindowVisible(window) }.as_bool())
+}
+
+/// The hidden-icons flyout's window, open or not.
+fn overflow_window() -> Option<HWND> {
     OVERFLOW_CLASSES.iter().find_map(|&class| {
-        // SAFETY: Read-only window lookups.
-        unsafe {
-            FindWindowW(class, None)
-                .ok()
-                .filter(|&window| IsWindowVisible(window).as_bool())
-        }
+        // SAFETY: Read-only window lookup.
+        unsafe { FindWindowW(class, None) }.ok()
     })
 }
 
