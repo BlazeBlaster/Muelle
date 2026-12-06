@@ -247,7 +247,7 @@ impl MenuBar {
         }
         if let Some(language) = &look.input {
             items.push((
-                gfx.text_brush(language, scale, false, ink)?,
+                gfx.input_brush(language, scale, ink)?,
                 Action::InputLanguage,
             ));
         }

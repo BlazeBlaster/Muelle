@@ -118,6 +118,11 @@ const TRACK_GAP: Duration = Duration::from_secs(4);
 const ISLAND_HOVER_TIMER: usize = 9;
 const ISLAND_HOVER_DELAY_MS: u32 = 150;
 const PANEL_CLOSE_TIMER: usize = 10;
+/// An IME's input mode ("KO:한" to "KO:A") changes without a window or
+/// layout event, so while the language in front has an IME the bar reads it
+/// again this often and redraws only when it changed.
+const INPUT_TIMER: usize = 11;
+const INPUT_EVERY_MS: u32 = 500;
 const PANEL_CLOSE_MS: u32 = 140;
 const PANEL_CLOSE_FALLBACK_MS: u32 = PANEL_CLOSE_MS + 140;
 const PANEL_CLOSE_DONE: u32 = WM_APP + 36;
