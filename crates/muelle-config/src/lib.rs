@@ -12,6 +12,13 @@ use std::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod look;
+mod menu_icon;
+mod search;
+pub use look::*;
+pub use menu_icon::*;
+pub use search::*;
+
 pub const CURRENT_VERSION: u32 = 1;
 
 /// Error reading or saving the configuration.
@@ -126,6 +133,17 @@ pub struct Config {
     /// default: off, nothing is sampled; on, every 2 s only while the bar
     /// is on screen.
     pub menu_bar_system_monitor: bool,
+    /// A circle before the name of the app in front.
+    pub menu_bar_circle: bool,
+    /// Pressing the circle opens a menu like macOS's Apple menu: settings,
+    /// Force Quit, sleep, restart, shut down, lock and sign out.
+    pub menu_bar_circle_menu: bool,
+    /// What the icon before the app's name looks like.
+    pub menu_bar_icon: MenuBarIcon,
+    /// Muelle's copy of the user's picture, for `MenuBarIcon::Custom`.
+    pub menu_bar_icon_file: Option<String>,
+    /// The icon and its menu move as they open and close.
+    pub menu_bar_icon_animation: bool,
     /// The menu bar on every display, as macOS draws it, not only on the
     /// primary one. On by default; the other displays show the same bar,
     /// with the app name dimmed where that app is not.
@@ -185,6 +203,8 @@ pub struct Config {
     /// menu, with a submenu for each folder inside, like a Windows 10 taskbar
     /// toolbar. Only one: the user arranges the folder as they like.
     pub shortcuts_folder: Option<String>,
+    /// The search window, opened by its shortcut or the menu bar's button.
+    pub search: SearchConfig,
     // Retired switches, whose saved values are ignored: the attention
     // indicator follows Windows' own "Show badges on taskbar apps"; icons
     // always bounce for attention; window previews always have a close
@@ -540,6 +560,11 @@ impl Config {
             .menu_bar_clock_target
             .map(|target| target.trim().to_owned())
             .filter(|target| !target.is_empty());
+        self.menu_bar_icon_file = self
+            .menu_bar_icon_file
+            .map(|file| file.trim().to_owned())
+            .filter(|file| !file.is_empty());
+        self.search = self.search.sanitized();
         self.weather_location = self.weather_location.filter(|location| location.valid());
         self.weather_city = self.weather_city.filter(WeatherCity::valid);
         self.weather_auto_city = self.weather_auto_city.filter(|city| {
@@ -604,6 +629,11 @@ impl Default for Config {
             menu_bar_all_displays: true,
             menu_bar_dim_inactive: false,
             menu_bar_clock_target: None,
+            menu_bar_circle: true,
+            menu_bar_circle_menu: true,
+            menu_bar_icon: MenuBarIcon::Ring,
+            menu_bar_icon_file: None,
+            menu_bar_icon_animation: true,
             accessory_battery: false,
             weather: true,
             weather_temperature_unit: WeatherTemperatureUnit::Celsius,
@@ -625,6 +655,7 @@ impl Default for Config {
             appearance: Appearance::Auto,
             menu_bar_appearance: None,
             shortcuts_folder: None,
+            search: SearchConfig::default(),
         }
     }
 }
@@ -933,6 +964,26 @@ mod tests {
                     .is_none()
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn menu_bar_extras_start_on_and_keep_saved_choices() -> Result<(), serde_json::Error> {
+        let older: Config = serde_json::from_str("{}")?;
+        assert!(older.menu_bar_circle);
+        assert!(older.menu_bar_circle_menu && older.menu_bar_icon_animation);
+        assert_eq!(older.menu_bar_icon, MenuBarIcon::Ring);
+        let windows: Config = serde_json::from_str(r#"{"menuBarIcon":"windows"}"#)?;
+        assert_eq!(windows.menu_bar_icon, MenuBarIcon::Windows);
+        // A look added by a newer version leaves the ring.
+        let newer: Config = serde_json::from_str(r#"{"menuBarIcon":"star"}"#)?;
+        assert_eq!(newer.menu_bar_icon, MenuBarIcon::Ring);
+        let blank: Config = serde_json::from_str(r#"{"menuBarIconFile":"  "}"#)?;
+        assert_eq!(blank.sanitized().menu_bar_icon_file, None);
+        let chosen: Config = serde_json::from_str(r#"{"menuBarCircle":false}"#)?;
+        assert!(!chosen.menu_bar_circle);
+        let saved: Config = serde_json::from_str(&serde_json::to_string(&chosen)?)?;
+        assert_eq!(saved, chosen);
         Ok(())
     }
 

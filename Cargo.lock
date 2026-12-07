@@ -2298,6 +2298,7 @@ dependencies = [
  "chrono",
  "muelle-config",
  "muelle-core",
+ "muelle-search",
  "muelle-shell",
  "muelle-weather",
  "png",
@@ -2326,6 +2327,16 @@ name = "muelle-core"
 version = "0.1.32"
 
 [[package]]
+name = "muelle-search"
+version = "0.1.32"
+dependencies = [
+ "muelle-config",
+ "muelle-shell",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "muelle-settings"
 version = "0.1.32"
 dependencies = [
@@ -2350,6 +2361,7 @@ dependencies = [
 name = "muelle-shell"
 version = "0.1.32"
 dependencies = [
+ "muelle-config",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

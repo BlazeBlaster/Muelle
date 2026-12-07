@@ -2,12 +2,12 @@
 //! bubbles) on it.
 
 use anyhow::Result;
-use muelle_config::IslandStyle;
+use muelle_config::{IslandStyle, MenuBarIcon};
 use muelle_shell::{accessories::Kind as AccessoryKind, status::Network, system};
 use std::sync::Arc;
 use windows::{
     Foundation::TimeSpan,
-    UI::Composition::{ContainerVisual, SpriteVisual, VisualCollection},
+    UI::Composition::{CompositionSpriteShape, ContainerVisual, SpriteVisual, VisualCollection},
     Win32::Foundation::RECT,
     core::{Interface, h},
 };
@@ -21,22 +21,119 @@ use crate::{
 };
 
 use super::{
-    Action, HEIGHT, HIT_SLOP, ISLAND_EXPANDED_WIDTH, ITEM_GAP, Island, IslandAction, IslandHit,
-    Look, MONITOR_COLUMN_GAP, MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS,
-    PANEL_SHADOW_MARGIN, SIDE_MARGIN, Span,
+    Action, CIRCLE_GAP, CIRCLE_LINE, HEIGHT, HIT_SLOP, ICON_DIP, ISLAND_EXPANDED_WIDTH, ITEM_GAP,
+    Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP, MONITOR_FONT, MONITOR_TUCK, MenuBar,
+    PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
     controls::{volume_popover_layout, volume_span_under},
-    glyph,
+    glyph, icon_side, icon_time,
     island::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
         draw_bubble_player, draw_bubble_usage, draw_compact_player, draw_compact_usage,
         island_providers, island_surface, panel_span, popup_surface, prepare_bubble_music,
         prepare_notch_music_width, trigger_layout_sized,
     },
-    paint::add_visual,
+    paint::{add_rounded_box, add_visual, retained_rounded_box, rgba},
+    pressed_fill,
     window::{HitZones, set_hit_zones},
 };
 
 impl MenuBar {
+    /// The icon before the app's name, `side` pixels square, as it is while
+    /// its menu is `open` or closed; if it `moves`, it gets there from the
+    /// other state. The ring fills, Windows' squares turn, and all dip.
+    fn menu_icon(
+        &self,
+        gfx: &Gfx,
+        look: &Look,
+        shown: MenuBarIcon,
+        side: f32,
+        open: bool,
+        moves: bool,
+    ) -> Result<ContainerVisual> {
+        let c = &gfx.compositor;
+        let scale = look.scale;
+        let ink = if look.light {
+            rgba(0, 0, 0, 220)
+        } else {
+            rgba(255, 255, 255, 240)
+        };
+        let middle = Vector3::new(side / 2.0, side / 2.0, 0.0);
+        let icon = c.CreateContainerVisual()?;
+        icon.SetSize(Vector2::new(side, side))?;
+        icon.SetCenterPoint(middle)?;
+        let parts = icon.Children()?;
+        match shown {
+            MenuBarIcon::Windows => {
+                let gap = (SQUARES_GAP * scale).round().max(1.0);
+                let square = ((side - gap) / 2.0).floor();
+                for column in 0..2u8 {
+                    for row in 0..2u8 {
+                        add_rounded_box(
+                            c,
+                            &parts,
+                            f32::from(column) * (square + gap),
+                            f32::from(row) * (square + gap),
+                            square,
+                            square,
+                            0.0,
+                            ink,
+                            None,
+                        )?;
+                    }
+                }
+                // A quarter turn lands on the same squares.
+                if moves {
+                    let turn = c.CreateScalarKeyFrameAnimation()?;
+                    turn.InsertKeyFrame(0.0, if open { 0.0 } else { 90.0 })?;
+                    turn.InsertKeyFrame(1.0, if open { 90.0 } else { 0.0 })?;
+                    turn.SetDuration(icon_time())?;
+                    icon.StartAnimation(h!("RotationAngleInDegrees"), &turn)?;
+                }
+            }
+            MenuBarIcon::Custom => {
+                if let Some((_, image)) = &self.picture {
+                    let brush = gfx.icon_brush(image, side as u32)?;
+                    add_visual(c, &parts, &brush.cast()?, 0.0, 0.0, side, side)?;
+                }
+            }
+            MenuBarIcon::Ring => {
+                let line = CIRCLE_LINE * scale;
+                let (ring, outline) = retained_rounded_box(
+                    c,
+                    &parts,
+                    0.0,
+                    0.0,
+                    side,
+                    side,
+                    side / 2.0,
+                    rgba(0, 0, 0, 0),
+                    Some(ink),
+                )?;
+                // A line thicker than a border's, kept inside the circle.
+                outline.SetOffset(Vector2::new(line / 2.0, line / 2.0))?;
+                outline.SetSize(Vector2::new(side - line, side - line))?;
+                outline.SetCornerRadius(Vector2::new((side - line) / 2.0, (side - line) / 2.0))?;
+                ring.Shapes()?
+                    .GetAt(0)?
+                    .cast::<CompositionSpriteShape>()?
+                    .SetStrokeThickness(line)?;
+                // Solid while open: a disc that grows from its middle.
+                let (disc, _) =
+                    retained_rounded_box(c, &parts, 0.0, 0.0, side, side, side / 2.0, ink, None)?;
+                disc.SetCenterPoint(middle)?;
+                let rest = if open { 1.0 } else { 0.0 };
+                disc.SetScale(Vector3::new(rest, rest, 1.0))?;
+                if moves {
+                    animate_scale(c, &disc.cast()?, &[(0.0, 1.0 - rest), (1.0, rest)])?;
+                }
+            }
+        }
+        if moves {
+            animate_scale(c, &icon.cast()?, &[(0.0, 1.0), (0.4, ICON_DIP), (1.0, 1.0)])?;
+        }
+        Ok(icon)
+    }
+
     pub(super) fn build(&mut self, gfx: &Gfx, look: &Look) -> Result<()> {
         self.music_bars.clear();
         let c = &gfx.compositor;
@@ -98,6 +195,48 @@ impl MenuBar {
         self.zones.clear();
         let mut left_end = px(SIDE_MARGIN);
         let slop = px(HIT_SLOP);
+        // The right edge of the icon, while it shows.
+        let mut icon_end = None;
+        self.icon_center = None;
+        if look.widgets.circle {
+            let shown = if look.widgets.icon == MenuBarIcon::Custom && self.picture.is_none() {
+                MenuBarIcon::Ring
+            } else {
+                look.widgets.icon
+            };
+            let side = px(icon_side(shown));
+            if look.held == Some(Action::SystemMenu) {
+                let inset = px(8.0);
+                add_rounded_box(
+                    c,
+                    &layers,
+                    left_end - inset,
+                    px(3.0),
+                    side + inset * 2.0,
+                    height - px(6.0),
+                    (height - px(6.0)) / 2.0,
+                    pressed_fill(look.light),
+                    None,
+                )?;
+            }
+            let open = look.held == Some(Action::SystemMenu);
+            let was_open = self
+                .look
+                .as_ref()
+                .is_some_and(|old| old.held == Some(Action::SystemMenu));
+            let moves =
+                open != was_open && look.widgets.icon_animation && system::animations_enabled();
+            let top = ((height - side) / 2.0).round();
+            let icon = self.menu_icon(gfx, look, shown, side, open, moves)?;
+            icon.SetOffset(Vector3::new(left_end, top, 0.0))?;
+            layers.InsertAtTop(&icon)?;
+            self.icon_center = Some((left_end + side / 2.0, top + side / 2.0));
+            left_end += side;
+            icon_end = Some(left_end);
+            if !look.app_name.is_empty() {
+                left_end += px(CIRCLE_GAP);
+            }
+        }
         if !look.app_name.is_empty() {
             let name = gfx.text_brush_fitted(
                 &look.app_name,
@@ -107,7 +246,7 @@ impl MenuBar {
                 ink,
                 px(220.0).min(width * 0.22),
             )?;
-            let visual = place(&layers, &name, px(SIDE_MARGIN))?;
+            let visual = place(&layers, &name, left_end)?;
             if look.dim_app {
                 visual.SetOpacity(0.45)?;
             }
@@ -294,6 +433,12 @@ impl MenuBar {
                 self.zones.push((left - slop, zone_right + slop, *action));
             }
             right = left - px(ITEM_GAP);
+        }
+
+        // From the screen's edge, as macOS's Apple menu, so a flick of the
+        // pointer into the corner finds it.
+        if let Some(end) = icon_end.filter(|_| look.widgets.circle_menu) {
+            self.zones.push((0.0, end + slop, Action::SystemMenu));
         }
 
         self.island_hits.clear();
