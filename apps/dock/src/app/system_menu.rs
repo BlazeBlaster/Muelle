@@ -313,7 +313,12 @@ pub(crate) fn show(request: Request, owner: HWND) -> Option<Outside> {
     match below(&main_items(front_name, &user))? {
         ABOUT => return open("ms-settings:about"),
         WINDOWS_SETTINGS => return open("ms-settings:"),
-        MUELLE_SETTINGS => return Some(Outside::OpenSettings),
+        MUELLE_SETTINGS => {
+            return Some(Outside::OpenSettings {
+                weather: false,
+                point: anchor,
+            });
+        }
         STORE => return open("ms-windows-store:"),
         TASK_MANAGER => return open("taskmgr.exe"),
         RECENT => {

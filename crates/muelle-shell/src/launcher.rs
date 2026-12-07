@@ -1,4 +1,6 @@
 mod flyouts;
+mod panels;
+pub use panels::{Origin, follow_panel};
 
 use std::{
     sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, Ordering},
@@ -86,6 +88,32 @@ pub fn open_as_admin(id: &str) -> Result<(), LaunchError> {
 }
 
 fn shell_execute(verb: PCWSTR, id: &str, arguments: Option<&str>) -> Result<(), LaunchError> {
+    shell_execute_from(verb, id, arguments, HWND::default())
+}
+
+/// Give Windows the actual caller without moving a window it already owns.
+pub fn open_from(id: &str, origin: Origin) -> Result<(), LaunchError> {
+    if is_file_explorer(id)
+        && crate::file_manager::is_replaced()
+        && shell_execute_from(
+            PCWSTR::null(),
+            crate::file_manager::THIS_PC,
+            None,
+            origin.window(),
+        )
+        .is_ok()
+    {
+        return Ok(());
+    }
+    shell_execute_from(PCWSTR::null(), id, None, origin.window())
+}
+
+fn shell_execute_from(
+    verb: PCWSTR,
+    id: &str,
+    arguments: Option<&str>,
+    owner: HWND,
+) -> Result<(), LaunchError> {
     // Launches normally run in Muelle's shell worker/helper. Dismiss a shell
     // panel before asking the new process for focus, just as a taskbar click does.
     if let Some(panel) = flyouts::foreground() {
@@ -122,6 +150,7 @@ fn shell_execute(verb: PCWSTR, id: &str, arguments: Option<&str>) -> Result<(), 
         .map(HSTRING::from);
     let mut request = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        hwnd: owner,
         // A disposable caller must finish activation (including DDE) before
         // its thread exits. This does not wait for the launched app to close.
         // SEE_MASK_FLAG_NO_UI suppresses shell error dialogs without hiding UAC prompts.
@@ -260,6 +289,33 @@ pub fn open_quick_settings() {
     tap(&[VK_LWIN, VK_A]);
 }
 
+/// Native panels retain their controls; only a newly opened panel is anchored.
+pub fn open_quick_settings_from(origin: Origin) {
+    panels::arm(origin);
+    open_quick_settings();
+}
+
+pub fn open_notifications_from(origin: Origin) {
+    panels::arm(origin);
+    open_notifications();
+}
+
+pub fn open_network_list_from(origin: Origin) {
+    panels::arm(origin);
+    if open_from("ms-availablenetworks:", origin).is_err() {
+        open_quick_settings();
+    }
+}
+
+pub fn open_sound_from(origin: Origin) {
+    if crate::system::is_windows_11() {
+        panels::arm(origin);
+        open_sound();
+    } else {
+        let _ = open_from("ms-settings:sound", origin);
+    }
+}
+
 /// Opens the notification center and calendar: Win+N on Windows 11. Windows
 /// 10 keeps notifications in the Action Center, which is Win+A there.
 pub fn open_notifications() {
@@ -342,12 +398,6 @@ const HIDDEN_ICONS_INSET: i32 = 12;
 const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(200);
 /// Then it fades in where it stays, over the end of that slide.
 const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(120);
-/// The hidden-icons flyout: Windows 11, then Windows 10.
-const OVERFLOW_CLASSES: [PCWSTR; 2] = [
-    w!("TopLevelWindowForOverflowXamlIsland"),
-    w!("NotifyIconOverflowWindow"),
-];
-
 /// The notification area's hidden icons, the taskbar's "^" button: Win+B
 /// moves the focus to that button and Space opens it. Not Enter: the button
 /// opens on Enter's key-down, the flyout then puts the focus on its first
@@ -384,7 +434,12 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
     }
     // Win+B gives the hidden taskbar the focus on purpose: the dock must
     // leave it there until Enter has opened the flyout.
-    OPENING_HIDDEN_ICONS.store(true, Ordering::Relaxed);
+    // Publish the new anchor before Win+B can generate show/location events.
+    HELD_FLYOUT.store(0, Ordering::Relaxed);
+    HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
+    CLOSING_FLYOUT.store(false, Ordering::Relaxed);
+    FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
+    OPENING_HIDDEN_ICONS.store(true, Ordering::Release);
     tap(&[VK_LWIN, VK_B]);
     let pressed = Instant::now();
     // The rest waits on its own short-lived thread so the dock never sleeps.
@@ -400,16 +455,8 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
             std::thread::sleep(Duration::from_millis(10));
         }
         std::thread::sleep(HIDDEN_ICONS_DELAY.saturating_sub(pressed.elapsed()));
-        // Windows may reuse the last flyout's window: it is new again.
-        HELD_FLYOUT.store(0, Ordering::Relaxed);
-        HELD_ANCHOR.store(pack(anchor), Ordering::Relaxed);
-        CLOSING_FLYOUT.store(false, Ordering::Relaxed);
-        FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
-        // A flyout window Windows kept from the last opening shows again
-        // with its first frame at the bottom: invisible before it shows.
-        if let Some(flyout) = overflow_window() {
-            veil(flyout);
-        }
+        // The show event identifies the actual instance. A retained, hidden
+        // panel from another display must not take ownership of the veil.
         tap(&[VK_SPACE]);
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
         let mut appeared = None;
@@ -470,7 +517,7 @@ fn unpack(packed: i64) -> (i32, i32) {
 /// window.
 pub fn follow_hidden_icons(window: HWND) {
     let held = HELD_FLYOUT.load(Ordering::Relaxed);
-    if held == 0 && OPENING_HIDDEN_ICONS.load(Ordering::Relaxed) && is_overflow(window) {
+    if held == 0 && OPENING_HIDDEN_ICONS.load(Ordering::Acquire) && is_overflow(window) {
         // Just opened: out of sight before it draws its first frame at the
         // bottom of the screen, and under the arrow at once.
         veil(window);
@@ -626,6 +673,7 @@ static OVERFLOW_OPEN_AT_PRESS: AtomicBool = AtomicBool::new(false);
 
 /// Call on mouse-button down over the menu bar, before its click.
 pub fn note_menu_bar_press() {
+    panels::cancel();
     OVERFLOW_OPEN_AT_PRESS.store(open_overflow().is_some(), Ordering::Relaxed);
 }
 
@@ -703,21 +751,35 @@ fn unveil() {
 
 /// The hidden-icons flyout, if it is open.
 fn open_overflow() -> Option<HWND> {
-    // SAFETY: Read-only check of a window that may be gone.
-    overflow_window().filter(|&window| unsafe { IsWindowVisible(window) }.as_bool())
-}
-
-/// The hidden-icons flyout's window, open or not.
-fn overflow_window() -> Option<HWND> {
-    OVERFLOW_CLASSES.iter().find_map(|&class| {
-        // SAFETY: Read-only window lookup.
-        unsafe { FindWindowW(class, None) }.ok()
-    })
+    let held = HWND(HELD_FLYOUT.load(Ordering::Relaxed) as *mut _);
+    if !held.0.is_null() && unsafe { IsWindowVisible(held) }.as_bool() && is_overflow(held) {
+        return Some(held);
+    }
+    // FindWindow returns only the first instance, which can be a hidden panel
+    // retained for another monitor. Select the visible instance instead.
+    unsafe extern "system" fn find(window: HWND, data: LPARAM) -> windows::core::BOOL {
+        if unsafe { IsWindowVisible(window) }.as_bool() && is_overflow(window) {
+            unsafe {
+                *(data.0 as *mut HWND) = window;
+            }
+            return windows::core::BOOL(0);
+        }
+        windows::core::BOOL(1)
+    }
+    let mut found = HWND::default();
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::EnumWindows(
+            Some(find),
+            LPARAM((&raw mut found) as isize),
+        );
+    }
+    (!found.0.is_null()).then_some(found)
 }
 
 /// Moves `flyout` (keeping its size) so it hangs centred under `anchor`,
 /// inside the display of that menu bar. Does nothing once it is there.
 fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
+    let _dpi = panels::PhysicalCoordinates::new();
     // The bar's last row of pixels: `top` is its bottom edge.
     let Some(monitor) = crate::system::monitor_at(POINT {
         x: center,
@@ -738,11 +800,12 @@ fn keep_under(flyout: HWND, (center, top): (i32, i32)) {
     } else {
         0
     };
-    let top = top - inset;
     let screen = monitor.screen;
-    let left = (center - width / 2).clamp(
-        screen.left + HIDDEN_ICONS_MARGIN,
-        (screen.right - HIDDEN_ICONS_MARGIN - width).max(screen.left),
+    let (left, top) = panels::position(
+        screen,
+        (width, rect.bottom - rect.top),
+        (center, top - inset),
+        HIDDEN_ICONS_MARGIN,
     );
     if (rect.left, rect.top) == (left, top) {
         return;

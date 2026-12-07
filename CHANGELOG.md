@@ -31,6 +31,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   menu springs out of it. Settings → Menu bar can switch the ring for Windows'
   logo or a picture of your own (PNG, ICO, JPG or BMP; square, 32 to 1024
   pixels, up to 1 MB), turn the menu or the movement off, or remove the circle.
+- Menu-bar system panels receive the clicked display's origin (#145); new
+  supported native flyouts are anchored there, while existing windows keep their
+  position. New Muelle Settings windows open on the requesting display. Fixed
+  early/stale anchoring and hidden-instance selection in the `^` flyout.
+
 - Fixed weather remaining on “Checking weather…” after startup: the glass
   recovery timer shared the weather timer's ID and intercepted its updates.
 
@@ -77,6 +82,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   anillo por el logotipo de Windows o por una imagen propia (PNG, ICO, JPG o BMP;
   cuadrada, de 32 a 1024 píxeles, de hasta 1 MB), desactivar el menú o el
   movimiento, o quitar el círculo.
+- Los paneles del sistema reciben la pantalla del clic en la barra superior
+  (#145); los paneles nativos nuevos compatibles se colocan allí y las ventanas
+  existentes conservan su posición. Ajustes de Muelle se abre en la pantalla de
+  origen. Corregidos el anclaje anticipado y la selección de paneles ocultos de `^`.
+
 - Corregido el clima atascado en «Consultando clima…» tras arrancar: el
   temporizador del cristal compartía el identificador del clima e interceptaba sus avisos.
 

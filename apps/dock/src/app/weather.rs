@@ -594,7 +594,14 @@ impl App {
             return Ok(None);
         }
         if event == 2 && self.config.weather_coordinates().is_none() {
-            return Ok(Some(Outside::OpenWeatherSettings));
+            let rect = card.key.placement.bounds;
+            return Ok(Some(Outside::OpenSettings {
+                weather: true,
+                point: POINT {
+                    x: rect.left + (rect.right - rect.left) / 2,
+                    y: rect.top,
+                },
+            }));
         }
         if event == 2 && menu::needs_native_menu() {
             return self.accessible_weather_menu();
@@ -638,11 +645,18 @@ impl App {
             look: card.key.look,
         })))
     }
-    pub(super) fn weather_command(&mut self, command: u32) -> Result<Option<Outside>> {
+    pub(super) fn weather_command(
+        &mut self,
+        command: u32,
+        point: POINT,
+    ) -> Result<Option<Outside>> {
         Ok(match command {
             SOURCE => Some(Outside::Open(muelle_weather::ATTRIBUTION_URL.into())),
             MET_SOURCE => Some(Outside::Open(muelle_weather::MET_ATTRIBUTION_URL.into())),
-            SETTINGS => Some(Outside::OpenWeatherSettings),
+            SETTINGS => Some(Outside::OpenSettings {
+                weather: true,
+                point,
+            }),
             DISABLE => {
                 disable_weather(&muelle_config::default_path())?;
                 self.config.weather = false;

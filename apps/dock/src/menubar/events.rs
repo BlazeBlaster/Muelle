@@ -301,6 +301,11 @@ impl MenuBar {
                 self.bounds.bottom,
             )
         });
+        let origin = launcher::Origin {
+            hwnd: self.hwnd.0 as isize,
+            x: anchor.0,
+            y: anchor.1,
+        };
         match hit.map(|(_, _, action)| *action) {
             Some(Action::TrayIcon(id)) => {
                 if let Some(tray) = &self.tray {
@@ -310,19 +315,23 @@ impl MenuBar {
             Some(Action::AccessoryIndicator) => {}
             // The dock opens it: it knows the apps that are running.
             Some(Action::SystemMenu) => {}
-            Some(Action::QuickSettings) => launcher::open_quick_settings(),
-            Some(Action::Notifications) => launcher::open_notifications(),
+            Some(Action::QuickSettings) => launcher::open_quick_settings_from(origin),
+            Some(Action::Notifications) => launcher::open_notifications_from(origin),
             Some(Action::Clock) => match &self.clock_target {
                 // A target that no longer opens (an uninstalled app) falls
                 // back to what the clock always opened.
-                Some(target) if launcher::open(target).is_ok() => {}
-                _ => launcher::open_notifications(),
+                Some(target) if launcher::open_from(target, origin).is_ok() => {}
+                _ => launcher::open_notifications_from(origin),
             },
-            Some(Action::Power) => launcher::open_power_settings(),
-            Some(Action::Network) => launcher::open_network_list(),
+            Some(Action::Power) => {
+                let _ = launcher::open_from("ms-settings:powersleep", origin);
+            }
+            Some(Action::Network) => launcher::open_network_list_from(origin),
             // Without an output device there is nothing to slide: Windows'
             // own sound page says why.
-            Some(Action::Sound) if self.status.volume.is_none() => launcher::open_sound(),
+            Some(Action::Sound) if self.status.volume.is_none() => {
+                launcher::open_sound_from(origin)
+            }
             Some(Action::Sound) => {
                 if !volume_was_open {
                     self.open_volume_panel(gfx)?;
@@ -331,18 +340,20 @@ impl MenuBar {
             Some(Action::Search) => crate::search_worker::open(),
             Some(Action::TaskView) => launcher::open_task_view(),
             Some(Action::Widgets) => launcher::open_widgets(),
-            Some(Action::Bluetooth) => launcher::open_bluetooth(),
+            Some(Action::Bluetooth) => {
+                let _ = launcher::open_from("ms-settings:bluetooth", origin);
+            }
             Some(Action::SystemMonitor) => {
-                let _ = launcher::open("taskmgr.exe");
+                let _ = launcher::open_from("taskmgr.exe", origin);
             }
             Some(Action::HiddenIcons) => launcher::toggle_hidden_icons(anchor),
             Some(Action::InputLanguage) => {} // Opened outside the app borrow.
             // Windows' own pages list which apps use each device.
             Some(Action::Microphone) => {
-                let _ = launcher::open("ms-settings:privacy-microphone");
+                let _ = launcher::open_from("ms-settings:privacy-microphone", origin);
             }
             Some(Action::Camera) => {
-                let _ = launcher::open("ms-settings:privacy-webcam");
+                let _ = launcher::open_from("ms-settings:privacy-webcam", origin);
             }
             None => {}
         }

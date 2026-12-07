@@ -2,6 +2,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const WEATHER_ARG: &str = "--weather";
+/// Captured by the click, before the shell queue or process startup can lag.
+pub fn display_point(args: &[String]) -> Option<(i32, i32)> {
+    let value = args
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--display-point="))?;
+    let (x, y) = value.split_once(',')?;
+    Some((x.parse().ok()?, y.parse().ok()?))
+}
 pub const EVENT: &str = "settings-navigation";
 
 pub struct Navigation(AtomicBool);
@@ -28,6 +36,21 @@ pub fn settings_target(navigation: tauri::State<'_, Navigation>) -> Option<&'sta
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn display_point_preserves_signed_physical_coordinates_and_rejects_bad_arguments() {
+        assert_eq!(
+            display_point(&["--weather".into(), "--display-point=-1050,-200".into()]),
+            Some((-1050, -200))
+        );
+        for value in [
+            "--weather",
+            "--display-point=10",
+            "--display-point=10,20,30",
+            "--display-point=2147483648,0",
+        ] {
+            assert_eq!(display_point(&[value.into()]), None);
+        }
+    }
 
     #[test]
     fn navigation_survives_window_startup_and_is_consumed_once() {
