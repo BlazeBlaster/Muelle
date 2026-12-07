@@ -207,6 +207,15 @@ fn native_window_display_changes_are_coalesced_and_minimized_windows_keep_their_
         assert!(app.flush_display_apps());
         assert_eq!(app.display_apps.screens.get(&raw), Some(display));
         assert!(!app.flush_display_apps());
+        // A move reported while the app state was busy is kept, not dropped:
+        // the next flush corrects the stale assignment the same way.
+        app.display_apps.screens.insert(raw, screen(500_000));
+        defer_display_app(raw);
+        defer_display_app(0);
+        assert!(app.display_apps.pending.is_empty());
+        assert!(app.flush_display_apps());
+        assert_eq!(app.display_apps.screens.get(&raw), Some(display));
+        assert!(!app.flush_display_apps());
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
         }
