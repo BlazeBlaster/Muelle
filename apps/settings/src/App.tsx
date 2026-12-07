@@ -18,6 +18,7 @@ import {
   type WindowsPreferences,
   ICON_SIZE,
   DOCK_EDGE_GAP,
+  DOCK_WINDOW_GAP,
   MAX_MAGNIFIED_SIZE,
   checkUpdate,
   defaultConfig,
@@ -497,6 +498,11 @@ export function App() {
                   <Slider label={t.dockEdgeGap} value={config.dockEdgeGap ?? 8}
                     min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
                     onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
+                </Row>
+                <Row label={t.dockWindowGap}>
+                  <Slider label={t.dockWindowGap} value={config.dockWindowGap ?? 8}
+                    min={DOCK_WINDOW_GAP.min} max={DOCK_WINDOW_GAP.max}
+                    onChange={(dockWindowGap) => update({ dockWindowGap })} />
                 </Row>
                 <Row label={t.size}>
                   <Slider

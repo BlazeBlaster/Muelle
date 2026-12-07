@@ -256,6 +256,7 @@ impl App {
         let edge = self.position();
         let key = StageKey {
             edge_gap: self.config.dock_edge_gap,
+            window_gap: self.config.dock_window_gap,
             screen: monitor.screen,
             edge,
             top_inset: self.menu_bar_inset(monitor.screen, edge),
@@ -337,7 +338,7 @@ impl App {
         let strip = if self.config.hides_automatically() {
             0
         } else {
-            (dock.height + margin + px(FLOAT_MARGIN)) as i32
+            (dock.height + margin + px(key.window_gap as f32)) as i32
         };
         let (box_width, box_height) = if edge.is_vertical() {
             (dock.height, dock.width)

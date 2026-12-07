@@ -175,8 +175,7 @@ const ATTENTION_HOPS: f32 = 3.0;
 const RUNNING_LAUNCH_HOPS: f32 = 2.0;
 
 // Dimensions are in logical pixels and are multiplied by the display scale.
-/// Gap between the dock and the bottom screen edge, and between the dock and
-/// maximized windows.
+/// Space kept at both ends of the dock along its screen edge.
 const FLOAT_MARGIN: f32 = 8.0;
 const SHADOW_ROOM: f32 = 44.0;
 const LABEL_ROOM: f32 = 60.0;
@@ -572,6 +571,7 @@ struct Bounce {
 #[derive(PartialEq)]
 struct StageKey {
     edge_gap: u32,
+    window_gap: u32,
     screen: RECT,
     /// The screen edge the dock sits on.
     edge: DockEdge,

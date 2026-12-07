@@ -9,6 +9,7 @@
   "dockMonitorPrimary": "প্রধান",
   "dockMonitorDisconnected": "নির্বাচিত ডিসপ্লে (বিচ্ছিন্ন)",
   "dockEdgeGap": "প্রান্ত থেকে দূরত্ব",
+  "dockWindowGap": "উইন্ডো থেকে দূরত্ব",
   "dock": "ডক",
   "dockDensity": "ব্যবধান",
   "dockDensityCompact": "সংকুচিত",

@@ -63,6 +63,8 @@ export interface Config {
   dockAllDisplays?: boolean;
   dockApps?: DockApps;
   dockEdgeGap: number;
+  /** Space between the dock and maximized windows; 0 lets them touch. */
+  dockWindowGap?: number;
   dockDensity: DockDensity;
   dockAutoHideSpeed: DockAutoHideSpeed;
   showStart: boolean;
@@ -121,6 +123,7 @@ export interface Config {
 
 export const ICON_SIZE = { min: 24, max: 96 } as const;
 export const DOCK_EDGE_GAP = { min: 0, max: 32 } as const;
+export const DOCK_WINDOW_GAP = { min: 0, max: 32 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
 
 export const loadConfig = () => invoke<Config>("get_config");

@@ -9,6 +9,7 @@
   "dockMonitorPrimary": "الرئيسية",
   "dockMonitorDisconnected": "الشاشة المحددة (غير متصلة)",
   "dockEdgeGap": "المسافة من الحافة",
+  "dockWindowGap": "المسافة من النوافذ",
   "dock": "Dock",
   "dockDensity": "التباعد",
   "dockDensityCompact": "مضغوط",
