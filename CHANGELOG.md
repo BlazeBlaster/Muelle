@@ -16,6 +16,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   dictionary is added. It follows the dock's theme and language, and Settings →
   Search configures it. Turn it off there to get Windows Search back. The search
   process gives its memory back a few seconds after its window closes.
+- As in Spotlight, the search window completes what is typed with the selected
+  result, narrows to apps, documents, folders or settings with chips or Ctrl+1
+  to Ctrl+4, and shows quick keys: what to type to reach a result.
+- Settings → Search → Search appearance sets the search window's theme (the
+  dock's, Windows', light or dark), its glass effect, background opacity and
+  corner roundness.
 - A hollow circle now comes before the app's name in the menu bar. Pressing it
   opens a menu like macOS's Apple menu: about this PC, settings, the Microsoft
   Store, recent apps, Force Quit, Task Manager, sleep, restart, shut down, lock

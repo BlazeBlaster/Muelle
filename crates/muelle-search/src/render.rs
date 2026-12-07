@@ -2,26 +2,28 @@
 
 use std::collections::HashMap;
 
+use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_HWND_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1SolidColorBrush,
+    D2D1_ROUNDED_RECT, ID2D1Bitmap, ID2D1RenderTarget, ID2D1SolidColorBrush,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
     DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_FONT_WEIGHT_LIGHT,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_HIT_TEST_METRICS,
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
-    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TRIMMING,
-    DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory,
-    IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+    DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::System::WinRT::{
+    CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
+};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{PCWSTR, Result, w};
 use windows_numerics::Vector2;
@@ -30,16 +32,23 @@ use crate::dictionary::{Definition, part_name};
 use crate::icons::Icon;
 use crate::search::{Kind, Row};
 use crate::strings::Strings;
+use crate::surface::Surface;
 use crate::textfield::TextField;
 
 /// All sizes are in device independent pixels.
-const BAR_HEIGHT: f32 = 64.0;
+const BAR_HEIGHT: f32 = 56.0;
+/// The row of category chips under the search bar.
+const CHIPS_HEIGHT: f32 = 36.0;
+const CHIP_HEIGHT: f32 = 22.0;
+const CHIP_LEFT: f32 = 14.0;
+const CHIP_GAP: f32 = 6.0;
+const CHIP_PADDING: f32 = 11.0;
 const HEADER_HEIGHT: f32 = 26.0;
 const ROW_HEIGHT: f32 = 46.0;
 const COMPACT_ROW_HEIGHT: f32 = 34.0;
 const BOTTOM_PADDING: f32 = 8.0;
 /// Space under the search bar when there are no section headings.
-const TOP_PADDING: f32 = 8.0;
+const TOP_PADDING: f32 = 2.0;
 const TEXT_LEFT: f32 = 58.0;
 const MARGIN_RIGHT: f32 = 20.0;
 /// Space above and below the text of a full definition.
@@ -60,6 +69,8 @@ pub struct Look {
     pub translucent: bool,
     /// Background opacity when translucent, from 0 to 1.
     pub opacity: f32,
+    /// Radius of the window's corners.
+    pub corners: f32,
     pub accent: (u8, u8, u8),
 }
 
@@ -86,11 +97,15 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// `panel` is the height of a full definition row.
-    pub fn new(rows: &[Row], panel: f32, look: &Look) -> Self {
+    /// `panel` is the height of a full definition row, and `chips` whether the
+    /// category chips are showing.
+    pub fn new(rows: &[Row], panel: f32, chips: bool, look: &Look) -> Self {
         let mut headers = Vec::new();
         let mut tops = Vec::new();
         let mut y = BAR_HEIGHT;
+        if chips {
+            y += CHIPS_HEIGHT;
+        }
         let mut section = "";
         if !look.headers && !rows.is_empty() {
             y += TOP_PADDING;
@@ -132,11 +147,17 @@ pub fn fixed_height(rows: usize, headers: usize, look: &Look) -> f32 {
     } else {
         TOP_PADDING
     };
-    BAR_HEIGHT + rows as f32 * look.row_height() + headings + BOTTOM_PADDING
+    BAR_HEIGHT + CHIPS_HEIGHT + rows as f32 * look.row_height() + headings + BOTTOM_PADDING
 }
 
 pub struct View<'a> {
     pub strings: &'static Strings,
+    /// The category chips, empty when there are none to show.
+    pub chips: &'a [(Kind, &'static str)],
+    /// The category the results are narrowed to.
+    pub only: Option<Kind>,
+    /// Whether the chips show their Ctrl shortcuts.
+    pub hints: bool,
     pub field: &'a TextField,
     pub rows: &'a [Row],
     pub selected: usize,
@@ -165,6 +186,10 @@ struct Palette {
     accent: D2D1_COLOR_F,
     on_accent: D2D1_COLOR_F,
     selection: D2D1_COLOR_F,
+    /// Behind chips and badges.
+    chip: D2D1_COLOR_F,
+    /// The completion in the search bar.
+    faint: D2D1_COLOR_F,
 }
 
 fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
@@ -191,6 +216,8 @@ impl Palette {
                 accent,
                 on_accent,
                 selection: color(r, g, b, 0.6),
+                chip: color(255, 255, 255, 0.10),
+                faint: color(242, 242, 245, 0.42),
             }
         } else {
             Self {
@@ -201,6 +228,8 @@ impl Palette {
                 accent,
                 on_accent,
                 selection: color(r, g, b, 0.28),
+                chip: color(0, 0, 0, 0.07),
+                faint: color(28, 28, 30, 0.42),
             }
         }
     }
@@ -209,6 +238,7 @@ impl Palette {
 struct Formats {
     query: IDWriteTextFormat,
     status: IDWriteTextFormat,
+    chip: IDWriteTextFormat,
     header: IDWriteTextFormat,
     name: IDWriteTextFormat,
     detail: IDWriteTextFormat,
@@ -223,18 +253,22 @@ struct Formats {
     example: IDWriteTextFormat,
 }
 
+/// What one frame draws with.
 struct Target {
-    surface: ID2D1HwndRenderTarget,
+    surface: ID2D1RenderTarget,
     brush: ID2D1SolidColorBrush,
-    /// Icons uploaded to this surface.
+    /// Icons uploaded to the surface's device.
     bitmaps: HashMap<String, ID2D1Bitmap>,
 }
 
 pub struct Renderer {
-    factory: ID2D1Factory,
+    /// The compositor needs it for as long as it is used.
+    _queue: DispatcherQueueController,
     dwrite: IDWriteFactory,
     formats: Formats,
-    target: Option<Target>,
+    surface: Option<Surface>,
+    /// Icons uploaded to `surface`'s device.
+    bitmaps: HashMap<String, ID2D1Bitmap>,
     icons: HashMap<String, Icon>,
     /// The laid out text of the current definition.
     blocks: Vec<Block>,
@@ -243,14 +277,19 @@ pub struct Renderer {
 impl Renderer {
     pub fn new() -> Result<Self> {
         unsafe {
-            let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let queue = CreateDispatcherQueueController(DispatcherQueueOptions {
+                dwSize: size_of::<DispatcherQueueOptions>() as u32,
+                threadType: DQTYPE_THREAD_CURRENT,
+                apartmentType: DQTAT_COM_NONE,
+            })?;
             let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let text = |family: PCWSTR, size: f32, weight: DWRITE_FONT_WEIGHT| {
                 make_format(&dwrite, family, size, weight)
             };
             let formats = Formats {
-                query: text(w!("Segoe UI"), 24.0, DWRITE_FONT_WEIGHT_LIGHT)?,
+                query: text(w!("Segoe UI"), 22.0, DWRITE_FONT_WEIGHT_LIGHT)?,
                 status: text(w!("Segoe UI"), 12.0, DWRITE_FONT_WEIGHT_NORMAL)?,
+                chip: text(w!("Segoe UI"), 11.5, DWRITE_FONT_WEIGHT_NORMAL)?,
                 header: text(w!("Segoe UI"), 11.5, DWRITE_FONT_WEIGHT_SEMI_BOLD)?,
                 name: text(w!("Segoe UI"), 14.5, DWRITE_FONT_WEIGHT_NORMAL)?,
                 detail: text(w!("Segoe UI"), 11.5, DWRITE_FONT_WEIGHT_NORMAL)?,
@@ -270,16 +309,20 @@ impl Renderer {
                 .aside
                 .SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
             formats
+                .chip
+                .SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            formats
                 .glyph
                 .SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             formats
                 .search_glyph
                 .SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             Ok(Self {
-                factory,
+                _queue: queue,
                 dwrite,
                 formats,
-                target: None,
+                surface: None,
+                bitmaps: HashMap::new(),
                 icons: HashMap::new(),
                 blocks: Vec::new(),
             })
@@ -386,21 +429,45 @@ impl Renderer {
         Ok(blocks)
     }
 
+    /// Where each category chip goes.
+    fn chip_areas(&self, chips: &[(Kind, &str)]) -> Vec<D2D_RECT_F> {
+        let top = BAR_HEIGHT + (CHIPS_HEIGHT - CHIP_HEIGHT) / 2.0;
+        let mut left = CHIP_LEFT;
+        chips
+            .iter()
+            .map(|&(_, label)| {
+                let measured = text_width(&self.dwrite, label, &self.formats.chip);
+                let width = measured.unwrap_or(80.0) + 2.0 * CHIP_PADDING;
+                let area = rect(left, top, left + width, top + CHIP_HEIGHT);
+                left += width + CHIP_GAP;
+                area
+            })
+            .collect()
+    }
+
+    /// The chip at a point.
+    pub fn chip_at(&self, chips: &[(Kind, &str)], x: f32, y: f32) -> Option<Kind> {
+        self.chip_areas(chips)
+            .iter()
+            .zip(chips)
+            .find(|(a, _)| x >= a.left && x < a.right && y >= a.top && y < a.bottom)
+            .map(|(_, &(kind, _))| kind)
+    }
+
     pub fn add_icon(&mut self, key: String, icon: Icon) {
         self.icons.insert(key, icon);
     }
 
     pub fn clear_icons(&mut self) {
         self.icons.clear();
-        if let Some(target) = &mut self.target {
-            target.bitmaps.clear();
-        }
+        self.bitmaps.clear();
     }
 
     /// Lets go of the drawing surface and what the graphics device holds for
     /// it; the next paint makes them again. Icons already read are kept.
     pub fn release(&mut self) {
-        self.target = None;
+        self.bitmaps.clear();
+        self.surface = None;
     }
 
     pub fn paint(&mut self, window: HWND, scale: f32, view: &View) {
@@ -409,72 +476,50 @@ impl Renderer {
             if self.try_paint(window, scale, view).is_ok() {
                 return;
             }
-            self.target = None;
+            self.release();
         }
     }
 
     fn try_paint(&mut self, window: HWND, scale: f32, view: &View) -> Result<()> {
         let mut client = RECT::default();
         unsafe { GetClientRect(window, &mut client)? };
-        let size = D2D_SIZE_U {
-            width: (client.right - client.left).max(1) as u32,
-            height: (client.bottom - client.top).max(1) as u32,
+        let size = (
+            (client.right - client.left).max(1),
+            (client.bottom - client.top).max(1),
+        );
+        let chip_areas = self.chip_areas(view.chips);
+        let surface = match &self.surface {
+            Some(surface) => surface,
+            None => self.surface.insert(Surface::new(window)?),
         };
-        if self.target.is_none() {
-            self.target = Some(self.create_target(window, size)?);
-        }
-        let Some(target) = &mut self.target else {
-            return Ok(());
-        };
-        unsafe {
-            let surface = &target.surface;
-            let current = surface.GetPixelSize();
-            if current.width != size.width || current.height != size.height {
-                surface.Resize(&size)?;
-            }
-            surface.SetDpi(96.0 * scale, 96.0 * scale);
-            surface.BeginDraw();
-            let painter = Painter {
-                target,
-                dwrite: &self.dwrite,
-                formats: &self.formats,
-                icons: &self.icons,
-                blocks: &self.blocks,
-                palette: Palette::new(&view.look),
-                look: view.look,
-            };
-            let drawn = painter.draw(view);
-            let ended = target.surface.EndDraw(None, None);
-            drawn.and(ended)
-        }
-    }
-
-    fn create_target(&self, window: HWND, size: D2D_SIZE_U) -> Result<Target> {
-        let properties = D2D1_RENDER_TARGET_PROPERTIES {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        let bitmaps = &mut self.bitmaps;
+        surface.draw(
+            size,
+            scale,
+            view.look.corners,
+            view.look.translucent,
+            |context| {
+                // SAFETY: A brush of the context being drawn on.
+                let brush = unsafe { context.CreateSolidColorBrush(&color(0, 0, 0, 1.0), None)? };
+                let mut target = Target {
+                    surface: context.clone(),
+                    brush,
+                    bitmaps: std::mem::take(bitmaps),
+                };
+                let painter = Painter {
+                    target: &mut target,
+                    dwrite: &self.dwrite,
+                    formats: &self.formats,
+                    icons: &self.icons,
+                    blocks: &self.blocks,
+                    palette: Palette::new(&view.look),
+                    look: view.look,
+                };
+                let drawn = painter.draw(view, &chip_areas);
+                *bitmaps = target.bitmaps;
+                drawn
             },
-            ..Default::default()
-        };
-        let window_properties = D2D1_HWND_RENDER_TARGET_PROPERTIES {
-            hwnd: window,
-            pixelSize: size,
-            ..Default::default()
-        };
-        unsafe {
-            let surface = self
-                .factory
-                .CreateHwndRenderTarget(&properties, &window_properties)?;
-            // ClearType cannot blend onto a translucent background.
-            surface.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            let brush = surface.CreateSolidColorBrush(&color(0, 0, 0, 1.0), None)?;
-            Ok(Target {
-                surface,
-                brush,
-                bitmaps: HashMap::new(),
-            })
-        }
+        )
     }
 }
 
@@ -529,6 +574,44 @@ fn make_paragraph(
             w!("en-us"),
         )
     }
+}
+
+fn text_width(dwrite: &IDWriteFactory, text: &str, format: &IDWriteTextFormat) -> Result<f32> {
+    let text: Vec<u16> = text.encode_utf16().collect();
+    unsafe {
+        let layout = dwrite.CreateTextLayout(&text, format, 10_000.0, ROW_HEIGHT)?;
+        // Measured from the left, whatever the format's alignment.
+        layout.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut metrics)?;
+        Ok(metrics.widthIncludingTrailingWhitespace.ceil())
+    }
+}
+
+/// What follows the typed text in the search bar: the rest of the selected
+/// result's name when it starts that way, and what or which the result is.
+fn completion(typed: &str, row: &Row, strings: &Strings) -> Option<String> {
+    let entry = &row.entry;
+    let about = match entry.kind {
+        Kind::App => strings.application,
+        Kind::Setting => strings.system_settings,
+        Kind::Folder => strings.folders,
+        Kind::File => strings.documents,
+        Kind::Calculator => strings.calculator,
+        Kind::Definition => strings.definition,
+        Kind::Web | Kind::Notice | Kind::FullDefinition | Kind::Url => return None,
+    };
+    let mut name = entry.name.chars();
+    let starts = typed.chars().all(|c| {
+        name.next()
+            .is_some_and(|n| n.to_lowercase().eq(c.to_lowercase()))
+    });
+    Some(if starts {
+        let rest: String = name.collect();
+        format!("{rest}  \u{2014}  {about}")
+    } else {
+        format!("  \u{2014}  {}", entry.name)
+    })
 }
 
 fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
@@ -596,8 +679,50 @@ impl Painter<'_> {
         }
     }
 
-    fn draw(mut self, view: &View) -> Result<()> {
-        unsafe { self.target.surface.Clear(Some(&self.palette.background)) };
+    /// A thin edge, which tells the window apart from what is behind it.
+    fn draw_rim(&self) {
+        // SAFETY: Drawing on the surface of the frame in progress.
+        unsafe {
+            let size = self.target.surface.GetSize();
+            let rim = D2D1_ROUNDED_RECT {
+                rect: rect(
+                    0.5,
+                    0.5,
+                    self.look.width.min(size.width) - 0.5,
+                    size.height - 0.5,
+                ),
+                radiusX: (self.look.corners - 0.5).max(0.0),
+                radiusY: (self.look.corners - 0.5).max(0.0),
+            };
+            self.target.brush.SetColor(&self.palette.line);
+            self.target
+                .surface
+                .DrawRoundedRectangle(&rim, &self.target.brush, 1.0, None);
+        }
+    }
+
+    fn draw_chips(&self, view: &View, areas: &[D2D_RECT_F]) {
+        for (index, (&(kind, label), &area)) in view.chips.iter().zip(areas).enumerate() {
+            let (back, front) = if view.only == Some(kind) {
+                (self.palette.accent, self.palette.on_accent)
+            } else {
+                (self.palette.chip, self.palette.muted)
+            };
+            self.fill(area, CHIP_HEIGHT / 2.0, back);
+            if view.hints {
+                let key = format!("Ctrl {}", index + 1);
+                self.text(&key, &self.formats.chip, area, front);
+            } else {
+                self.text(label, &self.formats.chip, area, front);
+            }
+        }
+    }
+
+    fn draw(mut self, view: &View, chip_areas: &[D2D_RECT_F]) -> Result<()> {
+        unsafe {
+            self.target.surface.Clear(Some(&self.palette.background));
+        }
+        self.draw_rim();
         self.draw_search_bar(view)?;
 
         if view.rows.is_empty() {
@@ -609,7 +734,9 @@ impl Painter<'_> {
             0.0,
             self.palette.line,
         );
-        let layout = Layout::new(view.rows, view.panel_height, &self.look);
+        self.draw_chips(view, chip_areas);
+        let chips = !view.chips.is_empty();
+        let layout = Layout::new(view.rows, view.panel_height, chips, &self.look);
         for &(top, title) in &layout.headers {
             let area = rect(18.0, top + 3.0, self.look.text_right(), top + HEADER_HEIGHT);
             self.text(title, &self.formats.header, area, self.palette.muted);
@@ -624,7 +751,7 @@ impl Painter<'_> {
             let (main, secondary) = if selected && row.entry.kind != Kind::Notice {
                 self.fill(
                     rect(8.0, top, width - 8.0, top + height),
-                    8.0,
+                    12.0,
                     self.palette.accent,
                 );
                 (self.palette.on_accent, self.palette.on_accent)
@@ -639,7 +766,15 @@ impl Painter<'_> {
             if !self.draw_icon(&row.entry.target, icon_area)? {
                 self.text(glyph(row.entry.kind), &self.formats.glyph, icon_area, main);
             }
-            let right = self.look.text_right();
+            let mut right = self.look.text_right();
+            if let Some(badge) = &row.badge {
+                let width = self.text_width(badge, &self.formats.chip)? + 12.0;
+                let middle = top + height / 2.0;
+                let area = rect(right - width, middle - 9.0, right, middle + 9.0);
+                self.fill(area, 5.0, self.palette.chip);
+                self.text(badge, &self.formats.chip, area, secondary);
+                right -= width + 12.0;
+            }
             let name = &row.entry.name;
             let detail = row.entry.detail(view.strings);
             if self.look.compact {
@@ -662,15 +797,7 @@ impl Painter<'_> {
     }
 
     fn text_width(&self, text: &str, format: &IDWriteTextFormat) -> Result<f32> {
-        let text: Vec<u16> = text.encode_utf16().collect();
-        unsafe {
-            let layout = self
-                .dwrite
-                .CreateTextLayout(&text, format, 10_000.0, ROW_HEIGHT)?;
-            let mut metrics = DWRITE_TEXT_METRICS::default();
-            layout.GetMetrics(&mut metrics)?;
-            Ok(metrics.width.ceil())
-        }
+        text_width(self.dwrite, text, format)
     }
 
     fn draw_definition(&self, top: f32, height: f32, scroll: f32, selected: bool) {
@@ -772,7 +899,7 @@ impl Painter<'_> {
             };
             if let Ok(Some((start, end))) = selection {
                 self.fill(
-                    rect(origin + start, 16.0, origin + end, BAR_HEIGHT - 16.0),
+                    rect(origin + start, 13.0, origin + end, BAR_HEIGHT - 13.0),
                     3.0,
                     self.palette.selection,
                 );
@@ -785,6 +912,19 @@ impl Painter<'_> {
                     self.palette.muted,
                 );
             } else {
+                // The completion only makes sense after the last character.
+                let typed = view.field.text();
+                let at_end = scroll == 0.0
+                    && view.field.selection_utf16().is_none()
+                    && view.field.caret_utf16() as usize == typed.encode_utf16().count();
+                let selected = view.rows.get(view.selected).filter(|_| at_end);
+                if let Some(rest) = selected.and_then(|row| completion(&typed, row, view.strings)) {
+                    let after = origin + self.text_width(&typed, &self.formats.query)?;
+                    if after < right {
+                        let area = rect(after, 0.0, right, BAR_HEIGHT);
+                        self.text(&rest, &self.formats.query, area, self.palette.faint);
+                    }
+                }
                 self.target.brush.SetColor(&self.palette.text);
                 self.target.surface.DrawTextLayout(
                     Vector2 { X: origin, Y: 0.0 },
@@ -797,9 +937,9 @@ impl Painter<'_> {
                 self.fill(
                     rect(
                         origin + caret,
-                        17.0,
+                        14.0,
                         origin + caret + 1.5,
-                        BAR_HEIGHT - 17.0,
+                        BAR_HEIGHT - 14.0,
                     ),
                     0.0,
                     self.palette.text,

@@ -324,7 +324,7 @@ mod tests {
             };
 
             let history = Default::default();
-            let rows = crate::search::search(query, &entries, &history, &config, &extras);
+            let rows = crate::search::search(query, &entries, &history, &config, &extras, None);
             println!(
                 "{query:?}: {} rows, top = {:?}, {:?}",
                 rows.len(),

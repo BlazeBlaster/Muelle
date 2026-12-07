@@ -6,15 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use muelle_config::{Appearance, Config, Hotkey, Material, SearchConfig, SearchMonitor};
+use muelle_config::{Appearance, Config, Hotkey, SearchConfig, SearchMonitor, SearchTheme};
 use muelle_shell::power;
 use muelle_shell::search_link;
 use muelle_shell::system::{accent_color, transparency_enabled, uses_light_theme};
 use windows::Win32::Foundation::{HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE,
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmExtendFrameIntoClientArea,
-    DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_DONOTROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
@@ -25,7 +24,6 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
     CreateMutexW, INFINITE, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
-use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
     SetProcessDpiAwarenessContext,
@@ -41,9 +39,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostQuitMessage, RegisterClassW, SC_CLOSE, SC_KEYMENU, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOZORDER, SWP_SHOWWINDOW, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow,
     TranslateMessage, WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_CHAR, WM_CLOSE, WM_DESTROY,
-    WM_DPICHANGED, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_PAINT, WM_SYSCHAR, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    WM_DPICHANGED, WM_ERASEBKGND, WM_HOTKEY, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_PAINT, WM_SYSCHAR, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, Error, Result, w};
 
@@ -57,7 +55,7 @@ use crate::render::{self, Layout, Look, Renderer, View};
 use crate::search::{self, Contents, Entry, Extras, Kind, MAX_ROWS, Query, Row};
 use crate::strings::{self, Strings};
 use crate::textfield::TextField;
-use crate::{hotkey, shell};
+use crate::{dates, hotkey, shell};
 
 const WM_APP_INDEX: u32 = WM_APP + 2;
 const WM_APP_ICON: u32 = WM_APP + 3;
@@ -148,6 +146,8 @@ struct App {
     field: TextField,
     rows: Vec<Row>,
     selected: usize,
+    /// The category the results are narrowed to.
+    only: Option<Kind>,
 
     apps: Vec<Entry>,
     files: Vec<Entry>,
@@ -235,7 +235,7 @@ pub fn run(dock: u32) -> Result<()> {
             return Err(Error::from_thread());
         }
         let window = CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             search_link::SEARCH_WINDOW_CLASS,
             w!("Muelle Search"),
             WS_POPUP,
@@ -309,6 +309,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
         field: TextField::default(),
         rows: Vec::new(),
         selected: 0,
+        only: None,
         apps: index::settings(strings),
         files: Vec::new(),
         indexer,
@@ -348,32 +349,33 @@ fn modified(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-/// How the window looks: the dock's theme, and the user's accent colour for
-/// the selection, as the dock's menus use it. `translucent` says whether the
-/// theme asks for glass until `style_window` reports what Windows allows.
+/// How the window looks: the theme chosen for it or else the dock's, and the
+/// user's accent colour for the selection, as the dock's menus use it.
+/// `translucent` says whether glass is asked for until `style_window` reports
+/// what Windows allows.
 fn look(config: &SearchConfig, appearance: Appearance) -> Look {
     let system_light = uses_light_theme();
-    let theme = muelle_config::resolve(appearance, system_light, transparency_enabled());
-    let opacity = match theme.material {
-        Material::Standard => 0.80,
-        Material::Frosted => 0.88,
-        Material::Clear => 0.55,
-        Material::LiquidGlass => 0.66,
+    let chosen = match config.theme {
+        SearchTheme::Dock => appearance,
+        SearchTheme::Windows => Appearance::Auto,
+        SearchTheme::Light => Appearance::Light,
+        SearchTheme::Dark => Appearance::Dark,
     };
+    let theme = muelle_config::resolve(chosen, system_light, transparency_enabled());
     Look {
         width: config.width as f32,
         compact: config.compact,
         headers: config.headers,
         dark: !theme.light,
-        translucent: theme.glass,
-        opacity,
+        translucent: theme.glass && config.glass,
+        opacity: config.opacity as f32 / 100.0,
+        corners: config.corners as f32,
         accent: accent_color().map_or((10, 132, 255), |[r, g, b]| (r, g, b)),
     }
 }
 
-/// Asks Windows for rounded corners, the theme's title colours and, for glass,
-/// a blurred backdrop. Returns whether the backdrop is showing (it needs
-/// Windows 11 22H2 or later).
+/// Leaves the window's shape to the renderer and, for glass, lets it show the
+/// blurred desktop. Returns whether it can (it needs Windows 11).
 fn style_window(window: HWND, look: Look) -> bool {
     unsafe fn set<T>(
         window: HWND,
@@ -393,22 +395,11 @@ fn style_window(window: HWND, look: Look) -> bool {
     }
     // SAFETY: Attributes of our own window.
     unsafe {
-        set(window, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND);
-        set(window, DWMWA_USE_IMMERSIVE_DARK_MODE, BOOL::from(look.dark));
-        let margins = MARGINS {
-            cxLeftWidth: -1,
-            cxRightWidth: -1,
-            cyTopHeight: -1,
-            cyBottomHeight: -1,
-        };
-        let backdrop = if look.translucent {
-            DWMSBT_TRANSIENTWINDOW
-        } else {
-            DWMSBT_NONE
-        };
-        DwmExtendFrameIntoClientArea(window, &margins).is_ok()
-            && set(window, DWMWA_SYSTEMBACKDROP_TYPE, backdrop)
-            && look.translucent
+        // The renderer rounds the corners and draws the edge itself.
+        set(window, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND);
+        // DWMWA_COLOR_NONE
+        set(window, DWMWA_BORDER_COLOR, 0xffff_fffe_u32);
+        set(window, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true)) && look.translucent
     }
 }
 
@@ -517,6 +508,10 @@ impl App {
     fn run_search(&mut self) {
         let text = self.field.text();
         let query = Query::parse(&text);
+        // A category lasts only as long as the search it narrows.
+        if !matches!(query, Query::General(_)) {
+            self.only = None;
+        }
         // Asking for a definition works even when previews are turned off.
         let define = matches!(query, Query::Define(_));
         let wanted = define || self.config.show_definitions;
@@ -590,7 +585,15 @@ impl App {
             history,
             &self.config,
             &extras,
+            self.only,
         );
+        for row in &mut self.rows {
+            if matches!(row.entry.kind, Kind::File | Kind::Folder)
+                && let Some(note) = dates::describe(&row.entry.target, self.strings)
+            {
+                row.entry = row.entry.clone().with_note(note);
+            }
+        }
         if self.icons_requested.len() > ICON_CACHE_LIMIT {
             self.icons_requested.clear();
             self.renderer.clear_icons();
@@ -626,6 +629,7 @@ impl App {
         if self.dictionary.is_none() {
             self.dictionary = Dictionary::installed();
         }
+        self.only = None;
         if self.config.keep_query {
             self.field.select_all();
         } else {
@@ -686,7 +690,24 @@ impl App {
     }
 
     fn layout(&self) -> Layout {
-        Layout::new(&self.rows, self.panel_height(), &self.look)
+        let chips = !self.chips().is_empty();
+        Layout::new(&self.rows, self.panel_height(), chips, &self.look)
+    }
+
+    /// The category chips, which ordinary searches have.
+    fn chips(&self) -> Vec<(Kind, &'static str)> {
+        match Query::parse(&self.field.text()) {
+            Query::General(_) => search::categories(&self.config, self.strings),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Narrows the results to `kind`, or widens them again if already there.
+    fn narrow(&mut self, kind: Option<Kind>) -> Action {
+        self.only = kind.filter(|&k| self.only != Some(k));
+        self.compose();
+        self.selected = 0;
+        Action::Refresh
     }
 
     fn scroll(&mut self, distance: f32) -> Action {
@@ -705,8 +726,12 @@ impl App {
 
     fn paint(&mut self) {
         let panel_height = self.panel_height();
+        let chips = self.chips();
         let view = View {
             strings: self.strings,
+            chips: &chips,
+            only: self.only,
+            hints: input::control_down(),
             panel_height,
             panel_scroll: self.panel_scroll,
             field: &self.field,
@@ -778,7 +803,21 @@ impl App {
     fn key(&mut self, key: VIRTUAL_KEY) -> Action {
         let control = input::control_down();
         self.caret_visible = true;
+        // Ctrl+1 onwards picks a category, and Ctrl+0 shows everything.
+        if control && let Some(number @ 0..=9) = key.0.checked_sub(u16::from(b'0')) {
+            let chips = self.chips();
+            return match usize::from(number).checked_sub(1) {
+                None => self.narrow(None),
+                Some(index) => match chips.get(index) {
+                    Some(&(kind, _)) => self.narrow(Some(kind)),
+                    None => Action::None,
+                },
+            };
+        }
         match key {
+            // The chips change to show their shortcuts.
+            VK_CONTROL => Action::Redraw,
+            VK_ESCAPE if self.only.is_some() => self.narrow(None),
             VK_ESCAPE if self.field.is_empty() => Action::Hide,
             VK_ESCAPE => {
                 self.field.clear();
@@ -836,6 +875,11 @@ impl App {
     }
 
     fn clicked(&mut self, lparam: LPARAM) -> Action {
+        let x = (lparam.0 as i16) as f32 / self.scale;
+        let y = ((lparam.0 >> 16) as i16) as f32 / self.scale;
+        if let Some(kind) = self.renderer.chip_at(&self.chips(), x, y) {
+            return self.narrow(Some(kind));
+        }
         match self.row_under(lparam) {
             Some(row) => {
                 self.selected = row;
@@ -1127,6 +1171,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             Action::None
         }
         WM_KEYDOWN => with_app(|app| app.key(VIRTUAL_KEY(wparam.0 as u16)))?,
+        WM_KEYUP if wparam.0 == usize::from(VK_CONTROL.0) => Action::Redraw,
         WM_CHAR => with_app(|app| app.character(wparam.0 as u16))?,
         WM_MOUSEMOVE => with_app(|app| app.mouse_moved(lparam))?,
         WM_LBUTTONUP => with_app(|app| app.clicked(lparam))?,

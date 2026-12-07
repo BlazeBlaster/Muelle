@@ -49,6 +49,7 @@ export interface WeatherCity { label: string; latitudeE2: number; longitudeE2: n
 
 export type SearchMonitor = "mouse" | "active" | "primary";
 export type SearchEngine = "google" | "bing" | "duckduckgo" | "brave" | "ecosia" | "startpage" | "custom";
+export type SearchTheme = "dock" | "windows" | "light" | "dark";
 export interface SearchKeyword {
   word: string;
   url: string;
@@ -60,6 +61,10 @@ export interface SearchConfig {
   hotkey: string;
   monitor: SearchMonitor;
   keepQuery: boolean;
+  theme: SearchTheme;
+  glass: boolean;
+  opacity: number;
+  corners: number;
   closeOnBlur: boolean;
   width: number;
   position: number;
@@ -91,6 +96,8 @@ export interface SearchConfig {
 /** The ranges `muelle_config` keeps these settings within. */
 export const SEARCH_LIMITS = {
   width: { min: 520, max: 960 },
+  opacity: { min: 30, max: 95 },
+  corners: { min: 0, max: 28 },
   position: { min: 0, max: 40 },
   maxRows: { min: 4, max: 12 },
   contentResults: { min: 1, max: 6 },

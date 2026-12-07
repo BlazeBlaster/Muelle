@@ -66,6 +66,11 @@ impl History {
         frequency + chosen
     }
 
+    /// Whether `target` is what was last chosen after typing `query`.
+    pub fn chose(&self, query: &str, target: &str) -> bool {
+        self.choices.get(query).is_some_and(|t| t == target)
+    }
+
     pub fn record(&mut self, query: &str, target: &str, now: u64) {
         let clean = |s: &str| s.replace(['\t', '\r', '\n'], " ");
         let target = clean(target);

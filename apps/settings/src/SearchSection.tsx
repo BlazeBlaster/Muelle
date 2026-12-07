@@ -5,6 +5,7 @@ import {
   type SearchKeyword,
   type SearchMonitor,
   type SearchStatus,
+  type SearchTheme,
   SEARCH_LIMITS,
   clearSearchHistory,
   loadSearchStatus,
@@ -149,7 +150,7 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
     : t.searchShortcutHint;
 
   const toggle = (
-    key: "keepQuery" | "closeOnBlur" | "compact" | "headers" | "showApps" | "showSystemSettings" |
+    key: "keepQuery" | "closeOnBlur" | "compact" | "headers" | "glass" | "showApps" | "showSystemSettings" |
       "showFolders" | "showFiles" | "showContents" | "showDefinitions" | "showCalculator" |
       "showAddresses" | "showWebSearch" | "learn" | "hiddenFiles" | "keywordsEnabled",
     label: string,
@@ -234,6 +235,30 @@ export function SearchSection({ t, search, onChange, flush }: SearchSectionProps
       {failed ? <p className="error" role="alert">{t.searchActionError}</p> : null}
       {search.enabled ? (
         <>
+          <Card title={t.searchGroupAppearance}>
+            <Row label={t.searchTheme}>
+              <Select<SearchTheme>
+                label={t.searchTheme}
+                value={search.theme}
+                options={[
+                  { value: "dock", label: t.searchThemeDock },
+                  { value: "windows", label: t.searchThemeWindows },
+                  { value: "light", label: t.searchThemeLight },
+                  { value: "dark", label: t.searchThemeDark },
+                ]}
+                onChange={(theme) => onChange({ theme })}
+              />
+            </Row>
+            {toggle("glass", t.searchGlass, t.searchGlassHint)}
+            <SubRow label={t.searchOpacity} open={search.glass}>
+              <Slider label={t.searchOpacity} value={search.opacity} {...SEARCH_LIMITS.opacity} unit="%"
+                onChange={(opacity) => onChange({ opacity })} />
+            </SubRow>
+            <Row label={t.searchCorners}>
+              <Slider label={t.searchCorners} value={search.corners} {...SEARCH_LIMITS.corners}
+                onChange={(corners) => onChange({ corners })} />
+            </Row>
+          </Card>
           <Card title={t.searchGroupWindow}>
             {toggle("keepQuery", t.searchKeepQuery)}
             {toggle("closeOnBlur", t.searchCloseOnBlur)}

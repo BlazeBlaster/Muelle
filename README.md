@@ -51,7 +51,8 @@
 - A search window, opened with Alt+Space or the menu bar's Search button:
   apps, Windows settings, files by name and by content (through the Windows
   Search index), a calculator, web and keyword searches, and offline
-  definitions. It follows the dock's theme and language; configure it, or turn
+  definitions. Chips, or Ctrl+1 to Ctrl+4, narrow the results to one category.
+  It follows the dock's theme and language; configure it, or turn
   it off, in Settings → Search. Definitions are English only and need the
   [WordNet 3.1](https://wordnet.princeton.edu/) dictionary: from a copy of
   this repository, run `scripts\Get-Dictionary.ps1` once.

@@ -10,6 +10,7 @@
 mod app;
 mod calc;
 mod contents;
+mod dates;
 mod dictionary;
 mod history;
 mod hotkey;
@@ -20,6 +21,7 @@ mod render;
 mod search;
 mod shell;
 mod strings;
+mod surface;
 mod textfield;
 
 pub use app::run;

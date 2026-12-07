@@ -315,10 +315,56 @@ pub struct Extras<'a> {
 pub struct Row {
     pub section: &'static str,
     pub entry: Entry,
+    /// What can be typed to reach this result, shown at its right end.
+    pub badge: Option<String>,
 }
 
 fn row(section: &'static str, entry: Entry) -> Row {
-    Row { section, entry }
+    Row {
+        section,
+        entry,
+        badge: None,
+    }
+}
+
+/// The categories the results can be narrowed to, in the order of their chips
+/// and of Ctrl+1 onwards. Kinds turned off in the settings are left out.
+pub fn categories(config: &SearchConfig, strings: &Strings) -> Vec<(Kind, &'static str)> {
+    [
+        (Kind::App, strings.applications, config.show_apps),
+        (
+            Kind::File,
+            strings.documents,
+            config.show_files || config.show_contents,
+        ),
+        (Kind::Folder, strings.folders, config.show_folders),
+        // This program's own settings can always be found.
+        (Kind::Setting, strings.system_settings, true),
+    ]
+    .into_iter()
+    .filter(|&(.., shown)| shown)
+    .map(|(kind, label, _)| (kind, label))
+    .collect()
+}
+
+/// The longest learned query shown as a badge.
+const MAX_BADGE: usize = 6;
+
+/// The quick key of an entry for `query`: what the user chose it with before,
+/// or else its initials when those are being typed.
+fn badge(query: &str, entry: &Entry, history: &History) -> Option<String> {
+    let length = query.chars().count();
+    if entry.target.is_empty() || query.contains(char::is_whitespace) {
+        return None;
+    }
+    if length <= MAX_BADGE && history.chose(query, &entry.target) {
+        return Some(query.to_string());
+    }
+    let named = matches!(entry.kind, Kind::App | Kind::Setting);
+    (named && length >= 2 && initials_start_with(&entry.words, query)).then(|| {
+        let initials = entry.words.split(' ').filter_map(|w| w.chars().next());
+        initials.take(MAX_BADGE).collect()
+    })
 }
 
 fn notice(section: &'static str, title: impl Into<String>, note: &str) -> Row {
@@ -344,22 +390,107 @@ fn keyword_row(text: &str, keywords: &[SearchKeyword], strings: &Strings) -> Opt
         .search_site_for
         .replace("{site}", keyword.site())
         .replace("{text}", rest);
-    Some(row(strings.quick_search, Entry::new(Kind::Web, title, url)))
+    let mut found = row(strings.quick_search, Entry::new(Kind::Web, title, url));
+    found.badge = Some(keyword.word.clone());
+    Some(found)
 }
 
+/// `only` narrows an ordinary search to one of the `categories`.
 pub fn search<'a>(
     input: &str,
     entries: impl IntoIterator<Item = &'a Entry>,
     history: &History,
     config: &SearchConfig,
     extras: &Extras,
+    only: Option<Kind>,
 ) -> Vec<Row> {
     match Query::parse(input) {
         Query::Empty => Vec::new(),
         Query::Define(word) => definition_results(word, config, extras),
         Query::Contents(text) => content_results(text, extras),
-        Query::General(text) => general_results(text, entries, history, config, extras),
+        Query::General(text) => {
+            let mut rows = match only {
+                Some(kind) => category_results(text, kind, entries, history, config, extras),
+                None => general_results(text, entries, history, config, extras),
+            };
+            let query = text.to_lowercase();
+            for row in &mut rows {
+                if row.badge.is_none() {
+                    row.badge = badge(&query, &row.entry, history);
+                }
+            }
+            rows
+        }
     }
+}
+
+/// The entries that match `query` and that the settings allow, best first.
+fn ranked<'a>(
+    query: &str,
+    entries: impl IntoIterator<Item = &'a Entry>,
+    history: &History,
+    config: &SearchConfig,
+) -> Vec<(i32, &'a Entry)> {
+    let mut matches: Vec<(i32, &Entry)> = entries
+        .into_iter()
+        .filter(|e| match e.kind {
+            Kind::App => config.show_apps,
+            // This program's own settings can always be found.
+            Kind::Setting => config.show_system_settings || !e.target.starts_with("ms-settings:"),
+            Kind::Folder => config.show_folders,
+            Kind::File => config.show_files,
+            _ => true,
+        })
+        .filter_map(|e| total_score(query, e, history).map(|s| (s, e)))
+        .collect();
+    matches.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.lower.cmp(&b.1.lower))
+            .then_with(|| a.1.target.cmp(&b.1.target))
+    });
+    matches
+}
+
+fn category_results<'a>(
+    text: &str,
+    kind: Kind,
+    entries: impl IntoIterator<Item = &'a Entry>,
+    history: &History,
+    config: &SearchConfig,
+    extras: &Extras,
+) -> Vec<Row> {
+    let strings = extras.strings;
+    let section = categories(config, strings)
+        .into_iter()
+        .find(|&(k, _)| k == kind)
+        .map_or(strings.top_hit, |(_, label)| label);
+    let mut rows: Vec<Row> = ranked(&text.to_lowercase(), entries, history, config)
+        .into_iter()
+        .filter(|(_, e)| e.kind == kind)
+        .take(extras.max_rows)
+        .map(|(_, e)| row(section, e.clone()))
+        .collect();
+    // Documents also covers what is found inside them.
+    if kind == Kind::File
+        && config.show_contents
+        && let Contents::Found(files) = extras.contents
+    {
+        let inside: Vec<Row> = files
+            .iter()
+            .filter(|file| {
+                rows.iter()
+                    .all(|r| !r.entry.target.eq_ignore_ascii_case(&file.target))
+            })
+            .take(extras.max_rows.saturating_sub(rows.len()))
+            .map(|file| row(strings.inside_files, file.clone()))
+            .collect();
+        rows.extend(inside);
+    }
+    if rows.is_empty() {
+        let title = strings.no_results.replace("{text}", text);
+        rows.push(notice(section, title, ""));
+    }
+    rows
 }
 
 fn definition_results(word: &str, config: &SearchConfig, extras: &Extras) -> Vec<Row> {
@@ -443,23 +574,7 @@ fn general_results<'a>(
         rows.push(row(strings.website, Entry::new(Kind::Url, text, url)));
     }
 
-    let mut matches: Vec<(i32, &Entry)> = entries
-        .into_iter()
-        .filter(|e| match e.kind {
-            Kind::App => config.show_apps,
-            // This program's own settings can always be found.
-            Kind::Setting => config.show_system_settings || !e.target.starts_with("ms-settings:"),
-            Kind::Folder => config.show_folders,
-            Kind::File => config.show_files,
-            _ => true,
-        })
-        .filter_map(|e| total_score(&query, e, history).map(|s| (s, e)))
-        .collect();
-    matches.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| a.1.lower.cmp(&b.1.lower))
-            .then_with(|| a.1.target.cmp(&b.1.target))
-    });
+    let mut matches = ranked(&query, entries, history, config);
 
     let definition = extras
         .definition
@@ -622,7 +737,7 @@ mod tests {
             max_rows: ROWS,
             strings: &crate::strings::ENGLISH,
         };
-        super::search(input, entries, history, config, &extras)
+        super::search(input, entries, history, config, &extras, None)
     }
 
     fn definition() -> Definition {
@@ -864,6 +979,53 @@ mod tests {
         assert_eq!(search("yt ", &[], &history, &config).len(), 1);
         config.keywords_enabled = false;
         assert_eq!(search("yt lofi", &[], &history, &config)[0].section, "Web");
+    }
+
+    #[test]
+    fn narrows_to_a_category() {
+        let entries = [app("Report Maker"), file("C:\\docs\\report.txt")];
+        let history = History::default();
+        let found = Contents::Found(vec![file("C:\\docs\\other.pdf")]);
+        let narrowed = |kind| {
+            let extras = Extras {
+                definition: None,
+                has_dictionary: true,
+                contents: &found,
+                max_rows: ROWS,
+                strings: &crate::strings::ENGLISH,
+            };
+            super::search(
+                "report",
+                &entries,
+                &history,
+                &settings(),
+                &extras,
+                Some(kind),
+            )
+        };
+        let names: Vec<String> = narrowed(Kind::File)
+            .into_iter()
+            .map(|r| r.entry.name)
+            .collect();
+        assert_eq!(names, ["report.txt", "other.pdf"]);
+        let none = narrowed(Kind::Folder);
+        assert_eq!(none.len(), 1);
+        assert_eq!(none[0].entry.kind, Kind::Notice);
+    }
+
+    #[test]
+    fn shows_quick_keys() {
+        let apps = [app("Visual Studio Code")];
+        let mut history = History::default();
+        let key = |text: &str, history: &History| {
+            search(text, &apps, history, &settings())[0].badge.clone()
+        };
+        assert_eq!(key("vs", &history).as_deref(), Some("vsc"));
+        assert_eq!(key("visual", &history), None);
+        history.record("vis", &apps[0].target, 1);
+        assert_eq!(key("vis", &history).as_deref(), Some("vis"));
+        let rows = search("yt cats", &apps, &history, &settings());
+        assert_eq!(rows[0].badge.as_deref(), Some("yt"));
     }
 
     #[test]

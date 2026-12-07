@@ -86,6 +86,12 @@ pub struct Strings {
     pub search_unavailable: &'static str,
     pub search_unavailable_note: &'static str,
 
+    /// Nothing in the chosen category matches.
+    pub no_results: &'static str,
+    /// When a file was changed.
+    pub today: &'static str,
+    pub yesterday: &'static str,
+
     /// Words with the same meaning, under a definition.
     pub similar: &'static str,
     pub noun: &'static str,
@@ -146,6 +152,7 @@ mod tests {
                 (s.no_definition, &["{text}"]),
                 (s.no_files_contain, &["{text}"]),
                 (s.similar, &["{list}"]),
+                (s.no_results, &["{text}"]),
             ] {
                 for placeholder in placeholders {
                     assert!(text.contains(placeholder), "{language:?}: {text}");

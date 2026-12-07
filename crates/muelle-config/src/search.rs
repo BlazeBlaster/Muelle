@@ -135,6 +135,21 @@ impl SearchEngine {
     }
 }
 
+/// Light or dark, for the search window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchTheme {
+    /// Follow Windows' light or dark mode.
+    Windows,
+    Light,
+    Dark,
+    /// The dock's theme. Also what an unknown value from a newer version reads
+    /// as (serde needs this fallback last).
+    #[default]
+    #[serde(other)]
+    Dock,
+}
+
 /// Only web addresses with a place for the search words, so that a search row
 /// can never run a program.
 #[must_use]
@@ -218,6 +233,9 @@ pub const SEARCH_WIDTH_RANGE: (u32, u32) = (520, 960);
 pub const SEARCH_POSITION_RANGE: (u32, u32) = (0, 40);
 pub const SEARCH_ROWS_RANGE: (u32, u32) = (4, 12);
 pub const SEARCH_CONTENT_RESULTS_RANGE: (u32, u32) = (1, 6);
+/// How solid the glass is, in percent.
+pub const SEARCH_OPACITY_RANGE: (u32, u32) = (30, 95);
+pub const SEARCH_CORNERS_RANGE: (u32, u32) = (0, 28);
 const REFRESH_RANGE: (u32, u32) = (1, 120);
 
 /// The search window's settings. Missing fields use their default values.
@@ -233,6 +251,14 @@ pub struct SearchConfig {
     /// Whether the last search is still there when reopened.
     pub keep_query: bool,
     pub close_on_blur: bool,
+
+    pub theme: SearchTheme,
+    /// Whether the blurred desktop shows through. Windows' transparency
+    /// setting can still turn it off.
+    pub glass: bool,
+    pub opacity: u32,
+    /// Radius of the window's corners.
+    pub corners: u32,
 
     pub width: u32,
     pub position: u32,
@@ -278,11 +304,15 @@ impl Default for SearchConfig {
             monitor: SearchMonitor::Mouse,
             keep_query: true,
             close_on_blur: true,
+            theme: SearchTheme::Dock,
+            glass: true,
+            opacity: 80,
+            corners: 20,
             width: 680,
             position: 17,
             max_rows: 10,
             compact: false,
-            headers: true,
+            headers: false,
             show_apps: true,
             show_system_settings: true,
             show_folders: true,
@@ -338,6 +368,8 @@ impl SearchConfig {
         let clamp = |value: u32, (low, high): (u32, u32)| value.clamp(low, high);
         self.hotkey = self.shortcut().describe();
         self.width = clamp(self.width, SEARCH_WIDTH_RANGE);
+        self.opacity = clamp(self.opacity, SEARCH_OPACITY_RANGE);
+        self.corners = clamp(self.corners, SEARCH_CORNERS_RANGE);
         self.position = clamp(self.position, SEARCH_POSITION_RANGE);
         self.max_rows = clamp(self.max_rows, SEARCH_ROWS_RANGE);
         self.content_results = clamp(self.content_results, SEARCH_CONTENT_RESULTS_RANGE);
@@ -405,6 +437,8 @@ mod tests {
             monitor: SearchMonitor::Primary,
             folders: vec!["D:\\Work".into()],
             keywords: Vec::new(),
+            theme: SearchTheme::Light,
+            glass: false,
             ..SearchConfig::default()
         };
         changed.standard_folders.music = false;

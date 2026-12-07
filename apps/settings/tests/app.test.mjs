@@ -37,7 +37,7 @@ const base = {
   pinned: [], recent: [], shortcutsFolder: null,
   search: {
     enabled: true, hotkey: "Alt+Space", monitor: "mouse", keepQuery: true, closeOnBlur: true,
-    width: 680, position: 17, maxRows: 10, compact: false, headers: true,
+    width: 680, position: 17, maxRows: 10, compact: false, headers: false, theme: "dock", glass: true, opacity: 80, corners: 20,
     showApps: true, showSystemSettings: true, showFolders: true, showFiles: true, showContents: true,
     showDefinitions: true, showCalculator: true, showAddresses: true, showWebSearch: true,
     contentResults: 3, learn: true,
