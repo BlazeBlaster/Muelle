@@ -192,8 +192,9 @@ pub(crate) mod glyph {
     pub const SEARCH: char = '\u{E721}';
     pub const TASK_VIEW: char = '\u{E7C4}';
     pub const WIDGETS: char = '\u{F246}';
-    /// The taskbar's "show hidden icons" arrow.
-    pub const HIDDEN_ICONS: char = '\u{E70E}';
+    /// The taskbar's "show hidden icons" arrow, pointing down: the icons open
+    /// below a bar at the top of the screen.
+    pub const HIDDEN_ICONS: char = '\u{E70D}';
     pub const MICROPHONE: char = '\u{E720}';
     pub const CAMERA: char = '\u{E722}';
     pub const MOUSE: char = '\u{E962}';
