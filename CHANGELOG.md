@@ -65,6 +65,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   while the window repaints, now uses a full-resolution copy instead of the
   half-resolution one the animation flies (#138). The copy is compressed
   without loss, about 0.8 MB for a 1080p window.
+- Window moves that arrive while the dock is busy, in bursts when the PC wakes,
+  unlocks or changes displays, are no longer dropped. With Apps shown set to
+  "From the Dock’s display", a window moved to another display then still
+  leaves this dock, and muelle.log gets far fewer "el dock estaba ocupado"
+  lines.
 
 ### Español
 
@@ -121,6 +126,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   copia a resolución completa en lugar de la de media resolución con la que
   vuela la animación (#138). La copia se guarda comprimida sin pérdida, unos
   0,8 MB para una ventana de 1080p.
+- Los movimientos de ventanas que llegan mientras el dock está ocupado, en
+  ráfagas al reanudar, desbloquear o cambiar de pantallas, ya no se descartan.
+  Con Apps que se muestran en "De la pantalla del Dock", una ventana movida a
+  otra pantalla sale de este dock, y muelle.log tiene muchas menos líneas "el
+  dock estaba ocupado".
 
 ## [0.1.32]
 

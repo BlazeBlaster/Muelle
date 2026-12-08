@@ -3,8 +3,26 @@ use super::{App, Entry, Role, window_of};
 use muelle_config::DockApps;
 use muelle_core::layout::ItemKind;
 use muelle_shell::system;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use windows::Win32::Foundation::RECT;
+
+thread_local! {
+    /// Windows that moved while the app state was borrowed (see
+    /// [`defer_display_app`]); the next flush queues them.
+    static DEFERRED: RefCell<HashSet<isize>> = RefCell::new(HashSet::new());
+}
+
+/// Keeps a window move that arrives while the app state is borrowed. Windows
+/// delivers out-of-context window events whenever the UI thread waits inside
+/// one of the app's own calls, and a display change moves every window at
+/// once, so these moves come in bursts. The next flush queues them like any
+/// other move instead of dropping them.
+pub(super) fn defer_display_app(hwnd: isize) {
+    DEFERRED.with(|deferred| {
+        deferred.borrow_mut().insert(hwnd);
+    });
+}
 
 #[derive(Default)]
 pub(super) struct DisplayApps {
@@ -49,6 +67,9 @@ impl App {
     }
 
     pub(super) fn flush_display_apps(&mut self) -> bool {
+        for hwnd in DEFERRED.with(|deferred| std::mem::take(&mut *deferred.borrow_mut())) {
+            self.queue_display_app(hwnd);
+        }
         let mut changed = false;
         for hwnd in self.display_apps.pending.drain() {
             if let Some(screen) = system::window_screen(hwnd)
