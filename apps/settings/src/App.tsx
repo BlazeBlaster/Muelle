@@ -776,7 +776,7 @@ export function App() {
                 <VisualChoices<WindowPreviews>
                   label={t.windowPreviews}
                   hideLabel
-                  value={config.windowPreviews ?? "always"}
+                  value={config.windowPreviews ?? "multiple"}
                   options={[
                     { value: "always", label: t.windowPreviewsAlways, detail: t.windowPreviewsAlwaysHint, preview: <HoverPreview mode="always" wallpaper={wallpaper} /> },
                     { value: "multiple", label: t.windowPreviewsMultiple, detail: t.windowPreviewsMultipleHint, preview: <HoverPreview mode="multiple" wallpaper={wallpaper} /> },

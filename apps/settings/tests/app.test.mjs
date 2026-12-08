@@ -865,6 +865,20 @@ test("missing dock animation speed defaults to fast", async () => {
   } finally { unmount(); }
 });
 
+test("window previews default to multiple windows and preserve a saved choice", async () => {
+  const previewChoice = (view) => [...elements(view.body())].find((node) =>
+    node.type.name === "VisualChoices" && node.props.label === texts.en.windowPreviews)?.props.value;
+  const fresh = fixture("windows", { windowPreviews: undefined });
+  const unmountFresh = await fresh.mount();
+  try { assert.equal(previewChoice(fresh), "multiple"); }
+  finally { unmountFresh(); }
+
+  const saved = fixture("windows", { windowPreviews: "always" });
+  const unmountSaved = await saved.mount();
+  try { assert.equal(previewChoice(saved), "always"); }
+  finally { unmountSaved(); }
+});
+
 test("dock choices save only the selected preferences and preserve icon size", async () => {
   const view = fixture("dock", { autoHide: true, iconSize: 64 });
   const unmount = await view.mount();

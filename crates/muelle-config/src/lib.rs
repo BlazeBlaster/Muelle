@@ -298,12 +298,12 @@ impl DockWidget {
 #[serde(rename_all = "lowercase")]
 pub enum WindowPreviews {
     /// Only apps with two windows or more, where there is one to choose.
+    #[default]
     Multiple,
     /// None: hovering magnifies the icon and names the app, as on macOS.
     Never,
     /// Every app with a window. Also what an unknown value from a newer
     /// version reads as (serde needs the fallback variant last).
-    #[default]
     #[serde(other)]
     Always,
 }
@@ -686,7 +686,7 @@ impl Default for Config {
             genie_speed: GenieSpeed::Fast,
             show_minimized: false,
             show_other_workspaces: false,
-            window_previews: WindowPreviews::Always,
+            window_previews: WindowPreviews::Multiple,
             jump_lists: true,
             menu_bar: true,
             menu_bar_auto_hide: false,
@@ -1822,9 +1822,9 @@ mod tests {
     }
 
     #[test]
-    fn window_previews_default_to_every_app_and_keep_saved_choices() {
+    fn window_previews_default_to_multiple_windows_and_keep_saved_choices() {
         let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
-        assert_eq!(read("{}").window_previews, WindowPreviews::Always);
+        assert_eq!(read("{}").window_previews, WindowPreviews::Multiple);
         assert_eq!(
             read(r#"{"windowPreviews":"later"}"#).window_previews,
             WindowPreviews::Always
@@ -1838,7 +1838,7 @@ mod tests {
             WindowPreviews::Never
         );
         let saved = serde_json::to_value(Config::default()).unwrap_or_default();
-        assert_eq!(saved["windowPreviews"], "always");
+        assert_eq!(saved["windowPreviews"], "multiple");
     }
 
     #[test]
