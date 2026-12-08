@@ -12,7 +12,13 @@ use windows::{
     },
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Gdi::PtInRect,
+        Graphics::{
+            Dwm::{
+                DWMNCRP_DISABLED, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE,
+                DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+            },
+            Gdi::PtInRect,
+        },
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::{
             Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
@@ -447,6 +453,23 @@ fn create(r: RECT) -> Result<HWND> {
             None,
         )?;
         crate::menu::apply_popup_frame(hwnd);
+        // No frame from Windows: the tile rounds itself (see `surface`).
+        // Rounded by Windows, the window also casts a shadow, which shows
+        // through a translucent tile as a dark rim along its edge.
+        let square = DWMWCP_DONOTROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const square).cast(),
+            size_of_val(&square) as u32,
+        );
+        let disabled = DWMNCRP_DISABLED;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_NCRENDERING_POLICY,
+            (&raw const disabled).cast(),
+            size_of_val(&disabled) as u32,
+        );
         Ok(hwnd)
     }
 }

@@ -289,7 +289,7 @@ pub enum DockWidget {
 
 impl DockWidget {
     /// Every card, in the order they first appear.
-    pub const ALL: [Self; 2] = [Self::Weather, Self::Clock];
+    pub const ALL: [Self; 2] = [Self::Clock, Self::Weather];
 }
 
 /// Which apps open their window previews while hovered. A click on an app
@@ -1810,14 +1810,14 @@ mod tests {
         assert_eq!(read("{}").dock_widgets(), [Weather]);
         assert_eq!(
             read(r#"{"dockClock":true}"#).dock_widgets(),
-            [Weather, Clock]
+            [Clock, Weather]
         );
-        let dragged = r#"{"dockClock":true,"dockWidgetOrder":["clock","weather"]}"#;
-        assert_eq!(read(dragged).dock_widgets(), [Clock, Weather]);
+        let dragged = r#"{"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
+        assert_eq!(read(dragged).dock_widgets(), [Weather, Clock]);
         // Unknown, repeated and missing cards.
-        let odd = r#"{"dockClock":true,"dockWidgetOrder":["radar","clock","clock"]}"#;
-        assert_eq!(read(odd).dock_widgets(), [Weather, Clock]);
-        let hidden = r#"{"weather":false,"dockClock":true,"dockWidgetOrder":["clock","weather"]}"#;
+        let odd = r#"{"dockClock":true,"dockWidgetOrder":["radar","weather","weather"]}"#;
+        assert_eq!(read(odd).dock_widgets(), [Clock, Weather]);
+        let hidden = r#"{"weather":false,"dockClock":true,"dockWidgetOrder":["weather","clock"]}"#;
         assert_eq!(read(hidden).dock_widgets(), [Clock]);
     }
 

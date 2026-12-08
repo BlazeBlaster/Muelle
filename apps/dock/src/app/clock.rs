@@ -305,15 +305,21 @@ impl App {
         };
         if event == event::CLICK {
             // What the menu bar's clock opens: the calendar, or the app the
-            // user chose for it.
-            let origin = launcher::Origin {
-                hwnd: source.0 as isize,
-                x: anchor.x,
-                y: anchor.y,
-            };
+            // user chose for it. The calendar opens where Windows puts it, at
+            // the corner of the screen: only the menu bar's clock, at the
+            // top, brings it under itself.
             match &self.config.menu_bar_clock_target {
-                Some(target) if launcher::open_from(target, origin).is_ok() => {}
-                _ => launcher::open_notifications_from(origin),
+                Some(target)
+                    if launcher::open_from(
+                        target,
+                        launcher::Origin {
+                            hwnd: source.0 as isize,
+                            x: anchor.x,
+                            y: anchor.y,
+                        },
+                    )
+                    .is_ok() => {}
+                _ => launcher::open_notifications(),
             }
             return Ok(None);
         }

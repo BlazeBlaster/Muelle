@@ -158,6 +158,7 @@ mod tests {
         };
         let gfx = Gfx::new()?;
         let scale = 1.5;
+
         let mut cards = Vec::new();
         let mut x = 40;
         for light in [false, true] {
