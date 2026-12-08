@@ -44,7 +44,7 @@ fn inactive_worker_does_not_open_an_endpoint_and_pause_releases_it() {
                     Some(move || {
                         let _keep_alive = &endpoint;
                         reads.fetch_add(1, Ordering::Relaxed);
-                        Some(0.25)
+                        Some(0.45)
                     })
                 },
                 || {
@@ -59,11 +59,16 @@ fn inactive_worker_does_not_open_an_endpoint_and_pause_releases_it() {
     assert!(watch.set_active(true));
     rx.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(live.load(Ordering::Relaxed), 1);
-    // A busy UI receives one outstanding message, rather than 20 queued/sec.
-    thread::sleep(Duration::from_millis(225));
+    // A busy UI receives one outstanding message, rather than flooding the queue.
+    thread::sleep(Duration::from_millis(200));
     assert!(rx.try_recv().is_err());
-    assert_eq!(watch.levels(), [16; 4]);
-    assert!(reads.load(Ordering::Relaxed) <= 6);
+    let levels = watch.levels();
+    assert!(levels.iter().any(|&v| v > 0), "active audio should animate");
+    assert!(
+        levels.iter().all(|&v| v <= 32),
+        "levels must remain within 0..=32"
+    );
+    assert!(reads.load(Ordering::Relaxed) <= 9);
     watch.set_active(false);
     let deadline = Instant::now() + Duration::from_secs(2);
     while live.load(Ordering::Relaxed) != 0 && Instant::now() < deadline {
@@ -141,11 +146,51 @@ fn pause_discards_an_in_flight_read_from_the_previous_generation() {
 
 #[test]
 fn meter_silence_and_invalid_values_never_create_activity() {
-    for peak in [0.0, -1.0, 0.0001, f32::NAN, f32::INFINITY] {
-        assert_eq!(level(peak), 0);
+    let mut dynamics = Dynamics::default();
+    for peak in [0.0, -1.0, 0.0005, f32::NAN, f32::INFINITY] {
+        assert_eq!(dynamics.step(peak), [0; 4]);
     }
-    assert_eq!(level(0.25), 16);
-    assert_eq!(level(1.5), 32);
+}
+
+#[test]
+fn sustained_moderate_loudness_stays_dynamic_instead_of_pinning_at_max() {
+    let mut dynamics = Dynamics::default();
+    let mut last = [0; 4];
+    for _ in 0..40 {
+        last = dynamics.step(0.65);
+    }
+    // Bars should be visibly active without all four pinning at the 32 ceiling.
+    assert!(last.iter().any(|&v| v > 4), "bars should be active: {last:?}");
+    assert!(
+        last.iter().any(|&v| v < 28),
+        "bars should not all pin at ceiling: {last:?}"
+    );
+    let min = *last.iter().min().unwrap();
+    let max = *last.iter().max().unwrap();
+    assert!(max > min, "bars should vary across the 4 positions: {last:?}");
+}
+
+#[test]
+fn quiet_audio_stays_lower_than_loud_beats_and_decays_to_zero_on_silence() {
+    let mut quiet = Dynamics::default();
+    let mut loud = Dynamics::default();
+    for _ in 0..12 {
+        quiet.step(0.10);
+        loud.step(0.85);
+    }
+    let quiet_sum: u16 = quiet.step(0.10).into_iter().map(u16::from).sum();
+    let loud_sum: u16 = loud.step(0.85).into_iter().map(u16::from).sum();
+    assert!(
+        quiet_sum < loud_sum,
+        "quiet ({quiet_sum}) should stay noticeably lower than loud ({loud_sum})"
+    );
+
+    // Silence must smoothly decay back to [0; 4].
+    let mut decayed = [32; 4];
+    for _ in 0..35 {
+        decayed = loud.step(0.0);
+    }
+    assert_eq!(decayed, [0; 4]);
 }
 
 #[test]
@@ -213,7 +258,7 @@ fn native_meter_rate_and_worker_cpu() {
     let active_reads = reads.load(Ordering::Relaxed);
     thread::sleep(Duration::from_millis(200));
     assert_eq!(reads.load(Ordering::Relaxed), active_reads);
-    assert!((1..=41).contains(&active_reads));
+    assert!((1..=65).contains(&active_reads));
     drop(watch);
     let ticks = worker.join().unwrap();
     eprintln!(
