@@ -26,17 +26,18 @@ use windows::{
         UI::{
             Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
             WindowsAndMessaging::{
-                EnumWindows, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetClientRect,
-                GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowPlacement, GetWindowRect,
-                GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-                IsWindowVisible, IsZoomed, PostMessageW, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
-                SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-                SetWindowPos, WINDOWPLACEMENT, WM_CLOSE, WPF_RESTORETOMAXIMIZED, WS_EX_APPWINDOW,
-                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE, WS_THICKFRAME,
+                EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClassNameW,
+                GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowPlacement,
+                GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+                IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SM_CXPADDEDBORDER,
+                SM_CXSIZEFRAME, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+                SWP_NOSIZE, SetWindowPos, WINDOWPLACEMENT, WM_CLOSE, WPF_RESTORETOMAXIMIZED,
+                WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE,
+                WS_THICKFRAME,
             },
         },
     },
-    core::{BOOL, PWSTR},
+    core::{BOOL, PWSTR, w},
 };
 
 pub(crate) const APPS_FOLDER: &str = "shell:AppsFolder\\";
@@ -742,6 +743,33 @@ fn workspace_cloak_allowed(cloaked: u32, show_other_workspaces: bool) -> bool {
     cloaked == 0 || (show_other_workspaces && cloaked == DWM_CLOAKED_SHELL)
 }
 
+/// Whether `hwnd` is a top-level `ApplicationFrameWindow` currently hosting a
+/// live UWP `CoreWindow` child. When Windows closes, suspends, or prelaunches
+/// a UWP/Store app (Settings, Calculator, Store, Photos, etc.), it detaches or
+/// hides the `CoreWindow` while leaving both the empty frame and the detached
+/// `CoreWindow` cloaked with `DWM_CLOAKED_SHELL`.
+fn has_hosted_core_window(hwnd: HWND) -> bool {
+    // SAFETY: Read-only child lookup and visibility query; destroyed handles fail harmlessly.
+    unsafe {
+        FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), None)
+            .is_ok_and(|child| !child.is_invalid() && IsWindowVisible(child).as_bool())
+    }
+}
+
+fn is_shell_ghost_window(class: &str, cloaked: u32, has_core_child: bool) -> bool {
+    // On desktop Windows, live UWP apps are always hosted inside an
+    // ApplicationFrameWindow. A top-level CoreWindow is either a Windows shell
+    // overlay host (Start, Search, TextInputHost, LockApp, Widgets, issue #125)
+    // or a detached/closed UWP app surface.
+    if class == CORE_WINDOW_CLASS {
+        return true;
+    }
+    // A cloaked ApplicationFrameWindow without a visible hosted CoreWindow is a
+    // closed, suspended, or prelaunched UWP app rather than a live window on
+    // another virtual desktop or tiling-WM workspace.
+    class == FRAME_HOST_CLASS && cloaked != 0 && !has_core_child
+}
+
 /// The desktop itself, with its icons on the wallpaper. Unlike
 /// [`is_desktop`], not the hidden taskbar, which takes the focus while its
 /// notification area flyout is open.
@@ -780,7 +808,8 @@ fn is_app_window(hwnd: HWND, show_other_workspaces: bool) -> bool {
         if (owned || has(WS_EX_NOACTIVATE)) && !has(WS_EX_APPWINDOW) {
             return false;
         }
-        if !workspace_cloak_allowed(cloak_state(hwnd), show_other_workspaces) {
+        let cloaked = cloak_state(hwnd);
+        if !workspace_cloak_allowed(cloaked, show_other_workspaces) {
             return false;
         }
         let mut pid = 0u32;
@@ -788,12 +817,10 @@ fn is_app_window(hwnd: HWND, show_other_workspaces: bool) -> bool {
         if pid == GetCurrentProcessId() {
             return false;
         }
-        // Windows' own hosts (the input experience, Start, Search) keep a
-        // visible, titled CoreWindow that the shell only cloaks. Uncloaked
-        // while the touch keyboard or an input panel shows, or allowed with
-        // other workspaces, it came into the dock as an app (issue #125).
-        !(class_name(hwnd) == CORE_WINDOW_CLASS
-            && process_image(pid).is_some_and(|image| is_shell_overlay_host(&image)))
+        let class = class_name(hwnd);
+        let has_core_child =
+            class == FRAME_HOST_CLASS && cloaked != 0 && has_hosted_core_window(hwnd);
+        !is_shell_ghost_window(&class, cloaked, has_core_child)
     }
 }
 
@@ -1003,6 +1030,40 @@ mod tests {
             assert!(!workspace_cloak_allowed(flags, false), "flags={flags}");
             assert!(!workspace_cloak_allowed(flags, true), "flags={flags}");
         }
+    }
+
+    #[test]
+    fn uwp_ghost_windows_are_excluded_while_live_workspace_windows_remain() {
+        // Detached/closed UWP CoreWindows and shell overlay hosts are never tracked.
+        assert!(is_shell_ghost_window(CORE_WINDOW_CLASS, 0, false));
+        assert!(is_shell_ghost_window(
+            CORE_WINDOW_CLASS,
+            DWM_CLOAKED_SHELL,
+            false
+        ));
+
+        // Closed/suspended/prelaunched ApplicationFrameWindows lack a hosted CoreWindow.
+        assert!(is_shell_ghost_window(
+            FRAME_HOST_CLASS,
+            DWM_CLOAKED_SHELL,
+            false
+        ));
+
+        // Live UWP apps on another virtual desktop or tiling WM still host their CoreWindow.
+        assert!(!is_shell_ghost_window(
+            FRAME_HOST_CLASS,
+            DWM_CLOAKED_SHELL,
+            true
+        ));
+        // Uncloaked ApplicationFrameWindows stay tracked even while attaching.
+        assert!(!is_shell_ghost_window(FRAME_HOST_CLASS, 0, false));
+
+        // Regular Win32 / Electron / browser windows on other workspaces stay tracked.
+        assert!(!is_shell_ghost_window(
+            "Chrome_WidgetWin_1",
+            DWM_CLOAKED_SHELL,
+            false
+        ));
     }
 
     #[test]

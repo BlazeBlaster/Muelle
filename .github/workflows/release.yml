@@ -19,9 +19,49 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  # The SBOM lists the packages a release is built from (#149): the Rust
+  # crates in Cargo.lock and the settings app's pnpm-lock.yaml. Only those
+  # are scanned, not the website's packages.
+  sbom:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep only the lock files the release is built from
+        run: |
+          mkdir -p sbom-input/apps/settings
+          cp Cargo.lock sbom-input/
+          cp apps/settings/package.json apps/settings/pnpm-lock.yaml sbom-input/apps/settings/
+
+      - name: Generate the SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: sbom-input
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   installer:
-    needs: check
+    needs: [check, sbom]
     runs-on: windows-latest
+    # id-token, attestations and artifact-metadata sign the build provenance
+    # and SBOM attestations with Sigstore (see "Attest the installer").
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     # Keep matching native symbols outside the installer for crash analysis.
     # Optimization/LTO stay enabled; these are not debug builds.
     env:
@@ -261,6 +301,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Get the SBOM
+        if: env.SIGNING_MODE != 'Test'
+        uses: actions/download-artifact@v8
+        with:
+          name: sbom
+          path: sbom
+
       # latest.json is what the in-app updater reads; Muelle-Setup.exe is a
       # stable name for the website's "latest" download link.
       - name: Prepare release files
@@ -287,6 +334,7 @@ jobs:
           Copy-Item "$nsis/$setup" upload/
           Copy-Item "$nsis/$setup.sig" upload/
           Copy-Item "$nsis/$setup" upload/Muelle-Setup.exe
+          Copy-Item sbom/sbom.cdx.json "upload/Muelle_${env:VERSION}_sbom.cdx.json"
 
           # The release text is this version's section of CHANGELOG.md (English
           # and Spanish), between its heading and the next one.
@@ -297,6 +345,22 @@ jobs:
           $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
           $section = if ($end) { $rest[0..($end - 2)] } else { $rest }
           $section | Set-Content -Encoding utf8NoBOM notes.md
+
+      # Anyone can then check that an installer was built by this workflow,
+      # from the tagged commit, and which SBOM it was built with:
+      #   gh attestation verify Muelle-Setup.exe --repo crafter-station/Muelle
+      - name: Attest the installer
+        if: env.SIGNING_MODE != 'Test'
+        uses: actions/attest@v4
+        with:
+          subject-path: upload/*.exe
+
+      - name: Attest the installer's SBOM
+        if: env.SIGNING_MODE != 'Test'
+        uses: actions/attest@v4
+        with:
+          subject-path: upload/*.exe
+          sbom-path: upload/Muelle_${{ env.VERSION }}_sbom.cdx.json
 
       - name: Create draft release
         if: env.SIGNING_MODE != 'Test'

@@ -10,6 +10,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Releases include an SBOM (CycloneDX) of the packages Muelle is built from,
+  and the installer can be checked with
+  `gh attestation verify Muelle-Setup.exe --repo crafter-station/Muelle`
+  to confirm it was built by Muelle's release workflow from the tagged
+  commit (#149).
 - Settings → Dock → Distance from windows sets the space between the Dock and
   maximized windows (0–32 px, 8 by default). At 0, windows reach the Dock, as
   on macOS.
@@ -74,6 +79,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Cada versión incluye un SBOM (CycloneDX) de los paquetes con los que se
+  compila Muelle, y el instalador se puede comprobar con
+  `gh attestation verify Muelle-Setup.exe --repo crafter-station/Muelle`
+  para confirmar que lo compiló el flujo de publicación de Muelle desde el
+  commit de la etiqueta (#149).
 - Configuración → Dock → Distancia a las ventanas ajusta el espacio entre el Dock
   y las ventanas maximizadas (0–32 px, 8 por defecto). En 0, las ventanas llegan
   hasta el Dock, como en macOS.

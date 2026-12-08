@@ -79,7 +79,7 @@ try {
     $state.missing = $true
     Assert-Rejected 'missing signer' { & $verifyScript -Mode Production -ProductionThumbprint $prodPin -Path $fixture } '*no Authenticode signature*'
     $workflow = Get-Content (Join-Path $PSScriptRoot '../.github/workflows/release.yml') -Raw
-    foreach ($name in @('Prepare release files', 'Create draft release')) {
+    foreach ($name in @('Get the SBOM', 'Prepare release files', 'Attest the installer', "Attest the installer's SBOM", 'Create draft release')) {
         if ($workflow -notmatch ("- name: " + [regex]::Escape($name) + "\r?\n        if: env.SIGNING_MODE != 'Test'")) {
             throw "$name must exclude the test lane."
         }
