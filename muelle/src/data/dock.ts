@@ -20,16 +20,21 @@ export interface DockItem {
   kind: DockItemKind;
   /** Apps that show an open indicator dot in the mockup. */
   open?: boolean;
+  /** Left out on a phone, where the whole dock would not fit. */
+  optional?: boolean;
 }
+
+/** The weather card's example: fixed, so the page never asks a weather service. */
+export const dockWeather = { condition: "Sunny", place: "Lisbon", degrees: "24°" };
 
 export const dockItems: DockItem[] = [
   { id: "explorer", label: "File Explorer", icon: fileExplorer, kind: "app", open: true },
-  { id: "store", label: "Microsoft Store", icon: microsoftStore, kind: "app" },
+  { id: "store", label: "Microsoft Store", icon: microsoftStore, kind: "app", optional: true },
   { id: "terminal", label: "Windows Terminal", icon: windowsTerminal, kind: "app", open: true },
-  { id: "photos", label: "Microsoft Photos", icon: microsoftPhotos, kind: "app" },
+  { id: "photos", label: "Microsoft Photos", icon: microsoftPhotos, kind: "app", optional: true },
   { id: "media-player", label: "Windows Media Player", icon: windowsMediaPlayer, kind: "app" },
-  { id: "teams", label: "Microsoft Teams", icon: microsoftTeams, kind: "app" },
-  { id: "weather", label: "MSN Weather", icon: msnWeather, kind: "app" },
+  { id: "teams", label: "Microsoft Teams", icon: microsoftTeams, kind: "app", optional: true },
+  { id: "weather", label: "MSN Weather", icon: msnWeather, kind: "app", optional: true },
   { id: "settings", label: "Settings", icon: settings, kind: "app" },
   { id: "downloads", label: "Downloads", icon: downloads, kind: "folder" },
   { id: "trash", label: "Recycle Bin", icon: recycleBin, kind: "trash" },

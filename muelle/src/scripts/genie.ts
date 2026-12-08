@@ -1,4 +1,5 @@
 import { gsap } from "@/lib/motion";
+import { restSize } from "@/scripts/dock";
 
 const MINIMIZE_SECONDS = 0.6;
 const RESTORE_SECONDS = 0.5;
@@ -6,8 +7,6 @@ const RESTORE_SECONDS = 0.5;
 const STRIP = 1;
 const MAX_DPR = 2;
 const THUMB_SIZE = 52;
-/** Resting width of a dock item, needed to measure the slot without the magnification. */
-const DOCK_REST = 52;
 /** Resize and font events arrive in bursts; the scene is rebuilt once they settle. */
 const REBUILD_DELAY_MS = 120;
 
@@ -207,11 +206,13 @@ export function initGenie(root: HTMLElement, reduceMotion: boolean) {
 /** Where the slot will be once open, with every dock icon at rest. */
 function measureSlot(root: HTMLElement, slot: HTMLElement): DOMRect {
   const items = [...root.querySelectorAll<HTMLElement>(".dock-item")];
+  const dock = root.querySelector<HTMLElement>(".dock");
+  const rest = dock ? restSize(dock) : 52;
   const saved = items.map((item) => [item.style.width, item.style.height]);
   items.forEach((item) => {
     if (item === slot) return;
-    item.style.width = `${DOCK_REST}px`;
-    item.style.height = `${DOCK_REST}px`;
+    item.style.width = `${rest}px`;
+    item.style.height = `${rest}px`;
   });
   const previous = slot.style.getPropertyValue("--slot");
   slot.style.setProperty("--slot", "1");

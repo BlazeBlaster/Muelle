@@ -262,7 +262,7 @@ export function HidingPreview({ mode, target, wallpaper }: { mode: HidingMode; t
 /** The cards in the order the Dock shows them (`Config::dock_widgets`): the
  * saved order, then any card it lacks where that card first appears. */
 export function dockWidgets(saved: readonly string[] | undefined): DockWidget[] {
-  const all: DockWidget[] = ["weather", "clock"];
+  const all: DockWidget[] = ["clock", "weather"];
   const order = (saved ?? []).filter((w, i, list): w is DockWidget => all.includes(w as DockWidget) && list.indexOf(w) === i);
   all.forEach((w, i) => { if (!order.includes(w)) order.splice(Math.min(i, order.length), 0, w); });
   return order;

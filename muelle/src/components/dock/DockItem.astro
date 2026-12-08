@@ -9,7 +9,7 @@ interface Props {
 const { item } = Astro.props;
 ---
 
-<li class="dock-item">
+<li class="dock-item" data-optional={item.optional || undefined}>
   <Image
     src={item.icon}
     alt={item.label}

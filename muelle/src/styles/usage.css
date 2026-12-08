@@ -1,20 +1,51 @@
 /* The AI usage island: a black pill under the menu bar that opens into a panel. */
 
 .island {
+  --island: #0b0c0f;
+  --shoulder: 9px;
   position: absolute;
   top: 0;
   left: 50%;
   z-index: 5;
   width: fit-content;
   translate: -50% 0;
-  overflow: hidden;
   border-radius: 0 0 14px 14px;
-  background: #0b0c0f;
+  background: var(--island);
   color: #fff;
   font-size: 11px;
   text-align: left;
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
   transition: border-radius 0.25s ease;
+}
+
+/* As in the app, the island hangs from the top edge: its sides curve out into
+   it instead of meeting it at a corner. */
+.island::before,
+.island::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: var(--shoulder);
+  height: var(--shoulder);
+  pointer-events: none;
+}
+
+.island::before {
+  right: 100%;
+  background: radial-gradient(
+    circle at 0 100%,
+    transparent calc(var(--shoulder) - 0.5px),
+    var(--island) var(--shoulder)
+  );
+}
+
+.island::after {
+  left: 100%;
+  background: radial-gradient(
+    circle at 100% 100%,
+    transparent calc(var(--shoulder) - 0.5px),
+    var(--island) var(--shoulder)
+  );
 }
 
 .island:focus-visible {
@@ -27,7 +58,7 @@
   align-items: center;
   gap: 10px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 14px;
   width: fit-content;
 }
 
@@ -80,12 +111,17 @@
     padding 0.3s ease;
 }
 
+.island-open,
+.island-hover:is(:hover, :focus-visible, :focus-within) {
+  border-radius: 0 0 18px 18px;
+}
+
 .island-open .island-panel,
 .island-hover:is(:hover, :focus-visible, :focus-within) .island-panel {
-  width: min(360px, 86vw);
-  max-height: min(390px, 80vh);
+  width: min(300px, 86vw);
+  max-height: min(360px, 80vh);
   overflow-y: auto;
-  padding: 4px 14px 12px;
+  padding: 2px 14px 10px;
   opacity: 1;
   scrollbar-width: thin;
 }
@@ -100,7 +136,7 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 4px 0 8px;
+  padding: 6px 0 8px;
   border-bottom: 1px solid rgb(255 255 255 / 0.1);
 }
 
@@ -115,8 +151,8 @@
 
 .island-row {
   display: flex;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 10px;
+  padding: 9px 0 7px;
 }
 
 .island-row + .island-row {

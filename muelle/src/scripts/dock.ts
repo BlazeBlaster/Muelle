@@ -8,10 +8,16 @@ import { gsap } from "@/lib/motion";
  * or off-screen dock costs nothing.
  */
 
-const REST_SIZE = 52;
+/** An icon at rest, as the stylesheet sizes it for this width (`--icon`). */
+export function restSize(dock: HTMLElement) {
+  return parseFloat(getComputedStyle(dock).getPropertyValue("--icon")) || 52;
+}
+
 const PEAK_SCALE = 1.7;
-/** Width of the magnified area, in CSS pixels. */
-const SIGMA = 70;
+/** Width of the magnified area, in resting icons. */
+const SIGMA = 70 / 52;
+/** On a narrow screen the peak shrinks so the magnified row still fits, but never below this. */
+const MIN_PEAK = 1.2;
 /** Share of the remaining distance covered per frame. */
 const EASING = 0.3;
 const HOVER_MARGIN_TOP = 70;
@@ -46,7 +52,10 @@ export function initDock(root: HTMLElement, reduceMotion: boolean) {
   const ripple = cursor?.querySelector<HTMLElement>("[data-cursor-ripple]") ?? null;
   const items = Array.from(dock.querySelectorAll<HTMLElement>(".dock-item"));
 
-  const widths = items.map(() => REST_SIZE);
+  let resting = restSize(dock);
+  let sigma = SIGMA * resting;
+  let peak = PEAK_SCALE;
+  const widths = items.map(() => resting);
   let centers: number[] = [];
   let pointer: number | null = null;
   let frame = 0;
@@ -57,13 +66,24 @@ export function initDock(root: HTMLElement, reduceMotion: boolean) {
   let nextClick = 0;
 
   const rest = () => {
+    resting = restSize(dock);
+    sigma = SIGMA * resting;
     items.forEach((item, index) => {
       // The minimized-window slot sizes itself from `--slot`; an inline width would pin it open.
       if (isSlot(item)) return;
-      widths[index] = REST_SIZE;
-      item.style.width = `${REST_SIZE}px`;
-      item.style.height = `${REST_SIZE}px`;
+      widths[index] = resting;
+      item.style.width = `${resting}px`;
+      item.style.height = `${resting}px`;
     });
+    // The row grows by about (peak - 1) · resting · sigma · √(2π) / spacing under the
+    // pointer: a narrow window gets the peak the free width allows, so nothing is cut.
+    const scroller = dock.parentElement;
+    if (scroller) {
+      const padding = parseFloat(getComputedStyle(scroller).paddingInline) || 0;
+      const room = scroller.clientWidth - 2 * padding - dock.getBoundingClientRect().width;
+      const growth = (resting * sigma * Math.sqrt(2 * Math.PI)) / (resting + 6);
+      peak = Math.max(MIN_PEAK, Math.min(PEAK_SCALE, 1 + room / growth));
+    }
   };
 
   const measure = () => {
@@ -137,7 +157,7 @@ export function initDock(root: HTMLElement, reduceMotion: boolean) {
 
     if (cursor) {
       // At 45 % of an icon, over the glass, as in the original.
-      const y = dockRect.top - rootRect.top + REST_SIZE * 0.45;
+      const y = dockRect.top - rootRect.top + resting * 0.45;
       cursor.style.transform = `translate(${x - rootRect.left}px, ${y}px)`;
       cursor.style.opacity = "1";
     }
@@ -167,9 +187,9 @@ export function initDock(root: HTMLElement, reduceMotion: boolean) {
       const distance = pointer === null ? 0 : pointer - centers[index];
       const target =
         pointer === null
-          ? REST_SIZE
-          : REST_SIZE *
-            (1 + (PEAK_SCALE - 1) * Math.exp(-(distance * distance) / (2 * SIGMA * SIGMA)));
+          ? resting
+          : resting *
+            (1 + (peak - 1) * Math.exp(-(distance * distance) / (2 * sigma * sigma)));
       const delta = target - widths[index];
 
       if (Math.abs(delta) > SETTLE) {

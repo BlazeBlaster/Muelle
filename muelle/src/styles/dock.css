@@ -127,7 +127,11 @@
   opacity: 1;
 }
 
+/* `--icon` is an icon at rest, read by the dock and genie scripts too; `--pad`
+   is the glass around it, the same above and below, as in the app. */
 .dock {
+  --icon: 46px;
+  --pad: 8px;
   position: relative;
   display: flex;
   align-items: flex-end;
@@ -135,19 +139,147 @@
   /* Auto margins centre the row when it fits and let it scroll from the start
      when it does not; `justify-center` would clip the first icons. */
   margin: 0 auto;
-  padding: 0 8px 8px;
-  /* The glass keeps its resting height, so magnified icons grow out of it:
-     68px of content plus the 8px padding and 2px border of the original. */
-  height: 78px;
+  /* Each icon brings 3px on either side. */
+  padding: 0 calc(var(--pad) - 3px) var(--pad);
+  /* The glass keeps its resting height, so magnified icons grow out of it. */
+  height: calc(var(--icon) + 2 * var(--pad) + 2px);
   list-style: none;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 40px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: calc(var(--icon) * 0.36 + var(--pad));
   corner-shape: squircle;
-  background: rgb(255 255 255 / 0.14);
+  /* Acrylic, as the app's glass: blurred and lifted wallpaper, lighter at the top. */
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.09));
   box-shadow:
-    0 10px 36px rgb(0 0 0 / 0.35),
-    inset 0 1px 0 rgb(255 255 255 / 0.3);
-  backdrop-filter: blur(24px) saturate(180%);
+    0 12px 32px rgb(0 0 0 / 0.3),
+    0 0 0 0.5px rgb(0 0 0 / 0.3),
+    inset 0 1px 0 rgb(255 255 255 / 0.32);
+  backdrop-filter: blur(30px) saturate(190%);
+}
+
+/* Narrower screens keep the apps that tell the story, so the dock and its
+   cards fit without scrolling; a phone leaves the cards out too. */
+@media (max-width: 1023px) {
+  .dock {
+    --icon: 40px;
+    --pad: 7px;
+  }
+
+  .dock-item[data-optional] {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .dock {
+    --icon: 38px;
+  }
+
+  /* Over each card's own display. */
+  .dock > .dock-card {
+    display: none;
+  }
+}
+
+/* The clock and weather cards: an icon tall, 2.2 and 4.6 icons wide, 0.2 apart
+   and a gap after the apps, as the app reserves them. They never magnify.
+   `--u` is the app's unit, a 48th of the height. */
+.dock-card {
+  --u: calc(var(--icon) / 48);
+  position: relative;
+  flex: none;
+  height: var(--icon);
+  margin-left: calc(var(--icon) * 0.2);
+  overflow: hidden;
+  border-radius: calc(var(--icon) * 0.28);
+  color: #fff;
+  font-family: "Segoe UI Variable Text", "Segoe UI", var(--font-sans);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+/* After the apps, the same gap as between two icons; the last card ends a
+   glass padding from the edge, as the icons do. */
+.dock-item + .dock-card {
+  margin-left: 3px;
+}
+
+.dock-card:last-child {
+  margin-right: 3px;
+}
+
+.dock-clock {
+  display: flex;
+  width: calc(var(--icon) * 2.2);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u);
+  /* A quiet tile on the dock's glass, darker on a dark dock. */
+  background: rgb(0 0 0 / 0.28);
+}
+
+.dock-clock-time {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 2);
+}
+
+.dock-clock-time b {
+  font-size: calc(var(--u) * 21);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-clock-time small {
+  font-size: calc(var(--u) * 10);
+  opacity: 0.8;
+}
+
+.dock-clock-date {
+  font-size: calc(var(--u) * 11);
+  opacity: 0.78;
+}
+
+/* An opaque sky in the glass, the sun bleeding off its rounded right edge. */
+.dock-weather {
+  width: calc(var(--icon) * 4.6);
+  background: linear-gradient(135deg, rgb(81 174 233), rgb(39 112 211));
+}
+
+.dock-weather-text {
+  position: absolute;
+  top: calc(var(--u) * 7);
+  left: calc(var(--u) * 12);
+  display: grid;
+  gap: calc(var(--u) * 4);
+}
+
+.dock-weather-text b {
+  font-size: calc(var(--u) * 11.5);
+  font-weight: 700;
+}
+
+.dock-weather-text span {
+  font-size: calc(var(--u) * 10.5);
+  opacity: 0.82;
+}
+
+.dock-weather-degrees {
+  position: absolute;
+  top: 50%;
+  left: calc(100% - var(--u) * 104);
+  translate: 0 -50%;
+  font-size: calc(var(--u) * 36);
+  font-weight: 400;
+  line-height: 1;
+}
+
+.dock-weather-sun {
+  position: absolute;
+  top: calc(var(--icon) * -0.11);
+  right: calc(var(--icon) * -0.22);
+  width: calc(var(--icon) * 1.22);
+  height: calc(var(--icon) * 1.22);
 }
 
 /* Specular edge: a gradient border that fades out towards the middle. */
@@ -188,8 +320,8 @@
 .dock-item {
   position: relative;
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: var(--icon);
+  height: var(--icon);
   margin: 0 3px;
 }
 
@@ -200,8 +332,8 @@
 /* Minimized-window slot: `--slot` goes from 0 to 1 as the genie lands, so the dock
    makes room for it exactly when the window arrives. */
 .dock-item[data-dock-thumb] {
-  width: calc(52px * var(--slot, 0));
-  height: calc(52px * var(--slot, 0));
+  width: calc(var(--icon) * var(--slot, 0));
+  height: calc(var(--icon) * var(--slot, 0));
   margin-inline: calc(3px * var(--slot, 0));
   opacity: var(--slot, 0);
 }
@@ -234,15 +366,18 @@
 .dock-tip {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 12px);
+  bottom: calc(100% + 10px);
   transform: translate(-50%, 4px);
-  padding: 5px 11px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 8px;
+  padding: 3px 9px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 7px;
   corner-shape: squircle;
-  background: rgb(20 22 24 / 0.78);
-  backdrop-filter: blur(12px);
-  font-size: 0.8125rem;
+  /* The same glass as the dock, darker so the name reads over any wallpaper. */
+  background: rgb(28 30 34 / 0.58);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.28);
+  backdrop-filter: blur(24px) saturate(180%);
+  font-size: 0.75rem;
+  font-weight: 500;
   color: #fff;
   white-space: nowrap;
   opacity: 0;
@@ -256,13 +391,13 @@
   content: "";
   position: absolute;
   left: 50%;
-  bottom: -5px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
+  bottom: -4px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
   rotate: 45deg;
-  background: inherit;
-  border: solid rgb(255 255 255 / 0.12);
+  background: rgb(28 30 34 / 0.58);
+  border: solid rgb(255 255 255 / 0.14);
   border-width: 0 1px 1px 0;
 }
 
@@ -275,7 +410,8 @@
 .dock-dot {
   position: absolute;
   left: 50%;
-  bottom: -6px;
+  /* In the glass under the icon, centred in its padding. */
+  bottom: calc(-0.5 * var(--pad) - 2px);
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -302,9 +438,11 @@
 }
 
 .dock-sep {
+  flex: none;
   width: 1px;
-  height: 68%;
-  align-self: center;
-  margin: 0 5px 8px;
-  background: rgb(255 255 255 / 0.35);
+  /* Centred on the icons at rest, as the app draws it: not on the glass. */
+  height: calc(var(--icon) * 0.6);
+  margin: 0 calc(var(--pad) - 2px) calc(var(--icon) * 0.2);
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.3);
 }

@@ -1,4 +1,5 @@
 ---
+import DockCards from "@/components/dock/DockCards.astro";
 import DockItem from "@/components/dock/DockItem.astro";
 import DockThumb from "@/components/dock/DockThumb.astro";
 import { dockItems } from "@/data/dock";
@@ -23,12 +24,16 @@ const entries = dockItems.map((item) => {
         </>
       ))
     }
+    <DockCards />
   </ul>
 </nav>
 
 <script>
   import { prefersReducedMotion } from "@/lib/motion";
+  import { initClock } from "@/scripts/clock";
   import { initDock } from "@/scripts/dock";
+
+  initClock();
 
   const stage = document.querySelector<HTMLElement>(".desk");
   if (stage) initDock(stage, prefersReducedMotion());
