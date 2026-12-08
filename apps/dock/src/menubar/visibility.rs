@@ -234,6 +234,10 @@ impl MenuBar {
             }
             self.release_volume(Some(y))?;
         }
+        // A menu hanging from the bar keeps it on screen until it closes.
+        if self.held.is_some() {
+            return Ok(());
+        }
         let within_bar = point.x >= self.bounds.left
             && point.x < self.bounds.right
             && point.y >= self.bounds.top

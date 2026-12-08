@@ -14,6 +14,27 @@ copia la sección de la versión que se publica a la release de GitHub.
   maximized windows (0–32 px, 8 by default). At 0, windows reach the Dock, as
   on macOS.
 
+- Muelle has its own search window, opened with Alt+Space or the menu bar's
+  search button: apps, Windows settings, files by name and by content, a
+  calculator, web and keyword searches, and offline definitions once the
+  dictionary is added. It follows the dock's theme and language, and Settings →
+  Search configures it. Turn it off there to get Windows Search back. The search
+  process gives its memory back a few seconds after its window closes.
+- As in Spotlight, the search window completes what is typed with the selected
+  result, narrows to apps, documents, folders or settings with chips or Ctrl+1
+  to Ctrl+4, and shows quick keys: what to type to reach a result.
+- Settings → Search → Search appearance sets the search window's theme (the
+  dock's, Windows', light or dark), its glass effect, background opacity and
+  corner roundness.
+- A hollow circle now comes before the app's name in the menu bar. Pressing it
+  opens a menu like macOS's Apple menu: about this PC, settings, the Microsoft
+  Store, recent apps, Force Quit, Task Manager, sleep, restart, shut down, lock
+  and sign out. Whatever can lose unsaved work asks first. It works on the menu
+  bar of every display.
+- The circle and its menu move as they open and close: the ring fills while the
+  menu springs out of it. Settings → Menu bar can switch the ring for Windows'
+  logo or a picture of your own (PNG, ICO, JPG or BMP; square, 32 to 1024
+  pixels, up to 1 MB), turn the menu or the movement off, or remove the circle.
 - Menu-bar system panels receive the clicked display's origin (#145); new
   supported native flyouts are anchored there, while existing windows keep their
   position. New Muelle Settings windows open on the requesting display. Fixed
@@ -51,6 +72,24 @@ copia la sección de la versión que se publica a la release de GitHub.
   y las ventanas maximizadas (0–32 px, 8 por defecto). En 0, las ventanas llegan
   hasta el Dock, como en macOS.
 
+- Muelle tiene su propia ventana de búsqueda, que se abre con Alt+Espacio o con
+  el botón de búsqueda de la barra superior: aplicaciones, configuración de
+  Windows, archivos por nombre y por contenido, calculadora, búsquedas web y por
+  palabra clave, y definiciones sin conexión una vez añadido el diccionario.
+  Sigue el tema y el idioma del dock, y se configura en Ajustes → Búsqueda;
+  desactivarla devuelve la búsqueda de Windows. El proceso de búsqueda devuelve
+  su memoria unos segundos después de cerrarse la ventana.
+- Un círculo hueco precede ahora al nombre de la aplicación en la barra
+  superior. Al pulsarlo se abre un menú como el menú Apple de macOS: acerca de
+  este PC, configuración, Microsoft Store, aplicaciones recientes, forzar salida,
+  Administrador de tareas, suspender, reiniciar, apagar, bloquear y cerrar
+  sesión. Lo que puede perder trabajo sin guardar pregunta antes. Funciona en la
+  barra superior de cada pantalla.
+- El círculo y su menú se mueven al abrirse y cerrarse: el anillo se rellena
+  mientras el menú brota de él. En Ajustes → Barra superior se puede cambiar el
+  anillo por el logotipo de Windows o por una imagen propia (PNG, ICO, JPG o BMP;
+  cuadrada, de 32 a 1024 píxeles, de hasta 1 MB), desactivar el menú o el
+  movimiento, o quitar el círculo.
 - Los paneles del sistema reciben la pantalla del clic en la barra superior
   (#145); los paneles nativos nuevos compatibles se colocan allí y las ventanas
   existentes conservan su posición. Ajustes de Muelle se abre en la pantalla de

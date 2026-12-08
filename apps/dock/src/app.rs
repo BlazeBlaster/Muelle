@@ -31,6 +31,7 @@ mod mirrors;
 mod preferences;
 mod previews;
 mod rendering;
+mod system_menu;
 mod visibility;
 mod weather;
 pub(crate) use weather::popup_signal as weather_popup_signal;
@@ -456,6 +457,8 @@ pub(crate) enum Outside {
         program: String,
     },
     ShowDesktop,
+    /// The menu under the menu bar's circle.
+    SystemMenu(system_menu::Request),
 }
 
 pub(crate) struct MenuRequest {

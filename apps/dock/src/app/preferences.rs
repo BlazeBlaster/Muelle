@@ -3,7 +3,7 @@
 use std::{env, path::Path};
 
 use anyhow::{Context, Result};
-use muelle_config::{Config, DockGroup};
+use muelle_config::{Config, DockGroup, MenuBarIcon};
 use muelle_core::roster::{Group, Roster};
 use muelle_shell::{
     pins::{app_exists, taskbar_pins, taskbar_pins_if_readable},
@@ -211,6 +211,10 @@ impl App {
         let hiding_changed = config.auto_hide != self.config.auto_hide
             || config.smart_hide != self.config.smart_hide;
         let workspaces_changed = config.show_other_workspaces != self.config.show_other_workspaces;
+        // The search window shares the theme and the language.
+        let search_changed = config.search != self.config.search
+            || config.appearance != self.config.appearance
+            || config.language != self.config.language;
         let follow_changed = config.menu_bar_dim_inactive != self.config.menu_bar_dim_inactive;
         let moved = config.dock_position != self.config.dock_position
             || config.dock_monitor != self.config.dock_monitor;
@@ -221,6 +225,9 @@ impl App {
             && config.mascot_always_visible
             && !(self.config.mascot && self.config.mascot_always_visible);
         self.config = config;
+        if search_changed {
+            crate::search_worker::sync(self.config.search.enabled);
+        }
         if greet {
             self.greet_companion();
         }
@@ -366,6 +373,10 @@ impl App {
             music_visualizer: self.config.menu_bar_music_visualizer,
             notifications: self.config.menu_bar_notifications,
             system_monitor: self.config.menu_bar_system_monitor,
+            circle: self.config.menu_bar_circle,
+            circle_menu: self.config.menu_bar_circle_menu,
+            icon: self.config.menu_bar_icon,
+            icon_animation: self.config.menu_bar_icon_animation,
         };
         if !self.config.menu_bar {
             self.menubar = None;
@@ -388,6 +399,14 @@ impl App {
                 .and_then(|()| bar.set_usage_enabled(&self.gfx, self.config.ai_usage))
                 .and_then(|()| bar.set_media_enabled(&self.gfx, self.config.menu_bar_music))
                 .and_then(|()| bar.set_widgets(&self.gfx, widgets))
+                .and_then(|()| {
+                    let picture = self
+                        .config
+                        .menu_bar_icon_file
+                        .as_deref()
+                        .filter(|_| self.config.menu_bar_icon == MenuBarIcon::Custom);
+                    bar.set_picture(&self.gfx, picture)
+                })
                 .and_then(|()| {
                     let covered = primary_monitor()
                         .is_some_and(|monitor| tracker::foreground_is_fullscreen(monitor.screen));
@@ -426,7 +445,9 @@ impl App {
 
     /// Shows the name of the app in front, as the macOS menu bar does.
     pub(super) fn update_menu_bar_app(&mut self) -> Result<()> {
-        if self.menubar.is_none() {
+        // One of Muelle's own menus holds the focus: the app in front, whose
+        // name stays up as on macOS, has not changed.
+        if self.menubar.is_none() || self.menu_open {
             return Ok(());
         }
         let front = tracker::foreground_window();

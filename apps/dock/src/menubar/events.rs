@@ -313,6 +313,8 @@ impl MenuBar {
                 }
             }
             Some(Action::AccessoryIndicator) => {}
+            // The dock opens it: it knows the apps that are running.
+            Some(Action::SystemMenu) => {}
             Some(Action::QuickSettings) => launcher::open_quick_settings_from(origin),
             Some(Action::Notifications) => launcher::open_notifications_from(origin),
             Some(Action::Clock) => match &self.clock_target {
@@ -335,7 +337,7 @@ impl MenuBar {
                     self.open_volume_panel(gfx)?;
                 }
             }
-            Some(Action::Search) => launcher::open_search(),
+            Some(Action::Search) => crate::search_worker::open(),
             Some(Action::TaskView) => launcher::open_task_view(),
             Some(Action::Widgets) => launcher::open_widgets(),
             Some(Action::Bluetooth) => {
@@ -354,6 +356,77 @@ impl MenuBar {
                 let _ = launcher::open_from("ms-settings:privacy-webcam", origin);
             }
             None => {}
+        }
+        Ok(())
+    }
+
+    /// The circle, on screen, if `x`, `y` (window pixels) are on it and it
+    /// opens its menu.
+    pub fn system_menu_button(&self, x: f32, y: f32) -> Option<RECT> {
+        self.button_at(Action::SystemMenu, x, y)
+    }
+
+    /// The middle of the icon on screen, where its menu springs from.
+    pub fn system_menu_origin(&self) -> Option<POINT> {
+        self.icon_center.map(|(x, y)| POINT {
+            x: self.bounds.left + x.round() as i32,
+            y: self.bounds.top + y.round() as i32,
+        })
+    }
+
+    /// Reads the user's picture for the icon; `None`, or a file that is no
+    /// longer acceptable, leaves the ring.
+    pub fn set_picture(&mut self, gfx: &Gfx, file: Option<&str>) -> Result<()> {
+        for mirror in &mut self.mirrors {
+            mirror.set_picture(gfx, file)?;
+        }
+        if self.picture.as_ref().map(|(file, _)| file.as_str()) == file {
+            return Ok(());
+        }
+        self.picture = file.and_then(|file| {
+            muelle_shell::menu_icon::load(std::path::Path::new(file), super::PICTURE_PIXELS)
+                .inspect_err(|problem| {
+                    muelle_shell::log::line(&format!("icono de la barra: {problem:?}"));
+                })
+                .ok()
+                .map(|image| (file.to_owned(), image))
+        });
+        self.refresh(gfx)
+    }
+
+    /// Shows the circle pressed while its menu is open.
+    pub fn set_system_menu(&mut self, gfx: &Gfx, open: bool) -> Result<()> {
+        self.hold(gfx, Action::SystemMenu, open)
+    }
+
+    fn button_at(&self, wanted: Action, x: f32, y: f32) -> Option<RECT> {
+        if y < 0.0 || y >= (self.bounds.bottom - self.bounds.top) as f32 {
+            return None;
+        }
+        self.zones
+            .iter()
+            .find(|(left, right, action)| x >= *left && x < *right && *action == wanted)
+            .map(|(left, right, _)| RECT {
+                left: self.bounds.left + *left as i32,
+                right: self.bounds.left + right.ceil() as i32,
+                ..self.bounds
+            })
+    }
+
+    fn hold(&mut self, gfx: &Gfx, button: Action, open: bool) -> Result<()> {
+        let held = match self.held {
+            _ if open => Some(button),
+            Some(held) if held == button => None,
+            other => other,
+        };
+        if self.held == held {
+            return Ok(());
+        }
+        self.held = held;
+        self.refresh(gfx)?;
+        if !open && self.auto_hide && self.revealed {
+            // The pointer may have left while the bar was being held.
+            self.check_pointer(gfx)?;
         }
         Ok(())
     }
@@ -388,6 +461,8 @@ impl MenuBar {
             return match mirror.source.clone() {
                 Some(mut look) => {
                     look.panel = self.panel;
+                    // And its own pressed button.
+                    look.held = self.held;
                     self.apply_look(gfx, look)
                 }
                 None => Ok(()),
@@ -456,6 +531,8 @@ impl MenuBar {
             panel: self.panel,
             usage_refreshing: self.usage.as_ref().is_some_and(UsageMonitor::is_refreshing),
             track,
+            held: self.held,
+            picture: self.picture.as_ref().map(|(file, _)| file.clone()),
         };
         self.apply_look(gfx, look)
     }
