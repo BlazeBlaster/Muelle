@@ -6,8 +6,9 @@ use anyhow::{Context, Result};
 use muelle_core::{
     bounce,
     frame::{DockEdge, Frame as DockFrame},
-    layout::{ItemKind, Metrics, layout},
-    magnify::{Magnifier, magnify},
+    layout::{ItemKind, Metrics, Rect, layout},
+    magnify::{Magnified, Magnifier, magnify},
+    roster::is_separator_id,
 };
 use muelle_shell::{
     appbar::Edge,
@@ -53,6 +54,22 @@ fn pinned_divider_at(enabled: bool, pinned: usize, apps: usize) -> Option<usize>
     (enabled && pinned > 0 && apps > pinned).then_some(pinned)
 }
 
+/// The user's separator within `reach` of `cursor`, along the dock: its line
+/// is too thin to aim at, so the room around it counts. Icons come first
+/// (see `Magnified::icon_at`); this only fills the space between them.
+fn separator_at(entries: &[Entry], rects: &[Rect], cursor: f32, reach: f32) -> Option<usize> {
+    entries.iter().zip(rects).position(|(entry, rect)| {
+        entry.role == Role::Separator && (rect.x + rect.width / 2.0 - cursor).abs() <= reach
+    })
+}
+
+/// What the pointer is on: an icon, or else one of the user's separators.
+fn pointed_at(entries: &[Entry], state: &Magnified, stage: &Stage, cursor: f32) -> Option<usize> {
+    state
+        .icon_at(&stage.layout, cursor, stage.gap)
+        .or_else(|| separator_at(entries, &state.rects, cursor, stage.gap))
+}
+
 impl App {
     /// List of items: apps, recents, Downloads, and recycle bin, separated into
     /// sections as in macOS. Optionally, pinned apps are also set apart from
@@ -81,6 +98,13 @@ impl App {
                 Some(group) => Entry {
                     members: group.apps.clone(),
                     ..icon(&app.id, Role::Group, app.running)
+                },
+                // The user's own separator: drawn like the dock's dividers,
+                // but it has an id, so it can be dragged and removed.
+                None if is_separator_id(&app.id) => Entry {
+                    id: Some(app.id.clone()),
+                    role: Role::Separator,
+                    ..separator()
                 },
                 None => icon(&app.id, Role::App, app.running),
             })
@@ -589,7 +613,7 @@ impl App {
             }
         }
         self.hovered = (self.hovering || self.pointed)
-            .then(|| state.icon_at(&stage.layout, self.cursor, stage.gap))
+            .then(|| pointed_at(&self.entries, &state, stage, self.cursor))
             .flatten();
 
         let lift_of = |id: &str| {
@@ -737,5 +761,50 @@ mod pinned_divider_tests {
         // Nothing to set apart: only pinned apps, or none pinned.
         assert_eq!(pinned_divider_at(true, 2, 2), None);
         assert_eq!(pinned_divider_at(true, 0, 3), None);
+    }
+}
+
+#[cfg(test)]
+mod separator_tests {
+    use muelle_core::layout::{ItemKind, Rect};
+
+    use super::{Entry, Role, separator_at};
+
+    fn entry(kind: ItemKind, role: Role, id: Option<&str>) -> Entry {
+        Entry {
+            kind,
+            id: id.map(str::to_owned),
+            role,
+            running: false,
+            members: Vec::new(),
+        }
+    }
+
+    fn line(x: f32) -> Rect {
+        Rect {
+            x,
+            y: 0.0,
+            width: 1.0,
+            height: 48.0,
+        }
+    }
+
+    #[test]
+    fn only_the_users_separators_are_aimed_at_and_the_room_around_them_counts() {
+        let entries = [
+            entry(ItemKind::Separator, Role::Folder, None),
+            entry(
+                ItemKind::Separator,
+                Role::Separator,
+                Some("muelle:separator:1"),
+            ),
+        ];
+        let rects = [line(100.0), line(200.0)];
+        // The dock's own dividers are not items.
+        assert_eq!(separator_at(&entries, &rects, 100.5, 12.0), None);
+        // Within reach on either side of the line, not beyond.
+        assert_eq!(separator_at(&entries, &rects, 189.0, 12.0), Some(1));
+        assert_eq!(separator_at(&entries, &rects, 212.0, 12.0), Some(1));
+        assert_eq!(separator_at(&entries, &rects, 213.0, 12.0), None);
     }
 }

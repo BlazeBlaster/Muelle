@@ -12,21 +12,45 @@ use windows::core::PCWSTR;
 
 use crate::strings::Strings;
 
-/// Such as `Today, 9:32 · Documents`. `None` if the file cannot be read.
-pub fn describe(path: &str, strings: &Strings) -> Option<String> {
+/// Local calendar dates for "today" and "yesterday", computed once per compose
+/// pass so formatting multiple result rows avoids repeated timezone lookups.
+pub struct DayContext {
+    today: Option<(u16, u16, u16)>,
+    yesterday: Option<(u16, u16, u16)>,
+}
+
+impl DayContext {
+    pub fn now() -> Self {
+        let now = SystemTime::now();
+        let day = |t: SYSTEMTIME| (t.wYear, t.wMonth, t.wDay);
+        Self {
+            today: local(now).map(day),
+            yesterday: now
+                .checked_sub(Duration::from_secs(24 * 60 * 60))
+                .and_then(local)
+                .map(day),
+        }
+    }
+}
+
+/// Such as `Today, 9:32 · Documents`, using a pre-read timestamp so the UI
+/// thread never touches the filesystem while typing.
+pub fn describe_modified(
+    path: &str,
+    modified: SystemTime,
+    strings: &Strings,
+    days: &DayContext,
+) -> Option<String> {
     let path = Path::new(path);
-    let changed = std::fs::metadata(path).ok()?.modified().ok()?;
     let folder = path.parent()?;
     let folder = folder
         .file_name()
         .map_or_else(|| folder.to_string_lossy(), |name| name.to_string_lossy());
-    let when = local(changed)?;
-    let day = |t: &SYSTEMTIME| (t.wYear, t.wMonth, t.wDay);
-    let now = SystemTime::now();
-    let on = |time| local(time).is_some_and(|other| day(&other) == day(&when));
-    let date = if on(now) {
+    let when = local(modified)?;
+    let key = (when.wYear, when.wMonth, when.wDay);
+    let date = if days.today == Some(key) {
         format!("{}, {}", strings.today, clock(&when)?)
-    } else if on(now - Duration::from_secs(24 * 60 * 60)) {
+    } else if days.yesterday == Some(key) {
         format!("{}, {}", strings.yesterday, clock(&when)?)
     } else {
         short_date(&when)?

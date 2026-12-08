@@ -23,6 +23,7 @@ pub(super) const TEXT: Strings = Strings {
     remove: "Quitar",
     close_window: "&Cerrar",
     ungroup: "&Desagrupar",
+    add_separator: "Añadir se&parador después",
     settings: "&Ajustes de Muelle…",
     run_as_admin: "Ejecutar como a&dministrador",
     show_desktop: "Mostrar &escritorio",

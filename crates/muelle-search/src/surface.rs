@@ -31,6 +31,9 @@ pub struct Surface {
     content: SpriteVisual,
     outline: CompositionRoundedRectangleGeometry,
     drawing: CompositionDrawingSurface,
+    size: (i32, i32),
+    corner_radius: f32,
+    translucent: bool,
 }
 
 impl Surface {
@@ -90,31 +93,44 @@ impl Surface {
             content,
             outline,
             drawing,
+            size: (1, 1),
+            corner_radius: -1.0,
+            translucent: true,
         })
     }
 
     /// Sizes the window's shape, then draws it with `paint`, which works in
     /// device independent pixels. `radius` is in those too.
     pub fn draw(
-        &self,
+        &mut self,
         (width, height): (i32, i32),
         scale: f32,
         radius: f32,
         translucent: bool,
         paint: impl FnOnce(&ID2D1RenderTarget) -> Result<()>,
     ) -> Result<()> {
-        let size = Vector2::new(width as f32, height as f32);
-        self.drawing.Resize(SizeInt32 {
-            Width: width,
-            Height: height,
-        })?;
-        self.root.SetSize(size)?;
-        self.backdrop.SetSize(size)?;
-        self.backdrop.SetIsVisible(translucent)?;
-        self.content.SetSize(size)?;
-        self.outline.SetSize(size)?;
-        self.outline
-            .SetCornerRadius(Vector2::new(radius * scale, radius * scale))?;
+        if (width, height) != self.size {
+            let size = Vector2::new(width as f32, height as f32);
+            self.drawing.Resize(SizeInt32 {
+                Width: width,
+                Height: height,
+            })?;
+            self.root.SetSize(size)?;
+            self.backdrop.SetSize(size)?;
+            self.content.SetSize(size)?;
+            self.outline.SetSize(size)?;
+            self.size = (width, height);
+        }
+        if translucent != self.translucent {
+            self.backdrop.SetIsVisible(translucent)?;
+            self.translucent = translucent;
+        }
+        let corner_radius = radius * scale;
+        if (corner_radius - self.corner_radius).abs() > f32::EPSILON {
+            self.outline
+                .SetCornerRadius(Vector2::new(corner_radius, corner_radius))?;
+            self.corner_radius = corner_radius;
+        }
 
         let interop: ICompositionDrawingSurfaceInterop = self.drawing.cast()?;
         let mut offset = POINT::default();

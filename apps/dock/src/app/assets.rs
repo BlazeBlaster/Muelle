@@ -38,7 +38,8 @@ impl App {
             .then(|| self.current_entries());
         let entries = all_entries.as_deref().unwrap_or(&self.entries);
         for entry in entries {
-            let Some(id) = entry.id.as_ref() else {
+            // A separator is a line: no icon, no name.
+            let Some(id) = entry.id.as_ref().filter(|_| entry.role != Role::Separator) else {
                 continue;
             };
             if entry.role == Role::Group {

@@ -232,10 +232,11 @@ impl App {
         self.render()
     }
 
-    /// Only running or pinned apps, and groups, can be dragged. Explorer's
-    /// built-in pin is managed by Settings; the other fixed items stay put too.
+    /// Only running or pinned apps, groups and the user's separators can be
+    /// dragged. Explorer's built-in pin is managed by Settings; the other
+    /// fixed items stay put too.
     pub(super) fn is_draggable(&self, entry: &Entry) -> bool {
-        matches!(entry.role, Role::App | Role::Group)
+        matches!(entry.role, Role::App | Role::Group | Role::Separator)
             && entry.id.as_ref().is_some_and(|id| {
                 *id != explorer_id() && (self.roster.is_pinned(id) || self.roster.is_running(id))
             })
@@ -347,6 +348,7 @@ impl App {
             Role::Window => window_of(&id).and_then(|hwnd| self.activating(vec![hwnd])),
             Role::Shortcuts => self.folder_menu(id)?,
             Role::Folder | Role::Trash => Some(Outside::Open(id)),
+            Role::Separator => None,
         })
     }
 

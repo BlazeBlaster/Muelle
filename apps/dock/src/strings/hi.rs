@@ -16,6 +16,7 @@ pub(super) const TEXT: Strings = Strings {
     remove: "हटाएँ",
     close_window: "बंद करें",
     ungroup: "समूह हटाएँ",
+    add_separator: "बाद में विभाजक जोड़ें",
     settings: "Muelle सेटिंग्स…",
     run_as_admin: "व्यवस्थापक के रूप में चलाएँ",
     show_desktop: "डेस्कटॉप दिखाएँ",

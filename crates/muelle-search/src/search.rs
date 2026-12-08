@@ -1,5 +1,8 @@
 //! Matching, ranking and grouping of results. Pure logic, no Windows calls.
 
+use std::cmp::Ordering;
+use std::time::SystemTime;
+
 use muelle_config::{SearchConfig, SearchKeyword};
 
 use crate::calc;
@@ -33,27 +36,57 @@ pub struct Entry {
     /// Path, URI or `shell:` name to open. For the calculator and full
     /// definitions, the text to copy.
     pub target: String,
+    /// Last modification time captured during background indexing so the UI
+    /// thread never calls `std::fs::metadata` while typing.
+    pub modified: Option<SystemTime>,
     /// Replaces the usual second line.
     note: Option<Box<str>>,
     /// Lowercased name.
     lower: String,
     /// Lowercased name with word boundaries (including camel case) as spaces.
     words: String,
+    /// `words` with spaces stripped, for separator-insensitive prefix checks.
+    compact: String,
+    /// First character of each word in `words`, for initialism matching ("vsc").
+    initials: String,
+    /// Precomputed path-depth penalty for files and folders.
+    depth_penalty: i32,
+    /// Cached check for `"uninstall"` in `lower`.
+    is_uninstall: bool,
 }
 
 impl Entry {
     pub fn new(kind: Kind, name: impl Into<String>, target: impl Into<String>) -> Self {
         let name = name.into();
+        let target = target.into();
         let lower = name.to_lowercase();
         let words = split_words(&name);
+        let compact: String = words.chars().filter(|&c| c != ' ').collect();
+        let initials: String = words.split(' ').filter_map(|w| w.chars().next()).collect();
+        let depth_penalty = if matches!(kind, Kind::File | Kind::Folder) {
+            target.bytes().filter(|&b| b == b'\\').count().min(20) as i32 * 4
+        } else {
+            0
+        };
+        let is_uninstall = lower.contains("uninstall");
         Self {
             kind,
             name,
-            target: target.into(),
+            target,
+            modified: None,
             lower,
             words,
+            compact,
+            initials,
+            depth_penalty,
+            is_uninstall,
             note: None,
         }
+    }
+
+    pub fn with_modified(mut self, modified: Option<SystemTime>) -> Self {
+        self.modified = modified;
+        self
     }
 
     pub fn with_note(mut self, note: impl Into<String>) -> Self {
@@ -101,8 +134,52 @@ fn split_words(name: &str) -> String {
     out
 }
 
-/// How well `query` (already lowercased and trimmed) matches the entry's name.
-fn match_score(query: &str, entry: &Entry) -> Option<i32> {
+/// Query metadata computed once per search rather than once per indexed file.
+struct PreparedQuery<'a> {
+    query: &'a str,
+    alnum: String,
+    alnum_sep_only: bool,
+    tokens: Vec<&'a str>,
+    char_len: usize,
+    starts_with_unins: bool,
+    chosen_target: Option<&'a str>,
+    has_uses: bool,
+}
+
+impl<'a> PreparedQuery<'a> {
+    fn new(query: &'a str, history: &'a History) -> Self {
+        let mut alnum = String::with_capacity(query.len());
+        let mut alnum_sep_only = true;
+        let mut char_len = 0usize;
+        for c in query.chars() {
+            char_len += 1;
+            if c.is_alphanumeric() {
+                alnum.push(c);
+            } else if c != ' ' && c != '-' {
+                alnum_sep_only = false;
+            }
+        }
+        let tokens: Vec<&'a str> = if query.contains(char::is_whitespace) {
+            query.split_whitespace().collect()
+        } else {
+            Vec::new()
+        };
+        Self {
+            query,
+            alnum,
+            alnum_sep_only,
+            tokens,
+            char_len,
+            starts_with_unins: query.starts_with("unins"),
+            chosen_target: history.chosen_for(query),
+            has_uses: history.has_uses(),
+        }
+    }
+}
+
+/// How well `q` (already lowercased and trimmed) matches the entry's name.
+fn match_score(q: &PreparedQuery<'_>, entry: &Entry) -> Option<i32> {
+    let query = q.query;
     let name = entry.lower.as_str();
     if name == query {
         return Some(1000);
@@ -114,41 +191,29 @@ fn match_score(query: &str, entry: &Entry) -> Option<i32> {
         return Some(800);
     }
     // Ignoring separators: "wifi" finds "Wi-Fi", "7zip" finds "7-Zip".
-    let mut letters = entry.words.chars().filter(|&c| c != ' ').peekable();
-    if query
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .all(|c| letters.next() == Some(c))
-        && query
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == ' ' || c == '-')
-    {
-        return Some(if letters.peek().is_none() { 900 } else { 700 });
+    if q.alnum_sep_only && entry.compact.starts_with(q.alnum.as_str()) {
+        return Some(if entry.compact.len() == q.alnum.len() {
+            900
+        } else {
+            700
+        });
     }
     if starts_a_word(&entry.words, query) {
         return Some(650);
     }
     // Initials: "vsc" finds "Visual Studio Code".
-    if query.len() >= 2 && initials_start_with(&entry.words, query) {
+    if query.len() >= 2 && entry.initials.starts_with(query) {
         return Some(600);
     }
-    let mut tokens = query.split_whitespace();
-    let first = tokens.next()?;
-    if let Some(second) = tokens.next() {
-        let all_present = [first, second]
-            .into_iter()
-            .chain(tokens)
-            .all(|t| name.contains(t));
-        if all_present {
-            return Some(500);
-        }
+    if q.tokens.len() >= 2 && q.tokens.iter().all(|t| name.contains(t)) {
+        return Some(500);
     }
     if name.contains(query) {
         return Some(400);
     }
     // Loose subsequence matching is only useful on the short app list; on
     // thousands of file names it mostly produces noise.
-    if matches!(entry.kind, Kind::App | Kind::Setting) && query.chars().count() >= 3 {
+    if matches!(entry.kind, Kind::App | Kind::Setting) && q.char_len >= 3 {
         return subsequence_score(query, &entry.words);
     }
     None
@@ -159,11 +224,6 @@ fn starts_a_word(words: &str, query: &str) -> bool {
         || words
             .match_indices(' ')
             .any(|(i, _)| words[i + 1..].starts_with(query))
-}
-
-fn initials_start_with(words: &str, query: &str) -> bool {
-    let mut initials = words.split(' ').filter_map(|w| w.chars().next());
-    query.chars().all(|c| initials.next() == Some(c))
 }
 
 fn subsequence_score(query: &str, words: &str) -> Option<i32> {
@@ -194,8 +254,8 @@ fn subsequence_score(query: &str, words: &str) -> Option<i32> {
     (wanted.peek().is_none() && gaps <= query.len() * 2).then(|| 250 - (gaps as i32 * 8).min(150))
 }
 
-fn total_score(query: &str, entry: &Entry, history: &History) -> Option<i32> {
-    let mut score = match_score(query, entry)?;
+fn total_score(q: &PreparedQuery<'_>, entry: &Entry, history: &History) -> Option<i32> {
+    let mut score = match_score(q, entry)?;
     score += match entry.kind {
         Kind::App => 200,
         Kind::Setting => 80,
@@ -204,14 +264,60 @@ fn total_score(query: &str, entry: &Entry, history: &History) -> Option<i32> {
     };
     // Prefer short names and files near the top of the tree.
     score -= entry.lower.len().min(60) as i32;
-    if matches!(entry.kind, Kind::File | Kind::Folder) {
-        score -= entry.target.matches('\\').count().min(20) as i32 * 4;
-    }
-    if entry.lower.contains("uninstall") && !query.starts_with("unins") {
+    score -= entry.depth_penalty;
+    if entry.is_uninstall && !q.starts_with_unins {
         score -= 400;
     }
-    score += history.boost(query, &entry.target);
+    if q.has_uses {
+        score += history.frequency_boost(&entry.target);
+    }
+    if q.chosen_target == Some(entry.target.as_str()) {
+        score += 500;
+    }
     Some(score)
+}
+
+#[inline]
+fn cmp_ranked(a: &(i32, &Entry), b: &(i32, &Entry)) -> Ordering {
+    b.0.cmp(&a.0)
+        .then_with(|| a.1.lower.cmp(&b.1.lower))
+        .then_with(|| a.1.target.cmp(&b.1.target))
+}
+
+/// Keeps only the best `limit` ranked entries in exact sorted order, avoiding
+/// large match allocations and O(N log N) full sorts on short queries.
+struct TopK<'a> {
+    limit: usize,
+    items: Vec<(i32, &'a Entry)>,
+}
+
+impl<'a> TopK<'a> {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            items: Vec::with_capacity(limit),
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, score: i32, entry: &'a Entry) {
+        if self.limit == 0 {
+            return;
+        }
+        let candidate = (score, entry);
+        if self.items.len() == self.limit {
+            let last = &self.items[self.limit - 1];
+            if score < last.0 || (score == last.0 && cmp_ranked(&candidate, last) != Ordering::Less)
+            {
+                return;
+            }
+            self.items.pop();
+        }
+        let pos = self
+            .items
+            .partition_point(|existing| cmp_ranked(existing, &candidate) == Ordering::Less);
+        self.items.insert(pos, candidate);
+    }
 }
 
 /// The most rows that can ever be shown.
@@ -361,10 +467,8 @@ fn badge(query: &str, entry: &Entry, history: &History) -> Option<String> {
         return Some(query.to_string());
     }
     let named = matches!(entry.kind, Kind::App | Kind::Setting);
-    (named && length >= 2 && initials_start_with(&entry.words, query)).then(|| {
-        let initials = entry.words.split(' ').filter_map(|w| w.chars().next());
-        initials.take(MAX_BADGE).collect()
-    })
+    (named && length >= 2 && entry.initials.starts_with(query))
+        .then(|| entry.initials.chars().take(MAX_BADGE).collect())
 }
 
 fn notice(section: &'static str, title: impl Into<String>, note: &str) -> Row {
@@ -424,31 +528,16 @@ pub fn search<'a>(
     }
 }
 
-/// The entries that match `query` and that the settings allow, best first.
-fn ranked<'a>(
-    query: &str,
-    entries: impl IntoIterator<Item = &'a Entry>,
-    history: &History,
-    config: &SearchConfig,
-) -> Vec<(i32, &'a Entry)> {
-    let mut matches: Vec<(i32, &Entry)> = entries
-        .into_iter()
-        .filter(|e| match e.kind {
-            Kind::App => config.show_apps,
-            // This program's own settings can always be found.
-            Kind::Setting => config.show_system_settings || !e.target.starts_with("ms-settings:"),
-            Kind::Folder => config.show_folders,
-            Kind::File => config.show_files,
-            _ => true,
-        })
-        .filter_map(|e| total_score(query, e, history).map(|s| (s, e)))
-        .collect();
-    matches.sort_by(|a, b| {
-        b.0.cmp(&a.0)
-            .then_with(|| a.1.lower.cmp(&b.1.lower))
-            .then_with(|| a.1.target.cmp(&b.1.target))
-    });
-    matches
+#[inline]
+fn entry_allowed(entry: &Entry, config: &SearchConfig) -> bool {
+    match entry.kind {
+        Kind::App => config.show_apps,
+        // This program's own settings can always be found.
+        Kind::Setting => config.show_system_settings || !entry.target.starts_with("ms-settings:"),
+        Kind::Folder => config.show_folders,
+        Kind::File => config.show_files,
+        _ => true,
+    }
 }
 
 fn category_results<'a>(
@@ -464,10 +553,20 @@ fn category_results<'a>(
         .into_iter()
         .find(|&(k, _)| k == kind)
         .map_or(strings.top_hit, |(_, label)| label);
-    let mut rows: Vec<Row> = ranked(&text.to_lowercase(), entries, history, config)
+    let query = text.to_lowercase();
+    let prepared = PreparedQuery::new(&query, history);
+    let mut top = TopK::new(extras.max_rows);
+    for entry in entries {
+        if entry.kind == kind
+            && entry_allowed(entry, config)
+            && let Some(score) = total_score(&prepared, entry, history)
+        {
+            top.push(score, entry);
+        }
+    }
+    let mut rows: Vec<Row> = top
+        .items
         .into_iter()
-        .filter(|(_, e)| e.kind == kind)
-        .take(extras.max_rows)
         .map(|(_, e)| row(section, e.clone()))
         .collect();
     // Documents also covers what is found inside them.
@@ -574,7 +673,24 @@ fn general_results<'a>(
         rows.push(row(strings.website, Entry::new(Kind::Url, text, url)));
     }
 
-    let mut matches = ranked(&query, entries, history, config);
+    let prepared = PreparedQuery::new(&query, history);
+    // Keep at most `limit + 1` best matches per section so removing the single
+    // overall top hit still leaves up to `limit` items for each section.
+    let mut buckets: [TopK<'a>; SECTIONS.len()] = SECTIONS.map(|(_, limit)| TopK::new(limit + 1));
+    let mut other_top = TopK::new(1);
+    for entry in entries {
+        if !entry_allowed(entry, config) {
+            continue;
+        }
+        let Some(score) = total_score(&prepared, entry, history) else {
+            continue;
+        };
+        if let Some(index) = SECTIONS.iter().position(|&(kind, _)| kind == entry.kind) {
+            buckets[index].push(score, entry);
+        } else {
+            other_top.push(score, entry);
+        }
+    }
 
     let definition = extras
         .definition
@@ -600,22 +716,35 @@ fn general_results<'a>(
         .min(free.saturating_sub(1));
     let mut budget = free - content_slots;
 
-    if budget > 0 && !matches.is_empty() {
-        rows.push(row(strings.top_hit, matches.remove(0).1.clone()));
-        budget -= 1;
+    if budget > 0 {
+        let mut best: Option<(Option<usize>, (i32, &Entry))> =
+            other_top.items.first().copied().map(|item| (None, item));
+        for (index, bucket) in buckets.iter().enumerate() {
+            if let Some(&candidate) = bucket.items.first()
+                && best
+                    .as_ref()
+                    .is_none_or(|(_, current)| cmp_ranked(&candidate, current) == Ordering::Less)
+            {
+                best = Some((Some(index), candidate));
+            }
+        }
+        if let Some((source, (_, top_entry))) = best {
+            rows.push(row(strings.top_hit, top_entry.clone()));
+            if let Some(index) = source {
+                buckets[index].items.remove(0);
+            }
+            budget -= 1;
+        }
     }
 
-    let groups: Vec<Vec<&Entry>> = SECTIONS
-        .iter()
-        .map(|&(kind, limit)| {
-            matches
-                .iter()
-                .filter(|(_, e)| e.kind == kind)
-                .map(|&(_, e)| e)
-                .take(limit)
-                .collect()
-        })
-        .collect();
+    let groups: [Vec<&Entry>; SECTIONS.len()] = std::array::from_fn(|i| {
+        buckets[i]
+            .items
+            .iter()
+            .take(SECTIONS[i].1)
+            .map(|&(_, e)| e)
+            .collect()
+    });
 
     // Hand out the remaining slots one per section at a time.
     let mut take = [0usize; SECTIONS.len()];
@@ -1033,5 +1162,21 @@ mod tests {
         let apps = [app("Éditeur Été"), app("日本語 アプリ")];
         assert_eq!(top("été", &apps), "Éditeur Été");
         assert_eq!(top("アプリ", &apps), "日本語 アプリ");
+    }
+
+    #[test]
+    fn bounded_top_k_preserves_exact_ordering_on_large_index() {
+        let mut entries: Vec<Entry> = (0..25_000)
+            .map(|i| file(&format!("C:\\docs\\folder\\alpha_{i:05}.txt")))
+            .collect();
+        entries.push(file("C:\\a.txt"));
+        entries.push(app("Alpha"));
+        entries.push(app("Alpha Beta"));
+        let rows = search("a", &entries, &History::default(), &settings());
+        // 1 Top Hit (Alpha) + 1 remaining App + 5 Files (section cap) + 1 Web = 8 rows.
+        assert_eq!(rows.len(), 8);
+        assert_eq!(rows[0].entry.name, "Alpha");
+        assert_eq!(rows[1].entry.name, "Alpha Beta");
+        assert_eq!(rows[2].entry.name, "a.txt");
     }
 }

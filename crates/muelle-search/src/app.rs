@@ -1,7 +1,7 @@
 //! The search window: its state, input handling and message procedure.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -46,7 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, Error, Result, w};
 
 use crate::contents;
-use crate::dictionary::{Definition, Dictionary};
+use crate::dictionary::{self, Definition, Dictionary};
 use crate::history::History;
 use crate::icons::{self, Loaded};
 use crate::index;
@@ -60,6 +60,8 @@ use crate::{dates, hotkey, shell};
 const WM_APP_INDEX: u32 = WM_APP + 2;
 const WM_APP_ICON: u32 = WM_APP + 3;
 const WM_APP_CONTENTS: u32 = WM_APP + 5;
+const WM_APP_DICTIONARY: u32 = WM_APP + 6;
+const DICTIONARY_CACHE_LIMIT: usize = 128;
 
 /// The tallest a full definition gets before it scrolls.
 const MAX_PANEL: f32 = 440.0;
@@ -163,10 +165,17 @@ struct App {
     icon_results: Receiver<Loaded>,
     icons_requested: HashSet<String>,
 
-    dictionary: Option<Dictionary>,
+    dictionary_worker: Option<(
+        Sender<dictionary::LookupRequest>,
+        Receiver<dictionary::LookupResponse>,
+    )>,
+    dictionary_cache: HashMap<String, Option<Definition>>,
+    dictionary_id: u64,
     definition: Option<Definition>,
     /// The word `definition` was looked up for.
     defined_word: Option<String>,
+    /// Whether `renderer.blocks` currently holds a full definition layout.
+    definition_panel_shown: bool,
     panel_scroll: f32,
 
     content_requests: Sender<contents::Request>,
@@ -175,6 +184,11 @@ struct App {
     content_query: Option<(Vec<String>, usize)>,
     content_id: u64,
     contents: Contents,
+
+    /// True after text edits until the coalesced search runs before painting or acting.
+    search_dirty: bool,
+    /// Last pixel size passed to `SetWindowPos`, avoiding redundant window resizes.
+    window_size: (i32, i32),
 
     /// How much fits on the current screen.
     max_rows: usize,
@@ -320,15 +334,21 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
         icon_requests,
         icon_results,
         icons_requested: HashSet::new(),
-        dictionary: Dictionary::installed(),
+        dictionary_worker: Dictionary::installed()
+            .map(|dict| dictionary::spawn(window, WM_APP_DICTIONARY, dict)),
+        dictionary_cache: HashMap::new(),
+        dictionary_id: 0,
         definition: None,
         defined_word: None,
+        definition_panel_shown: false,
         panel_scroll: 0.0,
         content_requests,
         content_responses,
         content_query: None,
         content_id: 0,
         contents: Contents::Pending,
+        search_dirty: false,
+        window_size: (1, 1),
         max_rows: MAX_ROWS,
         max_panel: MAX_PANEL,
         hotkey: registered,
@@ -367,8 +387,10 @@ fn look(config: &SearchConfig, appearance: Appearance) -> Look {
         compact: config.compact,
         headers: config.headers,
         dark: !theme.light,
+        material: theme.material,
         translucent: theme.glass && config.glass,
-        opacity: config.opacity as f32 / 100.0,
+        // The default density is the material's own (see `render::Look`).
+        opacity: config.opacity as f32 / SearchConfig::default().opacity as f32,
         corners: config.corners as f32,
         accent: accent_color().map_or((10, 132, 255), |[r, g, b]| (r, g, b)),
     }
@@ -434,8 +456,12 @@ impl App {
         self.content_query = None;
         self.defined_word = None;
         self.definition = None;
-        self.renderer
-            .set_definition(None, self.look.width, self.strings);
+        self.dictionary_id += 1;
+        if self.definition_panel_shown {
+            self.definition_panel_shown = false;
+            self.renderer
+                .set_definition(None, self.look.width, self.strings);
+        }
     }
 
     fn rebuild_index(&mut self, even_if_busy: bool) {
@@ -462,6 +488,9 @@ impl App {
                 IndexUpdate::Files(..) => {}
             }
         }
+        if self.search_dirty {
+            return Action::Redraw;
+        }
         self.update_results();
         Action::Refresh
     }
@@ -480,6 +509,9 @@ impl App {
         }
         if !changed {
             return Action::None;
+        }
+        if self.search_dirty {
+            return Action::Redraw;
         }
         self.update_results();
         Action::Refresh
@@ -504,8 +536,44 @@ impl App {
             .map(|row| row.entry.target.clone())
     }
 
+    fn receive_dictionary(&mut self) -> Action {
+        let mut latest = None;
+        if let Some((_, responses)) = &self.dictionary_worker {
+            while let Ok(response) = responses.try_recv() {
+                if self.dictionary_cache.len() >= DICTIONARY_CACHE_LIMIT {
+                    self.dictionary_cache.clear();
+                }
+                self.dictionary_cache
+                    .insert(response.word.clone(), response.definition.clone());
+                if response.id == self.dictionary_id {
+                    latest = Some(response.definition);
+                }
+            }
+        }
+        let Some(definition) = latest else {
+            return Action::None;
+        };
+        self.definition = definition;
+        let text = self.field.text();
+        let define = matches!(Query::parse(&text), Query::Define(_));
+        self.sync_definition_panel(define);
+        if self.search_dirty {
+            return Action::Redraw;
+        }
+        self.update_results();
+        Action::Refresh
+    }
+
+    /// Runs the pending coalesced search before painting or handling actions.
+    fn ensure_search_current(&mut self) {
+        if self.search_dirty {
+            self.run_search();
+        }
+    }
+
     /// Searches again after the text changes.
     fn run_search(&mut self) {
+        self.search_dirty = false;
         let text = self.field.text();
         let query = Query::parse(&text);
         // A category lasts only as long as the search it narrows.
@@ -515,25 +583,51 @@ impl App {
         // Asking for a definition works even when previews are turned off.
         let define = matches!(query, Query::Define(_));
         let wanted = define || self.config.show_definitions;
-        self.look_up(query.word().filter(|_| wanted));
+        self.look_up(query.word().filter(|_| wanted), define);
         self.search_contents(query.content_search(self.config.show_contents));
         self.compose();
         self.selected = 0;
     }
 
-    fn look_up(&mut self, word: Option<&str>) {
+    fn sync_definition_panel(&mut self, want_panel: bool) {
+        if want_panel {
+            self.renderer
+                .set_definition(self.definition.as_ref(), self.look.width, self.strings);
+            self.definition_panel_shown = self.definition.is_some();
+        } else if self.definition_panel_shown {
+            self.renderer
+                .set_definition(None, self.look.width, self.strings);
+            self.definition_panel_shown = false;
+        }
+    }
+
+    fn look_up(&mut self, word: Option<&str>, want_panel: bool) {
         let word = word.map(str::to_lowercase);
         if word == self.defined_word {
+            self.sync_definition_panel(want_panel);
             return;
         }
-        self.definition = match (&self.dictionary, &word) {
-            (Some(dictionary), Some(word)) => dictionary.lookup(word),
-            _ => None,
-        };
-        self.renderer
-            .set_definition(self.definition.as_ref(), self.look.width, self.strings);
-        self.defined_word = word;
+        self.defined_word = word.clone();
         self.panel_scroll = 0.0;
+        self.dictionary_id += 1;
+        let Some(word) = word else {
+            self.definition = None;
+            self.sync_definition_panel(false);
+            return;
+        };
+        if let Some(cached) = self.dictionary_cache.get(&word) {
+            self.definition = cached.clone();
+            self.sync_definition_panel(want_panel);
+            return;
+        }
+        self.definition = None;
+        self.sync_definition_panel(false);
+        if let Some((requests, _)) = &self.dictionary_worker {
+            let _ = requests.send(dictionary::LookupRequest {
+                id: self.dictionary_id,
+                word,
+            });
+        }
     }
 
     fn search_contents(&mut self, wanted: Option<(Vec<String>, usize)>) {
@@ -568,7 +662,7 @@ impl App {
     fn compose(&mut self) {
         let extras = Extras {
             definition: self.definition.as_ref(),
-            has_dictionary: self.dictionary.is_some(),
+            has_dictionary: self.dictionary_worker.is_some(),
             contents: &self.contents,
             max_rows: self.max_rows,
             strings: self.strings,
@@ -587,11 +681,19 @@ impl App {
             &extras,
             self.only,
         );
-        for row in &mut self.rows {
-            if matches!(row.entry.kind, Kind::File | Kind::Folder)
-                && let Some(note) = dates::describe(&row.entry.target, self.strings)
-            {
-                row.entry = row.entry.clone().with_note(note);
+        let has_files = self.rows.iter().any(|row| {
+            matches!(row.entry.kind, Kind::File | Kind::Folder) && row.entry.modified.is_some()
+        });
+        if has_files {
+            let days = dates::DayContext::now();
+            for row in &mut self.rows {
+                if matches!(row.entry.kind, Kind::File | Kind::Folder)
+                    && let Some(modified) = row.entry.modified
+                    && let Some(note) =
+                        dates::describe_modified(&row.entry.target, modified, self.strings, &days)
+                {
+                    row.entry = row.entry.clone().with_note(note);
+                }
             }
         }
         if self.icons_requested.len() > ICON_CACHE_LIMIT {
@@ -609,12 +711,25 @@ impl App {
     }
 
     fn receive_icons(&mut self) -> Action {
+        let mut visible_changed = false;
         while let Ok(loaded) = self.icon_results.try_recv() {
             if let Some(icon) = loaded.icon {
+                if !visible_changed
+                    && self
+                        .rows
+                        .iter()
+                        .any(|row| row.entry.target == loaded.target)
+                {
+                    visible_changed = true;
+                }
                 self.renderer.add_icon(loaded.target, icon);
             }
         }
-        Action::Redraw
+        if visible_changed {
+            Action::Redraw
+        } else {
+            Action::None
+        }
     }
 
     /// Chooses where to appear, on the screen picked in the settings.
@@ -626,8 +741,9 @@ impl App {
         // Windows may have switched between light and dark, or changed its
         // accent colour; the dictionary may have been added since starting.
         self.look = look(&self.config, self.appearance);
-        if self.dictionary.is_none() {
-            self.dictionary = Dictionary::installed();
+        if self.dictionary_worker.is_none() {
+            self.dictionary_worker = Dictionary::installed()
+                .map(|dict| dictionary::spawn(self.window, WM_APP_DICTIONARY, dict));
         }
         self.only = None;
         if self.config.keep_query {
@@ -704,6 +820,7 @@ impl App {
 
     /// Narrows the results to `kind`, or widens them again if already there.
     fn narrow(&mut self, kind: Option<Kind>) -> Action {
+        self.ensure_search_current();
         self.only = kind.filter(|&k| self.only != Some(k));
         self.compose();
         self.selected = 0;
@@ -711,6 +828,7 @@ impl App {
     }
 
     fn scroll(&mut self, distance: f32) -> Action {
+        self.ensure_search_current();
         let limit = (self.renderer.definition_height() - self.panel_height()).max(0.0);
         self.panel_scroll = (self.panel_scroll + distance).clamp(0.0, limit);
         Action::Redraw
@@ -745,6 +863,7 @@ impl App {
     }
 
     fn activate(&mut self, reveal: bool) -> Action {
+        self.ensure_search_current();
         let Some(row) = self.rows.get(self.selected) else {
             return Action::None;
         };
@@ -787,6 +906,7 @@ impl App {
     }
 
     fn move_selection(&mut self, step: isize) -> Action {
+        self.ensure_search_current();
         let count = self.rows.len() as isize;
         if count > 0 {
             self.selected = (self.selected as isize + step).rem_euclid(count) as usize;
@@ -794,10 +914,11 @@ impl App {
         Action::Redraw
     }
 
-    /// Called after any change to the text.
+    /// Called after any change to the text. Marks search dirty and lets Windows
+    /// coalesce queued typing/backspace bursts before running one search + paint.
     fn edited(&mut self) -> Action {
-        self.run_search();
-        Action::Refresh
+        self.search_dirty = true;
+        Action::Redraw
     }
 
     fn key(&mut self, key: VIRTUAL_KEY) -> Action {
@@ -855,6 +976,7 @@ impl App {
     }
 
     fn mouse_moved(&mut self, lparam: LPARAM) -> Action {
+        self.ensure_search_current();
         let mut cursor = POINT::default();
         unsafe {
             let _ = GetCursorPos(&mut cursor);
@@ -875,6 +997,7 @@ impl App {
     }
 
     fn clicked(&mut self, lparam: LPARAM) -> Action {
+        self.ensure_search_current();
         let x = (lparam.0 as i16) as f32 / self.scale;
         let y = ((lparam.0 >> 16) as i16) as f32 / self.scale;
         if let Some(kind) = self.renderer.chip_at(&self.chips(), x, y) {
@@ -907,6 +1030,8 @@ fn show(window: HWND) {
         let translucent = style_window(window, look);
         with_app(|app| app.look.translucent = translucent);
     }
+    let size = (area.right - area.left, area.bottom - area.top);
+    with_app(|app| app.window_size = size);
     // SAFETY: Placing, focusing and timing our own window.
     unsafe {
         let _ = KillTimer(Some(window), REST_TIMER);
@@ -915,8 +1040,8 @@ fn show(window: HWND) {
             Some(HWND_TOPMOST),
             area.left,
             area.top,
-            area.right - area.left,
-            area.bottom - area.top,
+            size.0,
+            size.1,
             SWP_SHOWWINDOW,
         );
         let _ = SetForegroundWindow(window);
@@ -926,7 +1051,7 @@ fn show(window: HWND) {
         if blink > 0 && blink != u32::MAX {
             SetTimer(Some(window), CARET_TIMER, blink, None);
         }
-        redraw(window);
+        redraw_now(window);
     }
 }
 
@@ -963,7 +1088,16 @@ fn rest(window: HWND) {
     }
 }
 
+/// Schedules a coalesced paint so rapid keystrokes, icon arrivals and caret
+/// blinks collapse into one frame instead of stalling the input queue.
 fn redraw(window: HWND) {
+    unsafe {
+        let _ = InvalidateRect(Some(window), None, false);
+    }
+}
+
+/// Immediate first paint on `show` so the window never flashes blank.
+fn redraw_now(window: HWND) {
     unsafe {
         let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
@@ -1060,13 +1194,19 @@ fn perform(window: HWND, action: Action) {
         Action::Show => show(window),
         Action::Hide => hide(window),
         Action::Refresh if visible => {
-            if let Some((width, height)) = with_app(|app| app.pixel_size()) {
+            if let Some(Some((width, height))) = with_app(|app| {
+                let target = app.pixel_size();
+                (target != app.window_size).then(|| {
+                    app.window_size = target;
+                    target
+                })
+            }) {
                 unsafe {
                     let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
                     let _ = SetWindowPos(window, None, 0, 0, width, height, flags);
                 }
-                redraw(window);
             }
+            redraw(window);
         }
         Action::Redraw if visible => redraw(window),
         Action::Refresh | Action::Redraw => {}
@@ -1091,6 +1231,7 @@ fn wakes(message: u32) -> bool {
         WM_APP_INDEX
             | WM_APP_ICON
             | WM_APP_CONTENTS
+            | WM_APP_DICTIONARY
             | search_link::RELOAD
             | search_link::SUSPEND_HOTKEY
             | search_link::REBUILD_INDEX
@@ -1135,6 +1276,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_APP_INDEX => with_app(App::receive_index)?,
         WM_APP_ICON => with_app(App::receive_icons)?,
         WM_APP_CONTENTS => with_app(App::receive_contents)?,
+        WM_APP_DICTIONARY => with_app(App::receive_dictionary)?,
         WM_MOUSEWHEEL => {
             // The high word holds the turn, 120 per notch, positive away.
             let notches = ((wparam.0 >> 16) as i16) as f32 / 120.0;
@@ -1149,6 +1291,20 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             }
         }
         WM_PAINT => {
+            let resize = with_app(|app| {
+                app.ensure_search_current();
+                let target = app.pixel_size();
+                (target != app.window_size).then(|| {
+                    app.window_size = target;
+                    target
+                })
+            });
+            if let Some(Some((width, height))) = resize {
+                unsafe {
+                    let flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE;
+                    let _ = SetWindowPos(window, None, 0, 0, width, height, flags);
+                }
+            }
             with_app(App::paint)?;
             unsafe {
                 let _ = ValidateRect(Some(window), None);
@@ -1170,7 +1326,15 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             suspend_hotkey(window, false);
             Action::None
         }
-        WM_KEYDOWN => with_app(|app| app.key(VIRTUAL_KEY(wparam.0 as u16)))?,
+        WM_KEYDOWN => {
+            let key = VIRTUAL_KEY(wparam.0 as u16);
+            // Ignore auto-repeat while Ctrl is held so the hints don't repaint at 30 Hz.
+            if key == VK_CONTROL && (lparam.0 & (1 << 30)) != 0 {
+                Action::None
+            } else {
+                with_app(|app| app.key(key))?
+            }
+        }
         WM_KEYUP if wparam.0 == usize::from(VK_CONTROL.0) => Action::Redraw,
         WM_CHAR => with_app(|app| app.character(wparam.0 as u16))?,
         WM_MOUSEMOVE => with_app(|app| app.mouse_moved(lparam))?,

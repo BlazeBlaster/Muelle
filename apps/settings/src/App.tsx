@@ -362,7 +362,7 @@ export function App() {
       })
       .catch((code) => setIconProblem(ICON_PROBLEMS.find((problem) => problem === code) ?? "save"));
   };
-  const menuIcon = config.menuBarIcon ?? "ring";
+  const menuIcon = config.menuBarIcon ?? "windows";
   const iconShown = config.menuBarCircle ?? true;
   const ownMenuBarTheme = config.menuBarAppearance != null;
   const displays = windowsPreferences?.displays ?? [];

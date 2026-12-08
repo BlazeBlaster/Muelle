@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use anyhow::Result;
-use muelle_core::{bounce, layout::Rect, magnify::magnify};
+use muelle_core::{bounce, layout::Rect, magnify::magnify, roster::is_separator_id};
 use muelle_shell::{
     files, pins,
     tracker::{self, normalize_id},
@@ -73,6 +73,7 @@ impl App {
         let id = drag.id.clone();
         let pinned = self.roster.is_pinned(&id);
         let group = self.roster.is_group(&id);
+        let separator = is_separator_id(&id);
         // How far the pointer is from the dock, away from the screen edge.
         let (_, across) = stage.to_dock(point);
         let above = across < -stage.icon * (stage.magnifier.max_scale - 1.0 + REMOVE_DISTANCE);
@@ -94,7 +95,7 @@ impl App {
         let explorer = explorer_id();
         let rise = stage.icon * (stage.magnifier.max_scale - 1.0);
         let in_dock = across >= -rise;
-        if !group && in_dock {
+        if !group && !separator && in_dock {
             drag.merge = self
                 .entries
                 .iter()
@@ -120,7 +121,7 @@ impl App {
             let Some(other) = entry.id.as_deref() else {
                 continue;
             };
-            if !matches!(entry.role, Role::App | Role::Group) {
+            if !matches!(entry.role, Role::App | Role::Group | Role::Separator) {
                 continue;
             }
             let ahead = rect.x + rect.width / 2.0 > self.cursor;
@@ -229,9 +230,12 @@ impl App {
                 folder: id,
             },
             // The user arranges the shortcuts folder in Explorer.
-            Role::App | Role::Group | Role::Start | Role::Window | Role::Shortcuts => {
-                DropAction::Nothing
-            }
+            Role::App
+            | Role::Group
+            | Role::Start
+            | Role::Window
+            | Role::Shortcuts
+            | Role::Separator => DropAction::Nothing,
         }
     }
 
@@ -246,7 +250,7 @@ impl App {
             .iter()
             .zip(&state.rects)
             .find(|(entry, rect)| {
-                matches!(entry.role, Role::App | Role::Group)
+                matches!(entry.role, Role::App | Role::Group | Role::Separator)
                     && entry.id.as_ref().is_some_and(|other| {
                         *other != explorer && *other != id && self.roster.is_pinned(other)
                     })
@@ -497,6 +501,8 @@ impl App {
         } else if drag.removing {
             self.roster.unpin(&drag.id);
         }
+        // The drag may have left two separators side by side.
+        self.roster.tidy_separators();
         save_settings(&self.roster, &self.config);
         self.refresh()?;
         self.leave_if_outside(drag.point)?;
@@ -517,6 +523,7 @@ impl App {
         let Some(drag) = self.drag.take() else {
             return Ok(());
         };
+        self.roster.tidy_separators();
         save_settings(&self.roster, &self.config);
         self.leave_if_outside(drag.point)?;
         self.after_group_drag(&drag)?;

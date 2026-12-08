@@ -639,7 +639,7 @@ impl Default for Config {
             menu_bar_clock_target: None,
             menu_bar_circle: true,
             menu_bar_circle_menu: true,
-            menu_bar_icon: MenuBarIcon::Ring,
+            menu_bar_icon: MenuBarIcon::Windows,
             menu_bar_icon_file: None,
             menu_bar_icon_animation: true,
             accessory_battery: false,
@@ -980,9 +980,11 @@ mod tests {
         let older: Config = serde_json::from_str("{}")?;
         assert!(older.menu_bar_circle);
         assert!(older.menu_bar_circle_menu && older.menu_bar_icon_animation);
-        assert_eq!(older.menu_bar_icon, MenuBarIcon::Ring);
+        assert_eq!(older.menu_bar_icon, MenuBarIcon::Windows);
         let windows: Config = serde_json::from_str(r#"{"menuBarIcon":"windows"}"#)?;
         assert_eq!(windows.menu_bar_icon, MenuBarIcon::Windows);
+        let ring: Config = serde_json::from_str(r#"{"menuBarIcon":"ring"}"#)?;
+        assert_eq!(ring.menu_bar_icon, MenuBarIcon::Ring);
         // A look added by a newer version leaves the ring.
         let newer: Config = serde_json::from_str(r#"{"menuBarIcon":"star"}"#)?;
         assert_eq!(newer.menu_bar_icon, MenuBarIcon::Ring);

@@ -601,6 +601,7 @@ impl App {
             Role::Start => Some(Outside::OpenStart),
             Role::Window => window_of(&id).and_then(|w| self.activating(vec![w])),
             Role::Folder | Role::Trash | Role::Shortcuts => Some(Outside::Open(id)),
+            Role::Separator => None,
             Role::Group => {
                 let member = entry
                     .members

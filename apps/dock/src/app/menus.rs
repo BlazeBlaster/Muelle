@@ -15,11 +15,12 @@ use crate::{
 };
 
 use super::{
-    App, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK, CMD_FORGET_RECENT, CMD_HIDE_FIXED,
-    CMD_JUMP, CMD_OPEN, CMD_QUIT_APP, CMD_QUIT_DOCK, CMD_REMOVE_FOLDER, CMD_REVEAL,
-    CMD_RUN_AS_ADMIN, CMD_SETTINGS, CMD_SHOW_DESKTOP, CMD_TASK_MANAGER, CMD_TASKBAR_SETTINGS,
-    CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN, CMD_UNGROUP, CMD_WINDOW, CMD_WINDOWS_SETTINGS, MAIN_WINDOW,
-    MENU_TITLE_CHARS, MENU_WINDOWS, MenuRequest, MenuTarget, Outside, Role, Stage,
+    App, CMD_ADD_SEPARATOR, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK, CMD_FORGET_RECENT,
+    CMD_HIDE_FIXED, CMD_JUMP, CMD_OPEN, CMD_QUIT_APP, CMD_QUIT_DOCK, CMD_REMOVE_FOLDER,
+    CMD_REMOVE_SEPARATOR, CMD_REVEAL, CMD_RUN_AS_ADMIN, CMD_SETTINGS, CMD_SHOW_DESKTOP,
+    CMD_TASK_MANAGER, CMD_TASKBAR_SETTINGS, CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN, CMD_UNGROUP,
+    CMD_WINDOW, CMD_WINDOWS_SETTINGS, MAIN_WINDOW, MENU_TITLE_CHARS, MENU_WINDOWS, MenuRequest,
+    MenuTarget, Outside, Role, Stage,
     events::menu_bar_refresh,
     lifecycle::{main_window, request_quit},
     preferences::{
@@ -445,6 +446,9 @@ impl App {
                         icon: None,
                     });
                 }
+                if self.roster.can_add_separator_after(id) {
+                    items.push(MenuItem::action(CMD_ADD_SEPARATOR, t.add_separator));
+                }
                 // A recent app can be dismissed while recent apps stay on.
                 if windows.is_empty() && self.roster.recent().iter().any(|recent| recent == id) {
                     items.push(MenuItem::action(CMD_FORGET_RECENT, t.remove_from_dock));
@@ -470,7 +474,13 @@ impl App {
             Role::Group => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
                 items.push(MenuItem::Separator);
+                if self.roster.can_add_separator_after(id) {
+                    items.push(MenuItem::action(CMD_ADD_SEPARATOR, t.add_separator));
+                }
                 items.push(MenuItem::action(CMD_UNGROUP, t.ungroup));
+            }
+            Role::Separator => {
+                items.push(MenuItem::action(CMD_REMOVE_SEPARATOR, t.remove_from_dock));
             }
             Role::Start => items.push(MenuItem::action(CMD_OPEN, t.open)),
             Role::Window => {
@@ -569,6 +579,19 @@ impl App {
                 self.config.show_start = saved.show_start;
                 self.config.show_downloads = saved.show_downloads;
                 self.config.show_trash = saved.show_trash;
+                self.refresh()?;
+                None
+            }
+            CMD_ADD_SEPARATOR => {
+                if self.roster.add_separator_after(&id).is_some() {
+                    save_settings(&self.roster, &self.config);
+                    self.refresh()?;
+                }
+                None
+            }
+            CMD_REMOVE_SEPARATOR => {
+                self.roster.unpin(&id);
+                save_settings(&self.roster, &self.config);
                 self.refresh()?;
                 None
             }

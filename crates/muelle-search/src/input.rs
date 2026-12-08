@@ -33,8 +33,16 @@ pub fn edit_key(field: &mut TextField, key: VIRTUAL_KEY, window: HWND) -> Edit {
     let control = control_down();
     let shift = key_down(VK_SHIFT);
     match key {
-        VK_BACK => field.backspace(control),
-        VK_DELETE => field.delete(control),
+        VK_BACK => {
+            if !field.backspace(control) {
+                return Edit::Ignored;
+            }
+        }
+        VK_DELETE => {
+            if !field.delete(control) {
+                return Edit::Ignored;
+            }
+        }
         VK_LEFT => {
             field.left(control, shift);
             return Edit::Moved;

@@ -2,6 +2,9 @@
 //! 1. pinned apps, some of them gathered in groups;
 //! 2. unpinned open apps, initially in opening order;
 //! 3. recently closed unpinned apps, as in macOS.
+//!
+//! The pinned list can also hold separators the user placed among the
+//! pinned apps (issue #152), like macOS's spacer tiles.
 
 pub const MAX_RECENT: usize = 3;
 
@@ -11,6 +14,16 @@ pub const GROUP_PREFIX: &str = "muelle:group:";
 #[must_use]
 pub fn is_group_id(id: &str) -> bool {
     id.starts_with(GROUP_PREFIX)
+}
+
+/// Ids of separators start with this. A separator stands in the pinned
+/// list like an app, so it is reordered and removed like one, but it is no
+/// app: it is never running, never in a group and never recent.
+pub const SEPARATOR_PREFIX: &str = "muelle:separator:";
+
+#[must_use]
+pub fn is_separator_id(id: &str) -> bool {
+    id.starts_with(SEPARATOR_PREFIX)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +72,7 @@ impl Roster {
             let mut apps: Vec<String> = Vec::new();
             for app in group.apps {
                 let taken = is_group_id(&app)
+                    || is_separator_id(&app)
                     || apps.contains(&app)
                     || self.pinned.contains(&app)
                     || self.groups.iter().any(|other| other.apps.contains(&app));
@@ -254,9 +268,54 @@ impl Roster {
         self.pinned.retain(|pinned| pinned != id);
         self.leave_group(id);
         self.tidy_groups();
+        self.tidy_separators();
         if self.is_running(id) {
             self.extra.insert(0, id.to_owned());
         }
+    }
+
+    /// Adds a separator right after `id`, a pinned app or group (an app in a
+    /// group: after its group). Returns the separator, or `None` (and changes
+    /// nothing) if `id` is not pinned or a separator already follows it.
+    pub fn add_separator_after(&mut self, id: &str) -> Option<String> {
+        let at = self.separator_place_after(id)?;
+        let separator = (1u32..)
+            .map(|number| format!("{SEPARATOR_PREFIX}{number}"))
+            .find(|separator| !self.pinned.contains(separator))?;
+        self.pinned.insert(at, separator.clone());
+        Some(separator)
+    }
+
+    /// Whether `add_separator_after(id)` would add one.
+    #[must_use]
+    pub fn can_add_separator_after(&self, id: &str) -> bool {
+        self.separator_place_after(id).is_some()
+    }
+
+    fn separator_place_after(&self, id: &str) -> Option<usize> {
+        if is_separator_id(id) {
+            return None;
+        }
+        let top = self.group_of(id).map_or(id, |group| group.id.as_str());
+        let at = self.pinned.iter().position(|pinned| pinned == top)? + 1;
+        let taken = self
+            .pinned
+            .get(at)
+            .is_some_and(|next| is_separator_id(next));
+        (!taken).then_some(at)
+    }
+
+    /// Two separators in a row show as one: the second goes. Removing or
+    /// grouping the app between them does this; a drag calls it once
+    /// released, so that moving an app away and back keeps both.
+    pub fn tidy_separators(&mut self) {
+        let mut previous = false;
+        self.pinned.retain(|id| {
+            let separator = is_separator_id(id);
+            let keep = !(separator && previous);
+            previous = separator;
+            keep
+        });
     }
 
     /// Puts `app` in a group with `target`, a pinned app or group in the
@@ -264,7 +323,11 @@ impl Roster {
     /// takes `target`'s place, `target` first. Returns the group, or `None`
     /// (and changes nothing) if they cannot be grouped.
     pub fn group_with(&mut self, app: &str, target: &str) -> Option<String> {
-        if app == target || self.is_group(app) || !self.pinned.iter().any(|pinned| pinned == target)
+        if app == target
+            || self.is_group(app)
+            || is_separator_id(app)
+            || is_separator_id(target)
+            || !self.pinned.iter().any(|pinned| pinned == target)
         {
             return None;
         }
@@ -289,6 +352,7 @@ impl Roster {
             group.apps.push(app.to_owned());
         }
         self.tidy_groups();
+        self.tidy_separators();
         Some(id)
     }
 
@@ -326,7 +390,7 @@ impl Roster {
         }
     }
 
-    /// Top-level pinned items in display order: apps and groups.
+    /// Top-level pinned items in display order: apps, groups and separators.
     #[must_use]
     pub fn pinned(&self) -> &[String] {
         &self.pinned
@@ -339,6 +403,7 @@ impl Roster {
         for id in &self.pinned {
             match self.group(id) {
                 Some(group) => apps.extend(group.apps.iter().cloned()),
+                None if is_separator_id(id) => {}
                 None => apps.push(id.clone()),
             }
         }
@@ -361,7 +426,8 @@ impl Roster {
     }
 
     /// Pinned items and open apps in display order, with pinned items first.
-    /// A group is running when any of its apps is.
+    /// A group is running when any of its apps is. Separators are listed in
+    /// their place; they never run.
     #[must_use]
     pub fn apps(&self) -> Vec<DockApp> {
         self.pinned
@@ -463,6 +529,81 @@ mod tests {
 
     fn roster() -> Roster {
         Roster::new(vec!["explorer".into(), "browser".into()], Vec::new())
+    }
+
+    #[test]
+    fn separators_stand_among_pinned_apps_but_are_no_apps() {
+        let mut roster = roster();
+        let separator = roster.add_separator_after("explorer");
+        assert_eq!(separator.as_deref(), Some("muelle:separator:1"));
+        assert_eq!(
+            roster.pinned(),
+            ["explorer", "muelle:separator:1", "browser"]
+        );
+        assert_eq!(roster.pinned_apps(), ["explorer", "browser"]);
+        assert!(roster.is_pinned("muelle:separator:1"));
+        assert!(ids(&roster).contains(&"muelle:separator:1".to_owned()));
+        // Never two in a row, never after a separator, never after an
+        // app that is not pinned.
+        assert!(!roster.can_add_separator_after("explorer"));
+        assert_eq!(roster.add_separator_after("muelle:separator:1"), None);
+        assert_eq!(roster.add_separator_after("not-pinned"), None);
+        assert_eq!(
+            roster.add_separator_after("browser").as_deref(),
+            Some("muelle:separator:2")
+        );
+        roster.unpin("muelle:separator:1");
+        assert_eq!(
+            roster.pinned(),
+            ["explorer", "browser", "muelle:separator:2"]
+        );
+    }
+
+    #[test]
+    fn separators_move_like_apps_and_never_join_a_group() {
+        let mut roster = roster();
+        let separator = roster.add_separator_after("explorer").unwrap_or_default();
+        roster.pin_before(&separator, None);
+        assert_eq!(roster.pinned(), ["explorer", "browser", separator.as_str()]);
+        roster.pin_before(&separator, Some("browser"));
+        assert_eq!(roster.pinned(), ["explorer", separator.as_str(), "browser"]);
+        assert_eq!(roster.group_with(&separator, "browser"), None);
+        assert_eq!(roster.group_with("browser", &separator), None);
+        let restored = Roster::new(vec!["muelle:group:1".into(), separator.clone()], Vec::new())
+            .with_groups(vec![Group {
+                id: "muelle:group:1".into(),
+                apps: vec![separator.clone(), "a".into()],
+            }]);
+        assert!(restored.groups().is_empty());
+        assert_eq!(restored.pinned(), ["a", separator.as_str()]);
+    }
+
+    #[test]
+    fn removing_the_app_between_two_separators_leaves_one() {
+        let mut roster = Roster::new(
+            vec![
+                "a".into(),
+                "muelle:separator:1".into(),
+                "b".into(),
+                "muelle:separator:2".into(),
+                "c".into(),
+            ],
+            Vec::new(),
+        );
+        // A drag passing by keeps both until it is released.
+        roster.pin_before("b", None);
+        assert_eq!(roster.pinned().len(), 5);
+        roster.pin_before("b", Some("muelle:separator:2"));
+        roster.unpin("b");
+        assert_eq!(roster.pinned(), ["a", "muelle:separator:1", "c"]);
+        // A separator added after a grouped app goes after its group.
+        let mut grouped = Roster::new(vec!["a".into(), "c".into()], Vec::new());
+        let group = grouped.group_with("c", "a").unwrap_or_default();
+        assert_eq!(
+            grouped.add_separator_after("c").as_deref(),
+            Some("muelle:separator:1")
+        );
+        assert_eq!(grouped.pinned(), [group.as_str(), "muelle:separator:1"]);
     }
 
     fn ids(roster: &Roster) -> Vec<String> {

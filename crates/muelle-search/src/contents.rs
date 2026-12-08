@@ -163,7 +163,10 @@ fn entry(url: &str, options: &Options) -> Option<Entry> {
     if buried || hidden(name) || name.starts_with("~$") || options.excludes(&path) {
         return None;
     }
-    Some(Entry::new(Kind::File, name, path.as_str()))
+    let modified = std::fs::metadata(&path)
+        .ok()
+        .and_then(|m| m.modified().ok());
+    Some(Entry::new(Kind::File, name, path.as_str()).with_modified(modified))
 }
 
 fn connect() -> Result<IDBCreateCommand> {

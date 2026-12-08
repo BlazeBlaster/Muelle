@@ -16,6 +16,7 @@ pub(super) const TEXT: Strings = Strings {
     remove: "移除",
     close_window: "关闭",
     ungroup: "取消分组",
+    add_separator: "在后面添加分隔符",
     settings: "Muelle 设置…",
     run_as_admin: "以管理员身份运行",
     show_desktop: "显示桌面",

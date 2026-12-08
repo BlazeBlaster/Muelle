@@ -316,6 +316,8 @@ const CMD_REMOVE_FOLDER: u32 = 16;
 const CMD_FORGET_RECENT: u32 = 17;
 const CMD_END_TASK: u32 = 18;
 const CMD_HIDE_FIXED: u32 = 19;
+const CMD_ADD_SEPARATOR: u32 = 10;
+const CMD_REMOVE_SEPARATOR: u32 = 21;
 const CMD_WINDOW: u32 = 100;
 /// Jump list entries start here, after any window command.
 const CMD_JUMP: u32 = 1000;
@@ -402,6 +404,9 @@ enum Role {
     /// The shortcuts folder: a click opens its contents as a menu.
     Shortcuts,
     Trash,
+    /// A separator the user placed among the pinned apps (issue #152): it
+    /// is dragged and removed like a pinned app, and a click does nothing.
+    Separator,
 }
 
 fn window_id(hwnd: isize) -> String {

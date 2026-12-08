@@ -23,6 +23,7 @@ pub(super) const TEXT: Strings = Strings {
     remove: "Удалить",
     close_window: "&Закрыть",
     ungroup: "&Разгруппировать",
+    add_separator: "Добавить &разделитель после",
     settings: "&Настройки Muelle…",
     run_as_admin: "Запуск от имени &администратора",
     show_desktop: "Показать &рабочий стол",

@@ -161,11 +161,11 @@ fn walk(options: &Options, limit: usize) -> Vec<Entry> {
     for root in &options.roots {
         if root.is_dir() && seen.insert(path_key(root)) {
             if let Some(name) = root.file_name() {
-                entries.push(Entry::new(
-                    Kind::Folder,
-                    name.to_string_lossy(),
-                    root.to_string_lossy(),
-                ));
+                let modified = std::fs::metadata(root).ok().and_then(|m| m.modified().ok());
+                entries.push(
+                    Entry::new(Kind::Folder, name.to_string_lossy(), root.to_string_lossy())
+                        .with_modified(modified),
+                );
             }
             queue.push_back((root.clone(), 0));
         }
@@ -198,6 +198,7 @@ fn walk(options: &Options, limit: usize) -> Vec<Entry> {
             if options.excludes(&path.to_string_lossy()) {
                 continue;
             }
+            let modified = metadata.modified().ok();
             if metadata.is_dir() {
                 if is_noise(&name) || (cargo_project && name == "target") {
                     continue;
@@ -205,13 +206,17 @@ fn walk(options: &Options, limit: usize) -> Vec<Entry> {
                 if !seen.insert(path_key(&path)) {
                     continue;
                 }
-                entries.push(Entry::new(Kind::Folder, name, path.to_string_lossy()));
+                entries.push(
+                    Entry::new(Kind::Folder, name, path.to_string_lossy()).with_modified(modified),
+                );
                 // Links and junctions are listed but not followed, to avoid loops.
                 if depth + 1 < MAX_DEPTH && !metadata.is_symlink() {
                     queue.push_back((path, depth + 1));
                 }
             } else {
-                entries.push(Entry::new(Kind::File, name, path.to_string_lossy()));
+                entries.push(
+                    Entry::new(Kind::File, name, path.to_string_lossy()).with_modified(modified),
+                );
             }
         }
     }

@@ -33,6 +33,8 @@ pub struct Strings {
     pub remove: &'static str,
     pub close_window: &'static str,
     pub ungroup: &'static str,
+    /// Adds a separator after a pinned app or group (issue #152).
+    pub add_separator: &'static str,
     pub settings: &'static str,
     pub run_as_admin: &'static str,
     pub show_desktop: &'static str,

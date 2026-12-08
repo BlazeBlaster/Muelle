@@ -10,6 +10,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Separators can be added among pinned apps to sort them into sections
+  (#152): right-click a pinned app or group → Add Separator After. Drag a
+  separator to move it, like an app, and drag it out of the Dock or
+  right-click it → Remove from Dock to remove it.
 - Releases include an SBOM (CycloneDX) of the packages Muelle is built from,
   and the installer can be checked with
   `gh attestation verify Muelle-Setup.exe --repo crafter-station/Muelle`
@@ -30,7 +34,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   to Ctrl+4, and shows quick keys: what to type to reach a result.
 - Settings → Search → Search appearance sets the search window's theme (the
   dock's, Windows', light or dark), its glass effect, background opacity and
-  corner roundness.
+  corner roundness. Its glass is made like the dock's panels: in the light
+  themes a bright, see-through glass like Spotlight's, in the others a darker
+  glass that still lets the desktop's colours through; each theme has its own
+  tint, and the selected result is highlighted without changing its text.
 - A hollow circle now comes before the app's name in the menu bar. Pressing it
   opens a menu like macOS's Apple menu: about this PC, settings, the Microsoft
   Store, recent apps, Force Quit, Task Manager, sleep, restart, shut down, lock
@@ -79,6 +86,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Se pueden añadir separadores entre las apps fijadas para ordenarlas en
+  secciones (#152): clic derecho en una app fijada o un grupo → Añadir
+  separador después. Se mueven arrastrándolos, como una app, y se quitan
+  sacándolos del Dock o con clic derecho → Quitar del Dock.
 - Cada versión incluye un SBOM (CycloneDX) de los paquetes con los que se
   compila Muelle, y el instalador se puede comprobar con
   `gh attestation verify Muelle-Setup.exe --repo crafter-station/Muelle`
@@ -94,7 +105,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   palabra clave, y definiciones sin conexión una vez añadido el diccionario.
   Sigue el tema y el idioma del dock, y se configura en Ajustes → Búsqueda;
   desactivarla devuelve la búsqueda de Windows. El proceso de búsqueda devuelve
-  su memoria unos segundos después de cerrarse la ventana.
+  su memoria unos segundos después de cerrarse la ventana. Su cristal es como
+  el de los paneles del dock: claro y translúcido como Spotlight en los temas
+  claros, más oscuro pero dejando ver los colores del escritorio en los demás;
+  cada tema tiene su tinte, y el resultado seleccionado se resalta sin cambiar
+  su texto.
 - Un círculo hueco precede ahora al nombre de la aplicación en la barra
   superior. Al pulsarlo se abre un menú como el menú Apple de macOS: acerca de
   este PC, configuración, Microsoft Store, aplicaciones recientes, forzar salida,

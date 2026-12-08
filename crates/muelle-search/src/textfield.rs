@@ -76,26 +76,34 @@ impl TextField {
         start != end
     }
 
-    pub fn backspace(&mut self, word: bool) {
-        if !self.delete_selection() && self.caret > 0 {
+    pub fn backspace(&mut self, word: bool) -> bool {
+        if self.delete_selection() {
+            return true;
+        }
+        if self.caret > 0 {
             self.anchor = if word {
                 self.previous_word()
             } else {
                 self.caret - 1
             };
-            self.delete_selection();
+            return self.delete_selection();
         }
+        false
     }
 
-    pub fn delete(&mut self, word: bool) {
-        if !self.delete_selection() && self.caret < self.chars.len() {
+    pub fn delete(&mut self, word: bool) -> bool {
+        if self.delete_selection() {
+            return true;
+        }
+        if self.caret < self.chars.len() {
             self.anchor = if word {
                 self.next_word()
             } else {
                 self.caret + 1
             };
-            self.delete_selection();
+            return self.delete_selection();
         }
+        false
     }
 
     pub fn left(&mut self, word: bool, select: bool) {

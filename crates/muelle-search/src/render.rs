@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use muelle_config::Material;
 use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -65,9 +66,12 @@ pub struct Look {
     /// Whether sections have headings.
     pub headers: bool,
     pub dark: bool,
+    /// The theme's glass, as the dock's panels are made of it.
+    pub material: Material,
     /// Whether the blurred system backdrop shows through the background.
     pub translucent: bool,
-    /// Background opacity when translucent, from 0 to 1.
+    /// How solid the glass is, relative to the material's own tint: 1 at the
+    /// default setting, less to see more of the desktop.
     pub opacity: f32,
     /// Radius of the window's corners.
     pub corners: f32,
@@ -180,6 +184,11 @@ struct Block {
 
 struct Palette {
     background: D2D1_COLOR_F,
+    /// The window's edge: on glass, a bright line catching the light.
+    rim: D2D1_COLOR_F,
+    /// Behind the selected row, whose text keeps its colours, as Spotlight
+    /// shows it.
+    highlight: D2D1_COLOR_F,
     text: D2D1_COLOR_F,
     muted: D2D1_COLOR_F,
     line: D2D1_COLOR_F,
@@ -201,17 +210,47 @@ fn color(r: u8, g: u8, b: u8, a: f32) -> D2D1_COLOR_F {
     }
 }
 
+/// The glass's tint over the blurred desktop and how much of it covers it,
+/// by material, as the dock's panels use them (`scene::Theme`): light enough
+/// for the desktop's colours to show through, dense enough for the text.
+/// Without glass the tint is drawn solid.
+fn tint(material: Material, dark: bool) -> ((u8, u8, u8), f32) {
+    match (material, dark) {
+        (Material::Standard, false) => ((248, 248, 250), 0.6),
+        (Material::Standard, true) => ((32, 32, 36), 0.6),
+        (Material::Frosted, false) => ((246, 248, 252), 0.68),
+        (Material::Frosted, true) => ((34, 38, 46), 0.66),
+        // Barely tinted, light content: still enough under the text.
+        (Material::Clear, _) => ((22, 22, 26), 0.52),
+        (Material::LiquidGlass, false) => ((245, 249, 255), 0.5),
+        (Material::LiquidGlass, true) => ((24, 30, 40), 0.56),
+    }
+}
+
+fn background(look: &Look) -> D2D1_COLOR_F {
+    let ((r, g, b), cover) = tint(look.material, look.dark);
+    let alpha = if look.translucent {
+        (cover * look.opacity).clamp(0.12, 0.97)
+    } else {
+        1.0
+    };
+    color(r, g, b, alpha)
+}
+
 impl Palette {
     fn new(look: &Look) -> Self {
-        let alpha = if look.translucent { look.opacity } else { 1.0 };
         let (r, g, b) = look.accent;
         let accent = color(r, g, b, 1.0);
         let on_accent = color(255, 255, 255, 1.0);
+        let background = background(look);
         if look.dark {
             Self {
-                background: color(30, 30, 32, alpha),
+                background,
+                rim: color(255, 255, 255, if look.translucent { 0.2 } else { 0.12 }),
+                highlight: color(r, g, b, 0.36),
                 text: color(242, 242, 245, 1.0),
-                muted: color(165, 165, 172, 1.0),
+                // Bright enough over a light wallpaper seen through the glass.
+                muted: color(188, 188, 196, 1.0),
                 line: color(255, 255, 255, 0.12),
                 accent,
                 on_accent,
@@ -221,7 +260,13 @@ impl Palette {
             }
         } else {
             Self {
-                background: color(246, 246, 248, alpha),
+                background,
+                rim: if look.translucent {
+                    color(255, 255, 255, 0.65)
+                } else {
+                    color(0, 0, 0, 0.12)
+                },
+                highlight: color(r, g, b, 0.18),
                 text: color(28, 28, 30, 1.0),
                 muted: color(98, 98, 106, 1.0),
                 line: color(0, 0, 0, 0.12),
@@ -272,6 +317,8 @@ pub struct Renderer {
     icons: HashMap<String, Icon>,
     /// The laid out text of the current definition.
     blocks: Vec<Block>,
+    /// Cached chip rectangles keyed by their static label slices.
+    chip_cache: (Vec<&'static str>, Vec<D2D_RECT_F>),
 }
 
 impl Renderer {
@@ -325,6 +372,7 @@ impl Renderer {
                 bitmaps: HashMap::new(),
                 icons: HashMap::new(),
                 blocks: Vec::new(),
+                chip_cache: (Vec::new(), Vec::new()),
             })
         }
     }
@@ -429,24 +477,35 @@ impl Renderer {
         Ok(blocks)
     }
 
-    /// Where each category chip goes.
-    fn chip_areas(&self, chips: &[(Kind, &str)]) -> Vec<D2D_RECT_F> {
-        let top = BAR_HEIGHT + (CHIPS_HEIGHT - CHIP_HEIGHT) / 2.0;
-        let mut left = CHIP_LEFT;
-        chips
-            .iter()
-            .map(|&(_, label)| {
+    /// Where each category chip goes, cached across frames while labels match.
+    fn chip_areas(&mut self, chips: &[(Kind, &'static str)]) -> &[D2D_RECT_F] {
+        let matches = self.chip_cache.0.len() == chips.len()
+            && self
+                .chip_cache
+                .0
+                .iter()
+                .zip(chips)
+                .all(|(&cached, &(_, label))| std::ptr::eq(cached, label) || cached == label);
+        if !matches {
+            let top = BAR_HEIGHT + (CHIPS_HEIGHT - CHIP_HEIGHT) / 2.0;
+            let mut left = CHIP_LEFT;
+            self.chip_cache.0.clear();
+            self.chip_cache.1.clear();
+            for &(_, label) in chips {
                 let measured = text_width(&self.dwrite, label, &self.formats.chip);
                 let width = measured.unwrap_or(80.0) + 2.0 * CHIP_PADDING;
-                let area = rect(left, top, left + width, top + CHIP_HEIGHT);
+                self.chip_cache.0.push(label);
+                self.chip_cache
+                    .1
+                    .push(rect(left, top, left + width, top + CHIP_HEIGHT));
                 left += width + CHIP_GAP;
-                area
-            })
-            .collect()
+            }
+        }
+        &self.chip_cache.1
     }
 
     /// The chip at a point.
-    pub fn chip_at(&self, chips: &[(Kind, &str)], x: f32, y: f32) -> Option<Kind> {
+    pub fn chip_at(&mut self, chips: &[(Kind, &'static str)], x: f32, y: f32) -> Option<Kind> {
         self.chip_areas(chips)
             .iter()
             .zip(chips)
@@ -487,8 +546,8 @@ impl Renderer {
             (client.right - client.left).max(1),
             (client.bottom - client.top).max(1),
         );
-        let chip_areas = self.chip_areas(view.chips);
-        let surface = match &self.surface {
+        let chip_areas = self.chip_areas(view.chips).to_vec();
+        let surface = match &mut self.surface {
             Some(surface) => surface,
             None => self.surface.insert(Surface::new(window)?),
         };
@@ -694,7 +753,7 @@ impl Painter<'_> {
                 radiusX: (self.look.corners - 0.5).max(0.0),
                 radiusY: (self.look.corners - 0.5).max(0.0),
             };
-            self.target.brush.SetColor(&self.palette.line);
+            self.target.brush.SetColor(&self.palette.rim);
             self.target
                 .surface
                 .DrawRoundedRectangle(&rim, &self.target.brush, 1.0, None);
@@ -748,16 +807,14 @@ impl Painter<'_> {
                 continue;
             }
             // A message cannot be opened, so it is never highlighted.
-            let (main, secondary) = if selected && row.entry.kind != Kind::Notice {
+            if selected && row.entry.kind != Kind::Notice {
                 self.fill(
                     rect(8.0, top, width - 8.0, top + height),
                     12.0,
-                    self.palette.accent,
+                    self.palette.highlight,
                 );
-                (self.palette.on_accent, self.palette.on_accent)
-            } else {
-                (self.palette.text, self.palette.muted)
-            };
+            }
+            let (main, secondary) = (self.palette.text, self.palette.muted);
             let icon_area = if self.look.compact {
                 rect(21.0, top + 5.0, 45.0, top + 29.0)
             } else {
@@ -916,10 +973,10 @@ impl Painter<'_> {
                 let typed = view.field.text();
                 let at_end = scroll == 0.0
                     && view.field.selection_utf16().is_none()
-                    && view.field.caret_utf16() as usize == typed.encode_utf16().count();
+                    && view.field.caret_utf16() as usize == text.len();
                 let selected = view.rows.get(view.selected).filter(|_| at_end);
                 if let Some(rest) = selected.and_then(|row| completion(&typed, row, view.strings)) {
-                    let after = origin + self.text_width(&typed, &self.formats.query)?;
+                    let after = origin + caret;
                     if after < right {
                         let area = rect(after, 0.0, right, BAR_HEIGHT);
                         self.text(&rest, &self.formats.query, area, self.palette.faint);

@@ -53,17 +53,40 @@ impl History {
     }
 
     /// Extra ranking points for `target` when searching for `query`.
+    #[cfg(test)]
     pub fn boost(&self, query: &str, target: &str) -> i32 {
-        let frequency = self
-            .uses
-            .get(target)
-            .map_or(0, |&(count, _)| count.min(8) as i32 * 30);
-        let chosen = if self.choices.get(query).is_some_and(|t| t == target) {
+        let frequency = self.frequency_boost(target);
+        let chosen = if self.chosen_for(query) == Some(target) {
             500
         } else {
             0
         };
         frequency + chosen
+    }
+
+    /// Frequency bonus for `target` independent of the current query.
+    #[inline]
+    pub fn frequency_boost(&self, target: &str) -> i32 {
+        if self.uses.is_empty() {
+            return 0;
+        }
+        self.uses
+            .get(target)
+            .map_or(0, |&(count, _)| count.min(8) as i32 * 30)
+    }
+
+    /// Target last chosen for `query`, looked up once per search.
+    #[inline]
+    pub fn chosen_for(&self, query: &str) -> Option<&str> {
+        if self.choices.is_empty() {
+            return None;
+        }
+        self.choices.get(query).map(String::as_str)
+    }
+
+    #[inline]
+    pub fn has_uses(&self) -> bool {
+        !self.uses.is_empty()
     }
 
     /// Whether `target` is what was last chosen after typing `query`.

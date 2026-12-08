@@ -6,8 +6,12 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 use muelle_shell::search_link;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use crate::strings::Strings;
 
@@ -23,6 +27,7 @@ const PARTS: [(&str, &str); 4] = [
     ("adv", "adverb"),
 ];
 
+#[derive(Clone)]
 pub struct Sense {
     pub meaning: String,
     pub examples: Vec<String>,
@@ -30,6 +35,7 @@ pub struct Sense {
 }
 
 /// The meanings of a word as one part of speech.
+#[derive(Clone)]
 pub struct Group {
     pub part: &'static str,
     /// The dictionary form, which differs from the query for "ran" or "geese".
@@ -37,6 +43,7 @@ pub struct Group {
     pub senses: Vec<Sense>,
 }
 
+#[derive(Clone)]
 pub struct Definition {
     /// What was looked up.
     pub word: String,
@@ -82,8 +89,54 @@ pub fn part_name(part: &str, strings: &Strings) -> &'static str {
     }
 }
 
+#[derive(Clone)]
 pub struct Dictionary {
     directory: PathBuf,
+}
+
+pub struct LookupRequest {
+    pub id: u64,
+    pub word: String,
+}
+
+pub struct LookupResponse {
+    pub id: u64,
+    pub word: String,
+    pub definition: Option<Definition>,
+}
+
+/// Runs dictionary disk lookups off the UI thread, coalescing rapid typing
+/// bursts so intermediate prefixes never stall keystrokes.
+pub fn spawn(
+    window: HWND,
+    message: u32,
+    dictionary: Dictionary,
+) -> (Sender<LookupRequest>, Receiver<LookupResponse>) {
+    const PAUSE: Duration = Duration::from_millis(60);
+    let (requests, incoming) = channel::<LookupRequest>();
+    let (outgoing, responses) = channel();
+    let window = window.0 as isize;
+    std::thread::spawn(move || {
+        while let Ok(mut request) = incoming.recv() {
+            while let Ok(newer) = incoming.recv_timeout(PAUSE) {
+                request = newer;
+            }
+            let definition = dictionary.lookup(&request.word);
+            let response = LookupResponse {
+                id: request.id,
+                word: request.word,
+                definition,
+            };
+            if outgoing.send(response).is_err() {
+                break;
+            }
+            // SAFETY: Posts a scalar notification to our live UI window.
+            unsafe {
+                let _ = PostMessageW(Some(HWND(window as *mut _)), message, WPARAM(0), LPARAM(0));
+            }
+        }
+    });
+    (requests, responses)
 }
 
 impl Dictionary {
@@ -116,13 +169,22 @@ impl Dictionary {
         // (is another form of the word, how common it is, meanings)
         let mut found: Vec<(bool, u32, Group)> = Vec::new();
         for (part, label) in PARTS {
-            // A damaged or unreadable file just means fewer results.
-            for entry in self.entries(part, &key).unwrap_or_default() {
+            let entries = self.entries(part, &key).unwrap_or_default();
+            if entries.is_empty() {
+                continue;
+            }
+            // Open `data.{part}` at most once per part instead of once per sense.
+            let Ok(mut data) = self.reader(format!("data.{part}")) else {
+                continue;
+            };
+            for entry in entries {
                 let senses: Vec<Sense> = entry
                     .offsets
                     .iter()
                     .take(MAX_SENSES)
-                    .filter_map(|&offset| self.sense(part, offset, &entry.lemma).ok().flatten())
+                    .filter_map(|&offset| {
+                        read_sense(&mut data, offset, &entry.lemma).ok().flatten()
+                    })
                     .collect();
                 if !senses.is_empty() {
                     let group = Group {
@@ -176,14 +238,13 @@ impl Dictionary {
         }
         Ok(entries)
     }
+}
 
-    fn sense(&self, part: &str, offset: u64, lemma: &str) -> io::Result<Option<Sense>> {
-        let mut data = self.reader(format!("data.{part}"))?;
-        data.seek(SeekFrom::Start(offset))?;
-        let mut line = String::new();
-        data.read_line(&mut line)?;
-        Ok(parse_data(&line, lemma))
-    }
+fn read_sense(data: &mut BufReader<File>, offset: u64, lemma: &str) -> io::Result<Option<Sense>> {
+    data.seek(SeekFrom::Start(offset))?;
+    let mut line = String::new();
+    data.read_line(&mut line)?;
+    Ok(parse_data(&line, lemma))
 }
 
 fn base_forms(part: &str, word: &str) -> Vec<String> {

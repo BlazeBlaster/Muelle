@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MenuBarIcon {
+    #[default]
     /// Windows' four squares.
     Windows,
     /// The user's own picture (`Config::menu_bar_icon_file`); the ring while
@@ -13,7 +14,6 @@ pub enum MenuBarIcon {
     Custom,
     /// A hollow ring. Also what a look added by a newer version reads as
     /// (serde needs this fallback last).
-    #[default]
     #[serde(other)]
     Ring,
 }
