@@ -32,12 +32,13 @@ use super::{
     BIN_CHANGED, BIN_DELAY_MS, BIN_STATE, BIN_TIMER, BREAK_TIMER, CONFIG_CHANGED, DOCK_MOVED,
     DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
     HSHELL_FLASH, HSHELL_LANGUAGE, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED,
-    HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER, MENU_BAR_START, Outside,
-    PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, PINS_CHANGED,
-    PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER, REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK,
-    SPI_SETWORKAREA, SPRING_TIMER, SWITCHER_TIMER, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED,
-    TASKBAR_DELAY_MS, TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER,
-    UPDATE_TIMER, WELCOME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST, app_busy,
+    HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
+    MENU_BAR_START, Outside, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
+    PBT_POWERSETTINGCHANGE, PINS_CHANGED, PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER,
+    REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, SWITCHER_TIMER,
+    SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED, TASKBAR_DELAY_MS, TASKBAR_PREFS_CHANGED,
+    TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER, UPDATE_TIMER, WELCOME_TIMER, WM_MOUSELEAVE,
+    WM_POWERBROADCAST, app_busy,
     feedback::query_bin_in_background,
     lifecycle::{is_tracked, main_window},
     with_app, with_app_then,
@@ -824,9 +825,10 @@ pub(super) unsafe extern "system" fn wndproc(
         super::weather::POPUP_EVENT => with_app_then("popup del clima", |app| {
             app.weather_popup_event(HWND(w.0 as *mut _), l.0)
         }),
-        super::weather::EVENT => with_app_then("tarjeta del clima", |app| {
-            app.weather_event(HWND(l.0 as *mut _), w.0)
+        super::weather::EVENT => with_app_then("tarjeta del Dock", |app| {
+            app.card_event(HWND(l.0 as *mut _), w.0)
         }),
+        WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del Dock", App::clock_tick),
         WM_TIMER if w.0 == super::weather::TIMER => {
             with_app("actualización del clima", App::weather_tick)
         }
@@ -982,8 +984,16 @@ pub(super) unsafe extern "system" fn wndproc(
             code => {
                 if code == HSHELL_FLASH {
                     with_app("aviso de atención", |app| app.on_attention(l.0));
+                } else if code == HSHELL_WINDOWCREATED {
+                    with_app("ventana creada", |app| {
+                        app.note_window_created(l.0);
+                        Ok(())
+                    });
                 } else if code == HSHELL_WINDOWDESTROYED {
-                    with_app("ventana cerrada", |app| app.forget_attention(l.0));
+                    with_app("ventana cerrada", |app| {
+                        app.note_window_destroyed(l.0);
+                        app.forget_attention(l.0)
+                    });
                 }
                 // SAFETY: `hwnd` is this live window on its owning UI thread.
                 unsafe { SetTimer(Some(hwnd), SYNC_TIMER, SYNC_DELAY_MS, None) };

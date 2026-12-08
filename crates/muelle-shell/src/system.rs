@@ -390,6 +390,95 @@ pub fn battery() -> Option<Battery> {
 /// Current date and time in the regional format of the user, e.g. "vie 13 nov  19:42".
 #[must_use]
 pub fn clock_text() -> String {
+    let (date, time) = now_text(w!("ddd d MMM"));
+    format!("{date}  {time}")
+}
+
+/// What the Dock's clock shows, in the user's regional format.
+pub struct ClockLines {
+    /// The time without seconds or the AM/PM marker, e.g. "10:45".
+    pub time: String,
+    /// "p. m.", "PM"; empty where the clock runs to 24 hours.
+    pub marker: String,
+    /// The date as the picture lays it out, starting with a capital.
+    pub date: String,
+}
+
+/// The time and the date as `picture` lays it out (see `GetDateFormatEx`).
+#[must_use]
+pub fn clock_lines(picture: windows::core::PCWSTR) -> ClockLines {
+    use windows::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS, TIME_NOTIMEMARKER};
+    let (date, full) = now_text(picture);
+    let mut bare = [0u16; 32];
+    // SAFETY: The buffer lives for the call, which returns the length written
+    // including the terminator (0 on failure).
+    let len = unsafe {
+        GetTimeFormatEx(
+            None,
+            TIME_NOSECONDS | TIME_NOTIMEMARKER,
+            None,
+            None,
+            Some(&mut bare),
+        )
+    };
+    let time = String::from_utf16_lossy(&bare[..(len - 1).max(0) as usize])
+        .trim()
+        .to_owned();
+    let marker = if time.is_empty() {
+        String::new()
+    } else {
+        full.replacen(&time, "", 1).trim().to_owned()
+    };
+    let mut letters = date.chars();
+    let date = letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    });
+    ClockLines {
+        time: if time.is_empty() { full } else { time },
+        marker,
+        date,
+    }
+}
+
+/// The full date, as in "martes, 8 de diciembre de 2026".
+#[must_use]
+pub fn long_date() -> String {
+    use windows::Win32::Globalization::{DATE_LONGDATE, GetDateFormatEx};
+    let mut date = [0u16; 96];
+    // SAFETY: The buffer lives for the call, which returns the length written
+    // including the terminator (0 on failure).
+    let len = unsafe { GetDateFormatEx(None, DATE_LONGDATE, None, None, Some(&mut date), None) };
+    String::from_utf16_lossy(&date[..(len - 1).max(0) as usize])
+}
+
+/// Current time without seconds in the user's regional format, e.g. "19:42" or "7:42 PM".
+#[must_use]
+pub fn clock_time() -> String {
+    use windows::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS};
+    let mut time = [0u16; 32];
+    // SAFETY: The buffer lives for the call, which returns the length written
+    // including the terminator (0 on failure).
+    let len = unsafe { GetTimeFormatEx(None, TIME_NOSECONDS, None, None, Some(&mut time)) };
+    String::from_utf16_lossy(&time[..(len - 1).max(0) as usize])
+}
+
+/// The user's Windows regional format locale name (e.g. "zh-CN", "en-US", "es-ES").
+#[must_use]
+pub fn user_locale() -> Option<String> {
+    use windows::Win32::{
+        Globalization::GetUserDefaultLocaleName, System::SystemServices::LOCALE_NAME_MAX_LENGTH,
+    };
+    let mut name = [0u16; LOCALE_NAME_MAX_LENGTH as usize];
+    // SAFETY: The buffer has capacity LOCALE_NAME_MAX_LENGTH, as required by the API.
+    let len = unsafe { GetUserDefaultLocaleName(&mut name) };
+    if len <= 1 {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&name[..(len - 1) as usize]))
+}
+
+/// The date as `picture` lays it out and the time without seconds, now.
+fn now_text(picture: windows::core::PCWSTR) -> (String, String) {
     use windows::Win32::Globalization::{GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
     let mut date = [0u16; 64];
     let mut time = [0u16; 32];
@@ -401,7 +490,7 @@ pub fn clock_text() -> String {
                 None,
                 Default::default(),
                 None,
-                w!("ddd d MMM"),
+                picture,
                 Some(&mut date),
                 None,
             ),
@@ -410,7 +499,7 @@ pub fn clock_text() -> String {
     };
     let text =
         |buffer: &[u16], len: i32| String::from_utf16_lossy(&buffer[..(len - 1).max(0) as usize]);
-    format!("{}  {}", text(&date, date_len), text(&time, time_len))
+    (text(&date, date_len), text(&time, time_len))
 }
 
 #[cfg(test)]

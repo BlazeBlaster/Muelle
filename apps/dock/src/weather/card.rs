@@ -11,17 +11,20 @@ use windows::{
         Composition::{CompositionSurfaceBrush, ContainerVisual, Desktop::DesktopWindowTarget},
     },
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Gdi::PtInRect,
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::{
+            Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW,
-                HWND_TOPMOST, IDC_ARROW, LoadCursorW, MA_NOACTIVATE, RegisterClassW,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetCursorPos,
+                GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, IDC_ARROW,
+                LoadCursorW, MA_NOACTIVATE, RegisterClassW, SM_CXDRAG, SM_CYDRAG,
                 SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetCursor,
-                SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_LBUTTONDOWN,
-                WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
-                WM_SETCURSOR, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+                SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_CAPTURECHANGED,
+                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN,
+                WM_RBUTTONUP, WM_SETCURSOR, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
                 WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
@@ -59,6 +62,7 @@ impl Key {
         a.right - a.left == b.right - b.left
             && a.bottom - a.top == b.bottom - b.top
             && self.placement.compact == other.placement.compact
+            && self.look == other.look
             && self.scale == other.scale
             && self.revision == other.revision
             && self.language == other.language
@@ -73,6 +77,33 @@ pub struct Model {
     pub glyph: WeatherGlyph,
 }
 
+/// What a card shows: the weather, or the clock (`super::clock::Face`).
+pub trait Face {
+    /// Draws into `root`, `width` by `height` pixels, already rounded.
+    fn paint(&self, gfx: &Gfx, key: Key, root: &ContainerVisual, size: Vector2) -> Result<()>;
+    /// What a screen reader reads for the card.
+    fn caption(&self, key: Key) -> String;
+}
+
+impl Face for Model {
+    fn paint(&self, gfx: &Gfx, key: Key, root: &ContainerVisual, size: Vector2) -> Result<()> {
+        paint_weather(gfx, key, self, root, size.X, size.Y)
+    }
+    fn caption(&self, key: Key) -> String {
+        format!(
+            "{}{} · {} · {}",
+            self.degrees.trim_end_matches('°'),
+            if self.degrees == "—" {
+                ""
+            } else {
+                key.temperature_unit.symbol()
+            },
+            self.title,
+            self.subtitle
+        )
+    }
+}
+
 pub struct Card {
     hwnd: HWND,
     target: DesktopWindowTarget,
@@ -80,7 +111,7 @@ pub struct Card {
 }
 
 impl Card {
-    pub fn new(gfx: &Gfx, key: Key, model: &Model) -> Result<Self> {
+    pub fn new(gfx: &Gfx, key: Key, model: &dyn Face) -> Result<Self> {
         let root = surface(gfx, key, model)?;
         let visible = key
             .visible_bounds()
@@ -107,10 +138,11 @@ impl Card {
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
+        view.raise();
         Ok(view)
     }
 
-    pub fn update(&mut self, gfx: &Gfx, key: Key, model: &Model) -> Result<()> {
+    pub fn update(&mut self, gfx: &Gfx, key: Key, model: &dyn Face) -> Result<()> {
         if !self.key.same_surface(key) {
             let previous = self.target.Root()?.cast()?;
             self.target.SetRoot(&surface(gfx, key, model)?)?;
@@ -162,22 +194,9 @@ impl Card {
         ))?;
         Ok(())
     }
-    fn caption(&self, key: Key, model: &Model) -> Result<()> {
+    fn caption(&self, key: Key, model: &dyn Face) -> Result<()> {
         unsafe {
-            SetWindowTextW(
-                self.hwnd,
-                &HSTRING::from(format!(
-                    "{}{} · {} · {}",
-                    model.degrees.trim_end_matches('°'),
-                    if model.degrees == "—" {
-                        ""
-                    } else {
-                        key.temperature_unit.symbol()
-                    },
-                    model.title,
-                    model.subtitle
-                )),
-            )?;
+            SetWindowTextW(self.hwnd, &HSTRING::from(model.caption(key)))?;
         }
         Ok(())
     }
@@ -247,7 +266,7 @@ impl Drop for Card {
     }
 }
 
-fn add(
+pub(super) fn add(
     gfx: &Gfx,
     root: &ContainerVisual,
     brush: &CompositionSurfaceBrush,
@@ -263,7 +282,7 @@ fn add(
     root.Children()?.InsertAtTop(&sprite)?;
     Ok(())
 }
-fn label(
+pub(crate) fn label(
     gfx: &Gfx,
     root: &ContainerVisual,
     brush: LabelBrush,
@@ -280,7 +299,7 @@ fn label(
     Ok(())
 }
 
-fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
+fn surface(gfx: &Gfx, key: Key, model: &dyn Face) -> Result<ContainerVisual> {
     let r = key.placement.bounds;
     let (width, height) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
     let root = gfx.compositor.CreateContainerVisual()?;
@@ -290,6 +309,18 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
     round.SetSize(Vector2::new(width, height))?;
     round.SetCornerRadius(Vector2::new(radius, radius))?;
     root.SetClip(&gfx.compositor.CreateGeometricClipWithGeometry(&round)?)?;
+    model.paint(gfx, key, &root, Vector2::new(width, height))?;
+    Ok(root)
+}
+
+fn paint_weather(
+    gfx: &Gfx,
+    key: Key,
+    model: &Model,
+    root: &ContainerVisual,
+    width: f32,
+    height: f32,
+) -> Result<()> {
     // A deliberate opaque blue weather tile inside the Dock's chosen glass:
     // one static gradient, no extra backdrop, capture, shaders or animation.
     let tint = gfx.compositor.CreateLinearGradientBrush()?;
@@ -330,12 +361,12 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
             (width - 8.0 * u).max(1.0),
         )?;
         let x = ((width - degrees.width) / 2.0).max(0.0);
-        label(gfx, &root, degrees, x, 6.0 * u, 1.0)?;
+        label(gfx, root, degrees, x, 6.0 * u, 1.0)?;
         let side = width * 1.1;
         let icon = gfx.weather_icon(model.glyph, side / 40.0)?;
         add(
             gfx,
-            &root,
+            root,
             &icon,
             (width - side) / 2.0,
             (height - side - 3.0 * u).max(0.0),
@@ -348,7 +379,7 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
         let text_width = (degrees_x - 18.0 * u).max(1.0);
         label(
             gfx,
-            &root,
+            root,
             gfx.text_brush_fitted(&model.title, u, 11.5, true, Ink::Light, text_width)?,
             12.0 * u,
             7.0 * u,
@@ -356,7 +387,7 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
         )?;
         label(
             gfx,
-            &root,
+            root,
             gfx.text_brush_fitted(&model.subtitle, u, 10.5, false, Ink::Light, text_width)?,
             12.0 * u,
             27.0 * u,
@@ -370,14 +401,14 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
         let degrees =
             gfx.text_brush_fitted(&model.degrees, u, font, false, Ink::Light, 63.0 * u)?;
         let y = ((height - degrees.height) / 2.0).max(0.0);
-        label(gfx, &root, degrees, degrees_x, y, 1.0)?;
+        label(gfx, root, degrees, degrees_x, y, 1.0)?;
         // Art can bleed into the rounded right edge, as in the reference.
         // It is clipped by the tile, never by the neighboring app's bounds.
         let side = height * 1.22;
         let icon = gfx.weather_icon(model.glyph, side / 40.0)?;
         add(
             gfx,
-            &root,
+            root,
             &icon,
             width - side * 0.82,
             (height - side) * 0.5,
@@ -385,7 +416,7 @@ fn surface(gfx: &Gfx, key: Key, model: &Model) -> Result<ContainerVisual> {
             side,
         )?;
     }
-    Ok(root)
+    Ok(())
 }
 
 fn create(r: RECT) -> Result<HWND> {
@@ -420,49 +451,135 @@ fn create(r: RECT) -> Result<HWND> {
     }
 }
 
+/// What the card's window tells the app, as `crate::app::weather_signal`'s
+/// event: the pointer left or entered it, it was clicked or right-clicked,
+/// or it is being dragged along the Dock to another place among the cards.
+pub mod event {
+    pub const LEAVE: usize = 0;
+    pub const ENTER: usize = 1;
+    pub const CLICK: usize = 2;
+    pub const MENU: usize = 3;
+    pub const DRAG_START: usize = 4;
+    pub const DRAG_MOVE: usize = 5;
+    pub const DROP: usize = 6;
+    pub const DRAG_CANCEL: usize = 7;
+}
+
+// The window's flags (`GWLP_USERDATA`).
+const TRACKING: isize = 1;
+const LEFT_DOWN: isize = 2;
+const RIGHT_DOWN: isize = 4;
+const DRAGGING: isize = 8;
+
+thread_local! {
+    /// Where the left button went down on a card, until it is released.
+    static PRESS: std::cell::Cell<POINT> = const { std::cell::Cell::new(POINT { x: 0, y: 0 }) };
+}
+
+fn cursor() -> POINT {
+    let mut point = POINT::default();
+    // SAFETY: Writes only the local point.
+    unsafe {
+        let _ = GetCursorPos(&mut point);
+    }
+    point
+}
+
+/// Whether the pointer moved far enough from the press to start a drag, by
+/// the system's own drag threshold.
+fn moved_to_drag(from: POINT, to: POINT) -> bool {
+    // SAFETY: Plain metric queries.
+    let (dx, dy) = unsafe { (GetSystemMetrics(SM_CXDRAG), GetSystemMetrics(SM_CYDRAG)) };
+    (to.x - from.x).abs() > dx.max(1) || (to.y - from.y).abs() > dy.max(1)
+}
+
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let flags = || unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) };
+    let set = |value: isize| unsafe {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, value);
+    };
+    let signal = |event: usize| crate::app::weather_signal(hwnd, event);
     match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_MOUSEMOVE => unsafe {
-            if GetWindowLongPtrW(hwnd, GWLP_USERDATA) & 1 == 0 {
+        WM_MOUSEMOVE => {
+            if flags() & TRACKING == 0 {
                 let mut tracked = TRACKMOUSEEVENT {
                     cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
                     dwFlags: TME_LEAVE,
                     hwndTrack: hwnd,
                     dwHoverTime: 0,
                 };
-                if TrackMouseEvent(&mut tracked).is_ok() {
-                    SetWindowLongPtrW(
-                        hwnd,
-                        GWLP_USERDATA,
-                        GetWindowLongPtrW(hwnd, GWLP_USERDATA) | 1,
-                    );
-                    crate::app::weather_signal(hwnd, 1);
+                // SAFETY: Tracks our own window.
+                if unsafe { TrackMouseEvent(&mut tracked) }.is_ok() {
+                    set(flags() | TRACKING);
+                    signal(event::ENTER);
                 }
             }
-        },
-        WM_MOUSELEAVE => unsafe {
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-            crate::app::weather_signal(hwnd, 0);
-        },
-        WM_LBUTTONDOWN | WM_RBUTTONDOWN => unsafe {
-            let bit = if msg == WM_LBUTTONDOWN { 2 } else { 4 };
-            SetWindowLongPtrW(
-                hwnd,
-                GWLP_USERDATA,
-                GetWindowLongPtrW(hwnd, GWLP_USERDATA) | bit,
-            );
-        },
-        WM_LBUTTONUP | WM_RBUTTONUP => unsafe {
-            let bit = if msg == WM_LBUTTONUP { 2 } else { 4 };
-            let flags = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, flags & !bit);
+            let state = flags();
+            if state & DRAGGING != 0 {
+                signal(event::DRAG_MOVE);
+            } else if state & LEFT_DOWN != 0 && moved_to_drag(PRESS.get(), cursor()) {
+                set(state | DRAGGING);
+                // SAFETY: Our own window keeps the pointer while it is dragged.
+                unsafe {
+                    SetCapture(hwnd);
+                }
+                signal(event::DRAG_START);
+            }
+        }
+        // A drag holds the pointer: leaving is told when it ends.
+        WM_MOUSELEAVE if flags() & DRAGGING != 0 => set(flags() & !TRACKING),
+        WM_MOUSELEAVE => {
+            set(0);
+            signal(event::LEAVE);
+        }
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN => {
+            let bit = if msg == WM_LBUTTONDOWN {
+                PRESS.set(cursor());
+                LEFT_DOWN
+            } else {
+                RIGHT_DOWN
+            };
+            set(flags() | bit);
+        }
+        WM_LBUTTONUP if flags() & DRAGGING != 0 => {
+            // Cleared first: releasing the capture reports a capture change.
+            set(flags() & !(LEFT_DOWN | DRAGGING | TRACKING));
+            // SAFETY: Ends our own capture.
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+            signal(event::DROP);
+            let mut bounds = RECT::default();
+            // SAFETY: Reads our own window's rectangle.
+            let inside = unsafe { GetWindowRect(hwnd, &mut bounds) }.is_ok()
+                && unsafe { PtInRect(&bounds, cursor()) }.as_bool();
+            if !inside {
+                signal(event::LEAVE);
+            }
+        }
+        WM_CAPTURECHANGED if flags() & DRAGGING != 0 && l.0 != hwnd.0 as isize => {
+            set(flags() & !(LEFT_DOWN | DRAGGING | TRACKING));
+            signal(event::DRAG_CANCEL);
+        }
+        WM_LBUTTONUP | WM_RBUTTONUP => {
+            let bit = if msg == WM_LBUTTONUP {
+                LEFT_DOWN
+            } else {
+                RIGHT_DOWN
+            };
+            let state = flags();
+            set(state & !bit);
             // An outside click can dismiss the popup on button-down. Its
             // later release over the card must not immediately reopen it.
-            if flags & bit != 0 {
-                crate::app::weather_signal(hwnd, if bit == 2 { 2 } else { 3 });
+            if state & bit != 0 {
+                signal(if bit == LEFT_DOWN {
+                    event::CLICK
+                } else {
+                    event::MENU
+                });
             }
-        },
+        }
         WM_SETCURSOR => {
             unsafe {
                 if let Ok(cursor) = LoadCursorW(None, IDC_ARROW) {
@@ -635,5 +752,56 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn same_surface_invalidates_when_theme_look_changes_but_not_on_translation() {
+        let base = Key {
+            placement: Placement {
+                bounds: RECT {
+                    left: 100,
+                    top: 900,
+                    right: 220,
+                    bottom: 948,
+                },
+                compact: false,
+            },
+            screen: RECT {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            },
+            look: Look {
+                material: Material::Standard,
+                light: false,
+                glass: true,
+            },
+            scale: 1.0,
+            revision: 123,
+            language: muelle_config::Language::Es,
+            temperature_unit: Default::default(),
+        };
+        let moved = Key {
+            placement: Placement {
+                bounds: RECT {
+                    left: 140,
+                    top: 900,
+                    right: 260,
+                    bottom: 948,
+                },
+                compact: false,
+            },
+            ..base
+        };
+        let light = Key {
+            look: Look {
+                light: true,
+                ..base.look
+            },
+            ..base
+        };
+        assert!(base.same_surface(moved));
+        assert!(!base.same_surface(light));
     }
 }

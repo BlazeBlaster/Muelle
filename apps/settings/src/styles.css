@@ -8,6 +8,11 @@
   --card: rgba(255, 255, 255, 0.8);
   --line: rgba(0, 0, 0, 0.08);
   --track: rgba(0, 0, 0, 0.16);
+  --slider-bg: rgba(0, 0, 0, 0.045);
+  --slider-fill: rgba(0, 0, 0, 0.14);
+  --slider-fill-active: rgba(0, 0, 0, 0.18);
+  --slider-dot: rgba(0, 0, 0, 0.24);
+  --slider-handle: #111113;
   --hover: rgba(0, 0, 0, 0.06);
   --segment: #ffffff;
   --preview-sky: #c7d8ed;
@@ -25,6 +30,11 @@
     --card: rgba(255, 255, 255, 0.06);
     --line: rgba(255, 255, 255, 0.09);
     --track: rgba(255, 255, 255, 0.2);
+    --slider-bg: rgba(255, 255, 255, 0.06);
+    --slider-fill: rgba(255, 255, 255, 0.18);
+    --slider-fill-active: rgba(255, 255, 255, 0.23);
+    --slider-dot: rgba(255, 255, 255, 0.28);
+    --slider-handle: #f5f5f7;
     --hover: rgba(255, 255, 255, 0.08);
     --segment: rgba(255, 255, 255, 0.22);
     --preview-sky: #283d59;
@@ -470,23 +480,140 @@ input:focus-visible {
 .slider {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 240px;
+  gap: 10px;
+  width: 256px;
   max-width: 100%;
 }
 
-.slider input {
-  appearance: none;
-  width: 100%;
-  min-width: 48px;
+.slider-track {
+  --slider-inset: 9px;
+  --slider-pos: calc(var(--slider-inset) + (100% - var(--slider-inset) * 2) * var(--ratio, 0));
+  position: relative;
   flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  margin: 0;
-  background: linear-gradient(to right, var(--accent) var(--filled), var(--track) var(--filled));
+  min-width: 72px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--slider-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+  transition: background 0.16s ease, opacity 0.16s ease;
 }
 
-.slider-value { flex: none; min-width: 38px; text-align: right; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.slider-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--slider-pos);
+  background: var(--slider-fill);
+  pointer-events: none;
+  transition: background 0.16s ease;
+}
+
+.slider-track[data-edge="min"] .slider-fill { width: 0; }
+.slider-track[data-edge="max"] .slider-fill { width: 100%; }
+
+.slider-ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(var(--slider-inset) - 1.5px);
+  pointer-events: none;
+}
+
+.slider-ticks i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--slider-dot);
+}
+
+.slider-handle {
+  position: absolute;
+  top: 50%;
+  left: var(--slider-pos);
+  z-index: 2;
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--slider-handle);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease;
+}
+
+.slider-track:hover .slider-fill,
+.slider-track:has(input:active) .slider-fill {
+  background: var(--slider-fill-active);
+}
+
+.slider-track:hover .slider-handle {
+  transform: translate(-50%, -50%) scaleY(1.08);
+}
+
+.slider-track:has(input:active) .slider-handle {
+  transform: translate(-50%, -50%) scale(1.12, 1.14);
+}
+
+.slider-track:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.slider-track:has(input:disabled) {
+  opacity: 0.45;
+}
+
+.slider-track:has(input:disabled) .slider-handle {
+  transform: translate(-50%, -50%);
+}
+
+.slider input {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.slider input:disabled {
+  cursor: default;
+}
+
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(var(--slider-inset) * 2);
+  height: 28px;
+}
+
+.slider:has(input:disabled) .slider-value {
+  color: var(--text-dim);
+  opacity: 0.6;
+}
+
+.slider-value {
+  flex: none;
+  min-width: 42px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slider-track,
+  .slider-fill,
+  .slider-handle {
+    transition: none;
+  }
+}
 
 .sr-only,
 .visual-choice input {
@@ -522,7 +649,7 @@ input:focus-visible {
 .visual-choice input:checked + .visual-choice-body { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); box-shadow: 0 0 0 1px var(--accent); }
 .visual-choice input:focus-visible + .visual-choice-body { outline: 2px solid var(--accent); outline-offset: 4px; }
 .visual-choice-label { position: relative; width: 100%; padding: 0 18px; font-size: 12px; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
-.visual-choice-detail { margin-top: -4px; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.visual-choice-detail { margin-top: -4px; font-size: 11px; color: var(--text-dim); text-align: center; font-variant-numeric: tabular-nums; }
 .visual-preview { display: flex; justify-content: center; width: 100%; pointer-events: none; }
 .visual-check { position: absolute; top: 50%; right: 0; transform: translateY(-50%); display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); color: white; opacity: 0; }
 .visual-choice input:checked + .visual-choice-body .visual-check { opacity: 1; }
@@ -597,20 +724,6 @@ input:focus-visible {
 .theme-layer[data-theme="liquidGlass"] .theme-bar { background: var(--coating), var(--bar); border-bottom: .5px solid var(--rim); }
 .theme-layer[data-theme="liquidGlass"] .theme-dock { background: var(--coating), var(--dock); box-shadow: inset 0 0 0 1px var(--rim), inset 0 5px 6px -5px rgba(255, 255, 255, .6), 0 2px 5px rgba(0, 0, 0, .22); }
 
-.slider input:disabled {
-  opacity: 0.4;
-}
-
-.slider input::-webkit-slider-thumb {
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  border: 0.5px solid rgba(0, 0, 0, 0.12);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-}
-
 .segmented {
   display: flex;
   background: var(--hover);
@@ -628,7 +741,7 @@ input:focus-visible {
   .window { grid-template-columns: 180px minmax(0, 1fr); }
   .content-title { padding-left: 18px; padding-right: 18px; }
   .content-body { padding-left: 18px; padding-right: 18px; }
-  .slider { width: 210px; }
+  .slider { width: 215px; }
   .row-control { max-width: 70%; }
   .segmented { flex-wrap: wrap; }
   .segment { flex: 1; }
@@ -815,6 +928,41 @@ input:focus-visible {
 
 /* Fixed dock items as their icons. */
 /* Fixed dock items: their own icons, no tile behind, a soft shadow as on the dock. */
+/* Hovering a dock icon: the previews, or only the name, above it. Static. */
+.preview-hover { height: 96px; }
+.hover-dock { bottom: 5px; left: 50%; transform: translateX(-50%); }
+.hover-dock i:nth-child(3) { transform: scale(1.4) translateY(-1px); transform-origin: 50% 100%; }
+.hover-cards, .hover-name { position: absolute; bottom: 27px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; }
+.hover-card, .hover-name { border: 1px solid #ffffff26; border-radius: 5px; background: rgba(30, 30, 34, .82); box-shadow: 0 2px 6px #0004; }
+.hover-card { display: flex; flex-direction: column; gap: 3px; width: 38px; padding: 3px; }
+.hover-card b { display: block; height: 20px; border-radius: 2px; background: linear-gradient(180deg, #e9edf3 0 4px, #f8f9fb 4px); }
+.hover-card i { display: block; width: 60%; height: 2px; border-radius: 1px; background: #ffffffb3; }
+.hover-name { padding: 4px 7px; }
+.hover-name i { display: block; width: 22px; height: 3px; border-radius: 2px; background: #ffffffcc; }
+.hover-dots { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; }
+.hover-dots i { width: 2px; height: 2px; border-radius: 50%; background: var(--text); opacity: .7; }
+.hover-pointer { position: absolute; left: 50%; bottom: 2px; width: 9px; height: 12px; fill: #fff; stroke: #111; stroke-width: 1; filter: drop-shadow(0 1px 1px #0004); }
+/* The Dock's end with its cards (issue #159): the weather's blue tile and
+   the clock's quiet one, on the Dock's dark glass as in the Dock. */
+.preview-clock { width: auto; height: 96px; margin: 12px 12px 0; border-radius: 8px; }
+.clock-dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 5px; border: 1px solid #ffffff2e; border-radius: 12px; background: rgba(28, 28, 30, .62); backdrop-filter: blur(6px) saturate(1.3); box-shadow: 0 4px 14px #0003; }
+.clock-dock > i { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 8px; background: #338fe9; }
+.clock-dock > i:nth-child(2) { background: #f0b249; }
+.clock-dock > i:nth-child(3) { background: #a488d5; }
+.clock-dock > i:nth-child(4) { background: #70bfa4; }
+.clock-dock > i:nth-child(5) { background: #d68093; }
+.clock-cards { display: flex; gap: 6px; margin-left: 3px; }
+.mini-weather, .mini-clock { position: relative; height: 34px; border-radius: 9px; color: #fff; }
+.mini-weather { display: flex; align-items: center; justify-content: space-between; width: 136px; padding: 0 0 0 9px; overflow: hidden; background: linear-gradient(135deg, #51aee9, #2770d3); }
+.mini-weather b { font-size: 17px; font-weight: 500; }
+.mini-weather i { width: 30px; height: 30px; margin-right: -6px; border-radius: 50%; background: radial-gradient(circle, #ffe680 0 45%, #ffd23f66 46% 60%, transparent 62%); }
+.mini-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 66px; background: rgba(0, 0, 0, .28); transition: opacity .2s ease, filter .2s ease; }
+.mini-time { font-size: 14px; font-weight: 700; line-height: 1.05; letter-spacing: -.2px; }
+.mini-time small { margin-left: 2px; font-size: 7px; font-weight: 400; opacity: .8; }
+.mini-date { font-size: 8px; line-height: 1.2; opacity: .78; white-space: nowrap; }
+.mini-drag { position: absolute; left: 50%; top: -12px; width: 22px; height: 8px; transform: translateX(-50%); fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #0008); }
+.preview-clock:not([data-on]) .mini-clock { opacity: .35; filter: grayscale(1); }
+.preview-clock:not([data-on]) .mini-drag { display: none; }
 .dock-item { width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 2px 3px #0003); }
 .feature-tile:has(.dock-item) .feature-preview { height: 54px; }
 

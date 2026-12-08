@@ -185,6 +185,12 @@ impl Snapshot {
         let window = self.window;
         (window.right - window.left) as f32 / (window.bottom - window.top).max(1) as f32
     }
+
+    /// Screen rectangle where the window was captured before minimizing.
+    #[must_use]
+    pub fn window(&self) -> RECT {
+        self.window
+    }
 }
 
 /// The genie's frame on a dock at the left or right edge: the overlay
@@ -1002,6 +1008,12 @@ impl Flight {
     /// another app wins the foreground, the overlay and request are stale.
     pub fn is_current(&self, foreground: isize) -> bool {
         activation_is_current(self.restoring, self.foreground, self.hwnd, foreground)
+    }
+
+    /// The display bounds this flight's overlay covers.
+    #[must_use]
+    pub fn screen(&self) -> RECT {
+        self.screen
     }
 
     /// Width of the flying window divided by its height, on screen.

@@ -26,6 +26,15 @@ use super::{
     window_of,
 };
 
+/// Minimum screen-edge padding needed for open-app indicator dots when enabled.
+pub(super) fn indicator_edge_padding(scale: f32, indicators: bool) -> f32 {
+    if indicators {
+        crate::scene::indicator_gutter(scale)
+    } else {
+        0.0
+    }
+}
+
 /// One geometry source for every edge; the gap is already DPI-scaled by the caller.
 pub(super) fn dock_origin(
     screen: RECT,
@@ -215,7 +224,7 @@ impl App {
             density: self.config.dock_density,
             max_scale: self.config.max_scale(),
             indicators: self.config.show_indicators,
-            weather: self.config.weather,
+            widgets: self.config.dock_widgets(),
             entries: self.entries_on_display(monitor.screen),
         };
         if self.stage.as_ref().is_some_and(|stage| stage.key == key) {
@@ -244,6 +253,7 @@ impl App {
         let scale = monitor.scale;
         let max_scale = key.max_scale;
         let (gap, padding) = key.density.spacing();
+        let edge_padding = indicator_edge_padding(scale, key.indicators);
         let mut metrics = Metrics {
             icon: key.icon_size as f32,
             gap,
@@ -251,6 +261,7 @@ impl App {
             ..Metrics::DEFAULT
         }
         .scaled(scale);
+        metrics.edge_padding = edge_padding;
         let theme = Theme::new(key.look);
         let px = |logical: f32| (logical * scale).round();
         let screen = monitor.screen;
@@ -265,9 +276,7 @@ impl App {
         let kinds: Vec<ItemKind> = key.entries.iter().map(|entry| entry.kind).collect();
         let make_layout = |metrics: &Metrics| {
             let mut dock = layout(&kinds, metrics);
-            if key.weather {
-                crate::weather::reserve(&mut dock, metrics, edge);
-            }
+            crate::weather::reserve_cards(&mut dock, metrics, edge, &key.widgets);
             dock
         };
         let mut dock = make_layout(&metrics);
@@ -289,10 +298,12 @@ impl App {
             // Keep the roster reachable on a smaller display without
             // changing the user's saved icon size.
             metrics = metrics.scaled(available / (dock.width + spread));
+            // Indicators stay crisp at display DPI, so preserve their gutter.
+            metrics.edge_padding = edge_padding;
             dock = make_layout(&metrics);
         }
         dock.width = dock.width.round();
-        if !key.weather {
+        if key.widgets.is_empty() {
             dock.elastic_width = dock.width;
         }
         dock.height = dock.height.round();
@@ -520,6 +531,7 @@ impl App {
             },
             slide_distance: dock.height + margin + room,
             weather_place: None,
+            clock_place: None,
             layout: dock,
         };
         self.stage = Some(stage);
@@ -566,9 +578,7 @@ impl App {
             &stage.rest_zone
         };
         place(self.input, input_zone, visible)?;
-        if let Some(card) = &self.weather.card {
-            card.raise();
-        }
+        self.raise_cards();
         Ok(())
     }
 
@@ -671,13 +681,8 @@ impl App {
             && stage.reorder.is_none()
             && drag.is_none();
         let slide = self.slide.value * stage.slide_distance;
-        stage.weather_place = stage
-            .key
-            .weather
-            .then(|| {
-                crate::weather::place(stage.frame, &stage.layout, stage.icon, state.right, slide)
-            })
-            .flatten();
+        (stage.weather_place, stage.clock_place) =
+            super::clock::card_places(stage, self.clock.drag.as_ref(), state.right, slide);
         stage.scene.apply(&Frame {
             state: &state,
             hovered: self.hovered.filter(|&index| {

@@ -90,9 +90,10 @@ impl App {
         // Keep the active-area boundary aligned with the icons as they grow.
         let rise = stage.icon * (stage.magnifier.max_scale - 1.0) * self.amount.value;
         let (along, across) = stage.to_dock(point);
-        // The fixed weather card occupies the same Dock input bounds, but
-        // must never start icon magnification when Windows routes a move here.
-        let over_weather = stage.weather_place.is_some_and(|p| {
+        // The fixed cards occupy the same Dock input bounds, but must never
+        // start icon magnification when Windows routes a move here.
+        let cards = [stage.weather_place, stage.clock_place];
+        let over_weather = cards.into_iter().flatten().any(|p| {
             let start = stage
                 .to_dock(POINT {
                     x: p.bounds.left,

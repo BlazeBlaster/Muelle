@@ -93,22 +93,37 @@ interface SliderProps {
   onChange: (value: number) => void;
 }
 
+const SLIDER_TICKS = Array.from({ length: 11 }, (_, index) => index);
+
 export function Slider({ value, min, max, label, unit = "px", disabled, onChange }: SliderProps) {
-  const filled = ((value - min) / (max - min)) * 100;
+  const span = max - min;
+  const ratio = span > 0 ? Math.min(1, Math.max(0, (value - min) / span)) : 0;
+  const formatted = unit ? `${value} ${unit}` : String(value);
+  const edge = ratio <= 0 ? "min" : ratio >= 1 ? "max" : undefined;
   return (
     <div className="slider">
-      <input
-        type="range"
-        aria-label={label}
-        min={min}
-        max={max}
-        value={value}
-        aria-valuetext={`${value} ${unit}`}
-        disabled={disabled}
-        style={{ "--filled": `${filled}%` } as React.CSSProperties}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-      <output className="slider-value" aria-hidden="true">{value} {unit}</output>
+      <div
+        className="slider-track"
+        data-edge={edge}
+        style={{ "--ratio": ratio } as React.CSSProperties}
+      >
+        <span className="slider-fill" aria-hidden="true" />
+        <span className="slider-ticks" aria-hidden="true">
+          {SLIDER_TICKS.map((tick) => <i key={tick} />)}
+        </span>
+        <span className="slider-handle" aria-hidden="true" />
+        <input
+          type="range"
+          aria-label={label}
+          min={min}
+          max={max}
+          value={value}
+          aria-valuetext={formatted}
+          disabled={disabled}
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+      </div>
+      <output className="slider-value" aria-hidden="true">{formatted}</output>
     </div>
   );
 }

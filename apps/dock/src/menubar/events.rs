@@ -517,7 +517,7 @@ impl MenuBar {
                 && self
                     .active_display
                     .is_some_and(|display| display != monitor.screen),
-            clock: system::clock_text(),
+            clock: super::clock::text(),
             input,
             battery: system::battery(),
             status: self.status,

@@ -115,6 +115,7 @@ impl Fixture {
             follow: None,
             pointed: false,
             pending_drop: None,
+            pending_created: Vec::new(),
             bounces: HashMap::new(),
             minimized: Vec::new(),
             thumbnails: Thumbnails::new(visual),
@@ -140,6 +141,7 @@ impl Fixture {
             mascot: None,
             companion: super::super::companion::State::default(),
             weather: super::super::weather::State::default(),
+            clock: super::super::clock::State::default(),
             // Initial registration notifications establish the baseline after
             // the queue starts, without playing a startup charging/saver act.
             power_seen: None,

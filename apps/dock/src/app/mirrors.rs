@@ -39,7 +39,9 @@ use crate::scene::{Frame, Scene, SceneInput, SlotContent, Theme};
 use super::{
     APPBAR_CALLBACK, App, ENTER_HALO, Entry, FLOAT_MARGIN, HOVER_OMEGA, LABEL_ROOM, LEAVE_HALO,
     Outside, RANGE_IN_ICONS, REVEAL_STRIP, Role, SHADOW_ROOM, SIDE_LABEL_MAX, Stage, StageKey,
-    WM_MOUSELEAVE, place, rendering::dock_origin, window_of, with_app, with_app_then,
+    WM_MOUSELEAVE, place,
+    rendering::{dock_origin, indicator_edge_padding},
+    window_of, with_app, with_app_then,
 };
 
 const MIRROR_CLASS: windows::core::PCWSTR = w!("MuelleDockMirror");
@@ -269,7 +271,7 @@ impl App {
             density: self.config.dock_density,
             max_scale: self.config.max_scale(),
             indicators: self.config.show_indicators,
-            weather: false,
+            widgets: Vec::new(),
             entries: self.entries_on_display(monitor.screen),
         };
         if self.dock_mirrors[index]
@@ -283,6 +285,7 @@ impl App {
         let scale = monitor.scale;
         let max_scale = key.max_scale;
         let (gap, padding) = key.density.spacing();
+        let edge_padding = indicator_edge_padding(scale, key.indicators);
         let mut metrics = Metrics {
             icon: key.icon_size as f32,
             gap,
@@ -290,6 +293,7 @@ impl App {
             ..Metrics::DEFAULT
         }
         .scaled(scale);
+        metrics.edge_padding = edge_padding;
         let theme = Theme::new(key.look);
         let px = |logical: f32| (logical * scale).round();
         let screen = monitor.screen;
@@ -314,6 +318,7 @@ impl App {
         };
         if dock.width + spread > available {
             metrics = metrics.scaled(available / (dock.width + spread));
+            metrics.edge_padding = edge_padding;
             dock = layout(&kinds, &metrics);
         }
         dock.width = dock.width.round();
@@ -455,6 +460,7 @@ impl App {
             },
             slide_distance: dock.height + margin + room,
             weather_place: None,
+            clock_place: None,
             layout: dock,
         };
         let mirror = &mut self.dock_mirrors[index];

@@ -1,6 +1,7 @@
 //! Window preview dwell, presentation and stable ordering tests.
 
 use anyhow::Result;
+use muelle_config::WindowPreviews;
 use muelle_core::magnify::magnify;
 use windows::Win32::{
     Foundation::POINT,
@@ -46,8 +47,26 @@ impl App {
         has_windows.then_some((id, index))
     }
 
+    /// What opens its previews after the pointer rests on it: the preview
+    /// target, as far as the settings let hovering open one (issue #156).
+    fn hover_target(&self) -> Option<(&str, usize)> {
+        let (id, index) = self.preview_target()?;
+        let shown = match self.config.window_previews {
+            WindowPreviews::Always => true,
+            // A minimized window's own tile has just the one.
+            WindowPreviews::Multiple => self
+                .windows
+                .iter()
+                .filter(|w| w.app_id == id)
+                .nth(1)
+                .is_some(),
+            WindowPreviews::Never => false,
+        };
+        shown.then_some((id, index))
+    }
+
     pub(super) fn aim_preview(&mut self) {
-        let target = self.preview_target().map(|(id, _)| id);
+        let target = self.hover_target().map(|(id, _)| id);
         if self
             .preview
             .as_ref()
@@ -106,7 +125,7 @@ impl App {
         let Some(candidate) = self.preview_candidate.take() else {
             return Ok(());
         };
-        let Some((id, index)) = self.preview_target() else {
+        let Some((id, index)) = self.hover_target() else {
             return Ok(());
         };
         if id != candidate
@@ -288,6 +307,47 @@ mod preview_order_tests {
         assert_eq!(order.windows_of(&current, "editor"), vec![4]);
         order.update(&[]);
         assert!(order.0.is_empty());
+    }
+
+    #[test]
+    #[ignore = "Offscreen owned HWNDs only; no user input, focus or settings changes"]
+    fn hovering_opens_previews_as_the_setting_says() -> anyhow::Result<()> {
+        use crate::app::{
+            Entry, Role,
+            visibility::tests::{Fixture, queue},
+        };
+        use muelle_config::WindowPreviews::{Always, Multiple, Never};
+        use muelle_core::layout::ItemKind;
+        let _queue = queue()?;
+        let mut fixture = Fixture::new()?;
+        let app = &mut fixture.app;
+        app.windows = vec![
+            window(1, "editor", false),
+            window(2, "browser", false),
+            window(3, "browser", false),
+        ];
+        app.entries = ["editor", "browser"]
+            .map(|id| Entry {
+                kind: ItemKind::Icon,
+                id: Some(id.into()),
+                role: Role::App,
+                running: true,
+                members: Vec::new(),
+            })
+            .to_vec();
+        app.hovering = true;
+        let mut opens = |previews, index| {
+            app.config.window_previews = previews;
+            app.hovered = Some(index);
+            app.hover_target().is_some()
+        };
+        assert!(opens(Always, 0) && opens(Always, 1));
+        assert!(!opens(Multiple, 0), "one window: nothing to choose");
+        assert!(opens(Multiple, 1));
+        assert!(!opens(Never, 0) && !opens(Never, 1));
+        // A click on an app with several windows still offers them.
+        assert!(app.preview_target().is_some_and(|(id, _)| id == "browser"));
+        Ok(())
     }
 
     #[test]

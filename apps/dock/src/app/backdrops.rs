@@ -35,6 +35,7 @@ impl App {
         if let Some(card) = &self.weather.card {
             card.refresh_backdrops(&self.gfx)?;
         }
+        self.refresh_clock_backdrops()?;
         if let Some(popup) = &self.weather.popup {
             popup.refresh_backdrops(&self.gfx)?;
         }
@@ -91,6 +92,7 @@ mod tests {
             DRAG_TIMER,
             WELCOME_TIMER,
             BREAK_TIMER,
+            CLOCK_TIMER,
             weather::TIMER,
             STARTUP_TIMER,
         ];

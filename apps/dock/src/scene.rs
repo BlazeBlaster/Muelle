@@ -374,6 +374,28 @@ pub struct SceneInput<'a> {
     pub remove_label: Option<&'a LabelBrush>,
 }
 
+/// Diameter of the open-app indicator dot, in physical pixels.
+pub(crate) fn indicator_size(scale: f32) -> f32 {
+    (4.0 * scale).round()
+}
+
+/// Space between the open-app indicator dot and the outer edge of the dock glass.
+fn indicator_edge_margin(scale: f32) -> f32 {
+    (2.0 * scale).round()
+}
+
+/// Minimum screen-edge padding so the open-app dot sits cleanly inside the dock
+/// glass with breathing room below icons, even in compact density or when a
+/// crowded dock shrinks to fit the display.
+pub(crate) fn indicator_gutter(scale: f32) -> f32 {
+    3.0 * scale + indicator_size(scale) + indicator_edge_margin(scale)
+}
+
+/// Cross-axis position of the open-app dot in dock coordinates.
+fn indicator_y(dock_height: f32, scale: f32) -> f32 {
+    dock_height - indicator_size(scale) - indicator_edge_margin(scale)
+}
+
 /// App badge on a minimized-window thumbnail: side relative to the slot, and
 /// how much of it lies inside the slot.
 pub const BADGE_SIZE: f32 = 0.42;
@@ -796,6 +818,89 @@ mod attention_tests {
     }
 
     #[test]
+    fn open_app_indicators_keep_clear_of_icons_and_rim_in_compact_and_shrunk_docks() {
+        use muelle_config::DockDensity;
+
+        let densities = [
+            DockDensity::Compact,
+            DockDensity::Normal,
+            DockDensity::Spacious,
+        ];
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
+            let dot_size = indicator_size(scale);
+            let gutter = indicator_gutter(scale);
+            let stroke = scale.max(1.0);
+            for icon_size in [24.0_f32, 32.0, 45.0, 47.0, 48.0, 64.0, 96.0] {
+                let mut heights = Vec::new();
+                for density in densities {
+                    let (gap, padding) = density.spacing();
+                    for shrink in [1.0_f32, 0.72] {
+                        let mut metrics = Metrics {
+                            icon: icon_size,
+                            gap,
+                            padding,
+                            ..Metrics::DEFAULT
+                        }
+                        .scaled(scale * shrink);
+                        metrics.edge_padding = gutter;
+                        let mut dock = layout(&[ItemKind::Icon; 3], &metrics);
+                        dock.height = dock.height.round();
+                        if shrink == 1.0 {
+                            heights.push(dock.height);
+                        }
+
+                        let dot_v = indicator_y(dock.height, scale);
+                        for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+                            let frame = DockFrame::new(edge, (100.0, 200.0), dock.height);
+                            let slot = dock.slots[0].rect;
+                            let icon = frame.rect(slot);
+                            let dot = frame.rect(Rect {
+                                x: slot.x + (slot.width - dot_size) / 2.0,
+                                y: dot_v,
+                                width: dot_size,
+                                height: dot_size,
+                            });
+                            let plate = frame.rect(Rect {
+                                x: 0.0,
+                                y: 0.0,
+                                width: dock.width.round(),
+                                height: dock.height,
+                            });
+
+                            let (icon_to_dot, dot_to_outer) = match edge {
+                                DockEdge::Bottom => (
+                                    dot.y.round() - (icon.y.round() + icon.height.round()),
+                                    (plate.y + plate.height) - (dot.y.round() + dot_size),
+                                ),
+                                DockEdge::Left => (
+                                    icon.x.round() - (dot.x.round() + dot_size),
+                                    dot.x.round() - plate.x,
+                                ),
+                                DockEdge::Right => (
+                                    dot.x.round() - (icon.x.round() + icon.width.round()),
+                                    (plate.x + plate.width) - (dot.x.round() + dot_size),
+                                ),
+                            };
+                            assert!(
+                                icon_to_dot >= (2.0 * scale).floor().max(2.0),
+                                "dot crowded icon ({icon_to_dot}px) for {density:?} {edge:?} scale={scale} icon={icon_size} shrink={shrink}"
+                            );
+                            assert!(
+                                dot_to_outer >= stroke,
+                                "dot overlapped dock rim ({dot_to_outer}px < {stroke}px) for {density:?} {edge:?} scale={scale}"
+                            );
+                        }
+                    }
+                }
+                assert!(
+                    heights[0] < heights[1] && heights[1] < heights[2],
+                    "compact should stay shorter than normal and spacious: {heights:?} (scale={scale}, icon={icon_size})"
+                );
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "Requires Windows desktop composition"]
     fn progress_bars_keep_their_visual_follow_the_icon_and_go() -> Result<()> {
         use muelle_shell::taskband::{Progress, ProgressState};
@@ -1136,7 +1241,7 @@ impl Scene {
         // Children are placed in window coordinates through `frame`.
         let content = c.CreateContainerVisual()?;
         let children = content.Children()?;
-        let indicator_size = (4.0 * scale).round();
+        let indicator_size = indicator_size(scale);
         let dot = c.CreateEllipseGeometry()?;
         dot.SetCenter(v2(indicator_size / 2.0, indicator_size / 2.0))?;
         dot.SetRadius(v2(indicator_size / 2.0, indicator_size / 2.0))?;
@@ -1211,7 +1316,7 @@ impl Scene {
             stroke,
             label_gap: 8.0 * scale,
             indicator_size,
-            indicator_y: layout.height - indicator_size - (2.0 * scale).round(),
+            indicator_y: indicator_y(layout.height, scale),
             frames: [shadow_host.cast()?, glass.cast()?, rim.cast()?],
             outline,
             rim_geometry,

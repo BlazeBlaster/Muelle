@@ -29,8 +29,9 @@
 - Launch, pin, reorder, and manage apps, including recent apps and open windows.
 - Group pinned apps into a single dock icon: drop one app onto another, click
   the group to fan its apps out, and drag one out of the fan to take it back.
-- Hover over an app with multiple windows to show live, titled previews;
-  hover a preview to inspect the window at full size without activating it;
+- Hover over a running app to show live, titled previews of its windows
+  (Settings → Windows shows them for every app, only for apps with several
+  windows, or never); hover a preview to inspect the window at full size without activating it;
   click a preview to switch to that window. Scroll over the previews for more
   windows, or press Escape to dismiss it.
 - Minimized windows fold into their app's icon with the Genie effect; turn on
@@ -40,6 +41,9 @@
 - Right-click an app to see its jump list, with icons, as on the Windows
   taskbar: pinned and recent items, the app's own categories and its tasks.
 - Drag and drop files onto apps, Downloads, or the Recycle Bin.
+- An optional clock at the end of the dock, beside the weather: the time and
+  a short date in your regional format. Turn it on in Settings → Dock; drag it
+  along the dock to put it before or after the weather.
 - A shortcuts folder at the right of the dock: its contents open as a menu,
   with a submenu for each folder inside, like a Windows 10 taskbar toolbar.
 - Dock and menu bar visibility: always visible, automatic, or intelligent

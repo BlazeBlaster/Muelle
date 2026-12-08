@@ -68,4 +68,6 @@ pub(super) const TEXT: Strings = Strings {
     system_ask_shut_down: "إيقاف تشغيل الكمبيوتر الآن؟",
     system_ask_sign_out: "تسجيل الخروج الآن؟",
     system_ask_force_quit: "فرض إنهاء {app}؟ ستفقد التغييرات غير المحفوظة.",
+    date_time_settings: "إعدادات التاريخ والوقت…",
+    hide_clock: "إخفاء الساعة",
 };

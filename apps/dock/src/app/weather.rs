@@ -142,8 +142,11 @@ impl App {
         }
     }
     fn weather_visible(&self) -> bool {
-        self.config.weather
-            && !self.weather.locked
+        self.config.weather && self.cards_allowed()
+    }
+    /// Whether the Dock's cards may show at all, whichever is on.
+    pub(super) fn cards_allowed(&self) -> bool {
+        !self.weather.locked
             && !self.weather.sleeping
             && !self.fullscreen
             && self.moving_since.is_none()
@@ -167,6 +170,8 @@ impl App {
     }
 
     pub(super) fn sync_weather(&mut self) {
+        // The clock card shows and hides at the same moments.
+        self.sync_clock();
         // Compare borrowed labels on the render path; clone only on a setting change.
         let changed = self
             .weather
@@ -543,7 +548,7 @@ impl App {
         Ok(())
     }
     pub(super) fn weather_event(&mut self, source: HWND, event: usize) -> Result<Option<Outside>> {
-        let Some(card) = &self.weather.card else {
+        let Some(card) = self.weather.card.as_ref() else {
             return Ok(None);
         };
         if card.hwnd() != source {
@@ -551,9 +556,25 @@ impl App {
         }
         if event < 2 {
             self.weather.hovering = event == 1;
+            self.card_hover(event == 1)?;
+            return Ok(None);
+        }
+        // Reordering, OLE drops and Alt+Tab own their interaction. Retain the
+        // tile, but never let queued releases open another UI over them.
+        if self.drag.is_some() || self.drag_over || self.switching {
+            return Ok(None);
+        }
+        let key = card.key;
+        self.weather_action(key, event)
+    }
+
+    /// The pointer entered or left one of the Dock's cards.
+    pub(super) fn card_hover(&mut self, entered: bool) -> Result<()> {
+        let event = usize::from(entered);
+        {
             // Reordering, OLE drag and Alt+Tab keep their own hover controller.
             if self.drag.is_some() || self.drag_over || self.switching {
-                return Ok(None);
+                return Ok(());
             }
             if event == 1
                 && (self.hovering
@@ -586,15 +607,13 @@ impl App {
                     SetTimer(Some(self.input), HIDE_TIMER, HIDE_DELAY_MS, None);
                 }
             }
-            return Ok(None);
+            Ok(())
         }
-        // Reordering, OLE drops and Alt+Tab own their interaction. Retain the
-        // tile, but never let queued releases open another UI over them.
-        if self.drag.is_some() || self.drag_over || self.switching {
-            return Ok(None);
-        }
+    }
+
+    fn weather_action(&mut self, key: Key, event: usize) -> Result<Option<Outside>> {
         if event == 2 && self.config.weather_coordinates().is_none() {
-            let rect = card.key.placement.bounds;
+            let rect = key.placement.bounds;
             return Ok(Some(Outside::OpenSettings {
                 weather: true,
                 point: POINT {
@@ -610,18 +629,16 @@ impl App {
             self.toggle_weather_popup()?;
             return Ok(None);
         }
-        let r = card.key.placement.bounds;
-        let text = weather::text::text(card.key.language);
+        let r = key.placement.bounds;
+        let text = weather::text::text(key.language);
         let mut items = vec![MenuItem::Header(text.title.to_owned())];
         if let Some(cache) = self.weather.service.cached(Instant::now()) {
-            let degrees = weather::degrees(
-                cache.forecast.current.temperature_c,
-                card.key.temperature_unit,
-            );
+            let degrees =
+                weather::degrees(cache.forecast.current.temperature_c, key.temperature_unit);
             items.push(MenuItem::Header(format!(
                 "{}{} · {}",
                 degrees.trim_end_matches('°'),
-                card.key.temperature_unit.symbol(),
+                key.temperature_unit.symbol(),
                 text.condition(cache.forecast.current.condition)
             )));
         }
@@ -642,7 +659,7 @@ impl App {
                 y: r.top,
             },
             placement: menu::Placement::Above,
-            look: card.key.look,
+            look: key.look,
         })))
     }
     pub(super) fn weather_command(
@@ -669,6 +686,7 @@ impl App {
         })
     }
     pub(super) fn weather_after_menu(&mut self, pointer: HWND) {
+        self.clock_after_menu(pointer);
         self.weather.hovering = self
             .weather
             .card

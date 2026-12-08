@@ -527,6 +527,9 @@ impl App {
         if matches!(&target, MenuTarget::Weather) {
             return self.weather_command(command, point);
         }
+        if matches!(&target, MenuTarget::Clock) {
+            return self.clock_command(command);
+        }
         let MenuTarget::Entry {
             id,
             role,

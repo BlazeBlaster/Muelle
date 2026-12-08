@@ -1,7 +1,7 @@
 //! Exceptional recovery shares the weather deadline; healthy readers never poll.
 use super::*;
 impl App {
-    pub(super) fn queue_weather_graphics_trim(&self) {
+    pub(in crate::app) fn queue_weather_graphics_trim(&self) {
         if !self.weather.drawings_dirty.replace(true) {
             self.schedule_trim();
         }
@@ -35,9 +35,13 @@ impl App {
         self.weather.sleeping = sleeping;
         if sleeping {
             self.suspend_weather_view();
+            self.sync_clock();
         }
     }
     pub(in crate::app) fn weather_resumed(&mut self) -> Result<()> {
+        // Wake, unlock and system time changes must recover the Dock clock
+        // even when the weather card itself is disabled.
+        self.clock_resumed();
         if !self.config.weather {
             return Ok(());
         }

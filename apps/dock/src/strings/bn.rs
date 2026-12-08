@@ -68,4 +68,6 @@ pub(super) const TEXT: Strings = Strings {
     system_ask_shut_down: "এখনই PC শাট ডাউন করবেন?",
     system_ask_sign_out: "এখনই সাইন আউট করবেন?",
     system_ask_force_quit: "{app} জোর করে বন্ধ করবেন? অসংরক্ষিত পরিবর্তন হারিয়ে যাবে।",
+    date_time_settings: "তারিখ ও সময় সেটিংস…",
+    hide_clock: "ঘড়ি লুকান",
 };

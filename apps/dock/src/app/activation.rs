@@ -1,16 +1,16 @@
 //! Window tracking, restore/minimize flights and Alt+Tab following.
 
-use std::{sync::atomic::Ordering, time::Instant};
+use std::{collections::HashMap, sync::atomic::Ordering, time::Instant};
 
 use anyhow::Result;
-use muelle_core::bounce;
+use muelle_core::{bounce, frame::DockEdge, layout::Rect, roster::Roster};
 use muelle_shell::{
     launcher, status,
-    system::{animations_enabled, set_window_transitions},
-    tracker,
+    system::{animations_enabled, monitor_at, set_window_transitions, window_screen},
+    tracker::{self, TrackedWindow},
 };
 use windows::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::{HWND, POINT, RECT},
     UI::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU,
@@ -23,12 +23,54 @@ use windows::Win32::{
 use crate::flight::{Flight, Placement as FlightPlacement};
 
 use super::{
-    App, HIDE_TIMER, LAST_FRONT, Outside, Role, SWITCHER_APPEAR, SWITCHER_ECHO, SWITCHER_POLL_MS,
-    SWITCHER_TIMER, SwitcherFollow,
+    App, Bounce, EXTERNAL_LAUNCH_HOPS, HIDE_TIMER, LAST_FRONT, MAX_PENDING_CREATED, Outside, Role,
+    SWITCHER_APPEAR, SWITCHER_ECHO, SWITCHER_POLL_MS, SWITCHER_TIMER, SwitcherFollow,
     feedback::active_attention_window,
     preferences::{explorer_id, save_settings},
     window_id,
 };
+
+fn record_created_window(pending: &mut Vec<isize>, hwnd: isize) {
+    if hwnd == 0 || pending.len() >= MAX_PENDING_CREATED || pending.contains(&hwnd) {
+        return;
+    }
+    pending.push(hwnd);
+}
+
+/// Apps that opened their first window from outside the dock (Start menu,
+/// File Explorer, Desktop, Search) in this `HSHELL_WINDOWCREATED` batch.
+///
+/// Virtual-desktop switches and minimized-window restores never emit
+/// `HSHELL_WINDOWCREATED`, so they never enter this list. Secondary windows
+/// of already-running apps, browser profile refinements, and apps already
+/// bouncing from a dock click are filtered out.
+fn newly_launched_apps(
+    created_hwnds: &[isize],
+    windows: &[TrackedWindow],
+    roster: &Roster,
+    bounces: &HashMap<String, Bounce>,
+) -> Vec<String> {
+    let mut launched = Vec::new();
+    for window in windows {
+        if !created_hwnds.contains(&window.hwnd) {
+            continue;
+        }
+        let id = &window.app_id;
+        if roster.is_running(id) || bounces.contains_key(id) {
+            continue;
+        }
+        if let Some(profile) = muelle_shell::browser_profiles::Profile::parse(id)
+            && profile.is_default()
+            && (roster.is_running(&profile.executable) || bounces.contains_key(&profile.executable))
+        {
+            continue;
+        }
+        if !launched.iter().any(|seen| seen == id) {
+            launched.push(id.clone());
+        }
+    }
+    launched
+}
 
 /// Where the switcher's selection lands once the windows marked `false` in
 /// `alive` close: it stays at the same place in the list (the next window
@@ -46,53 +88,213 @@ pub(super) fn selection_after_closing(index: usize, alive: &[bool]) -> Option<us
     Some((index - closed_before).min(left - 1))
 }
 
+fn rect_intersects(a: RECT, b: RECT) -> bool {
+    a.left.max(b.left) < a.right.min(b.right) && a.top.max(b.top) < a.bottom.min(b.bottom)
+}
+
+fn rect_center(rect: RECT) -> POINT {
+    POINT {
+        x: rect.left + (rect.right - rect.left) / 2,
+        y: rect.top + (rect.bottom - rect.top) / 2,
+    }
+}
+
+fn fit_slot(rect: Rect, aspect: f32) -> RECT {
+    let aspect = if aspect.is_finite() && aspect > 0.0 {
+        aspect
+    } else {
+        1.0
+    };
+    let (width, height) = if aspect >= 1.0 {
+        (rect.width, rect.width / aspect)
+    } else {
+        (rect.height * aspect, rect.height)
+    };
+    let left = rect.x + (rect.width - width) / 2.0;
+    let top = rect.y + (rect.height - height) / 2.0;
+    RECT {
+        left: left as i32,
+        top: top as i32,
+        right: (left + width).round().max(left + 1.0) as i32,
+        bottom: (top + height).round().max(top + 1.0) as i32,
+    }
+}
+
+/// Picks the display that should host a Genie flight for a window rectangle.
+/// Prefers the window's own display so cross-monitor minimizes and restores
+/// animate on the monitor where the window actually lives instead of failing
+/// an intersection test against another monitor's Dock.
+fn resolve_flight_screen(
+    window_monitor: Option<RECT>,
+    rect_monitor: Option<RECT>,
+    frame: RECT,
+    primary: RECT,
+) -> RECT {
+    if let Some(screen) = window_monitor
+        && rect_intersects(frame, screen)
+    {
+        return screen;
+    }
+    if let Some(screen) = rect_monitor
+        && rect_intersects(frame, screen)
+    {
+        return screen;
+    }
+    primary
+}
+
+/// Synthetic landing slot flush against a display's Dock edge when the window
+/// minimizes or restores on a monitor that currently has no Dock rendered on it.
+fn edge_fallback_slot(screen: RECT, edge: DockEdge, icon_px: f32, aspect: f32) -> RECT {
+    let side = icon_px.clamp(24.0, 128.0);
+    let aspect = if aspect.is_finite() && aspect > 0.0 {
+        aspect
+    } else {
+        1.0
+    };
+    let (width, height) = if aspect >= 1.0 {
+        (side, (side / aspect).max(1.0))
+    } else {
+        ((side * aspect).max(1.0), side)
+    };
+    let w = width.round().max(1.0) as i32;
+    let h = height.round().max(1.0) as i32;
+    let cx = screen.left + (screen.right - screen.left) / 2;
+    let cy = screen.top + (screen.bottom - screen.top) / 2;
+    match edge {
+        DockEdge::Bottom => {
+            let left = cx - w / 2;
+            RECT {
+                left,
+                top: screen.bottom - h,
+                right: left + w,
+                bottom: screen.bottom,
+            }
+        }
+        DockEdge::Left => {
+            let top = cy - h / 2;
+            RECT {
+                left: screen.left,
+                top,
+                right: screen.left + w,
+                bottom: top + h,
+            }
+        }
+        DockEdge::Right => {
+            let top = cy - h / 2;
+            RECT {
+                left: screen.right - w,
+                top,
+                right: screen.right,
+                bottom: top + h,
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct FlightTarget {
+    slot: RECT,
+    behind: Option<HWND>,
+}
+
 impl App {
-    /// Screen rectangle, at rest and with the window's aspect ratio, where a
-    /// minimized window lives in the dock: its app's icon, or its own
-    /// thumbnail slot with "show minimized windows". The genie flies into it
-    /// and back out of it.
-    pub(super) fn minimized_slot(&self, hwnd: isize, aspect: f32) -> Option<RECT> {
-        let stage = self.stage.as_ref()?;
-        let id = if !self.config.show_minimized {
-            self.windows
-                .iter()
-                .find(|window| window.hwnd == hwnd)?
-                .app_id
-                .clone()
-        } else {
-            window_id(hwnd)
-        };
+    fn stage_slot_for(
+        stage: &super::Stage,
+        entries: &[super::Entry],
+        id: &str,
+        aspect: f32,
+    ) -> Option<RECT> {
         // An app in a group lives in its group's icon.
-        let index = self
-            .entries
+        let index = entries
             .iter()
-            .position(|entry| entry.id.as_deref() == Some(id.as_str()))
+            .position(|entry| entry.id.as_deref() == Some(id))
             .or_else(|| {
-                self.entries
+                entries
                     .iter()
-                    .position(|entry| entry.members.contains(&id))
+                    .position(|entry| entry.members.iter().any(|member| member == id))
             })?;
         let rect = stage.frame.rect(stage.layout.slots.get(index)?.rect);
-        let (width, height) = if aspect >= 1.0 {
-            (rect.width, rect.width / aspect)
+        Some(fit_slot(rect, aspect))
+    }
+
+    fn flight_app_id(&self, hwnd: isize, allow_thumbnail: bool) -> Option<String> {
+        if allow_thumbnail && self.config.show_minimized {
+            Some(window_id(hwnd))
         } else {
-            (rect.height * aspect, rect.height)
-        };
-        let left = rect.x + (rect.width - width) / 2.0;
-        let top = rect.y + (rect.height - height) / 2.0;
-        Some(RECT {
-            left: left as i32,
-            top: top as i32,
-            right: (left + width) as i32,
-            bottom: (top + height) as i32,
+            self.windows
+                .iter()
+                .find(|window| window.hwnd == hwnd)
+                .map(|window| window.app_id.clone())
+        }
+    }
+
+    fn flight_behind_for(&self, screen: RECT, allow_over_thumbnails: bool) -> Option<HWND> {
+        if self
+            .stage
+            .as_ref()
+            .is_some_and(|stage| stage.key.screen == screen)
+        {
+            return (!(allow_over_thumbnails && self.config.show_minimized)).then_some(self.visual);
+        }
+        self.dock_mirrors
+            .iter()
+            .find(|mirror| mirror.screen == screen)
+            .map(|mirror| mirror.visual)
+    }
+
+    fn screen_is_fullscreen(&self, screen: RECT) -> bool {
+        if self
+            .stage
+            .as_ref()
+            .is_some_and(|stage| stage.key.screen == screen)
+        {
+            return self.fullscreen;
+        }
+        if let Some(mirror) = self.dock_mirrors.iter().find(|m| m.screen == screen) {
+            return mirror.fullscreen;
+        }
+        tracker::foreground_is_fullscreen(screen)
+    }
+
+    /// Screen rectangle, at rest and with the window's aspect ratio, where a
+    /// minimized window flies on `screen`, plus the Dock window it should pass
+    /// behind (if a Dock lives on `screen`).
+    fn flight_target(&self, screen: RECT, hwnd: isize, aspect: f32) -> Option<FlightTarget> {
+        if let Some(stage) = self
+            .stage
+            .as_ref()
+            .filter(|stage| stage.key.screen == screen)
+        {
+            let id = self.flight_app_id(hwnd, true)?;
+            let slot = Self::stage_slot_for(stage, &self.entries, &id, aspect)?;
+            let behind = (!self.config.show_minimized).then_some(self.visual);
+            return Some(FlightTarget { slot, behind });
+        }
+        if let Some(mirror) = self.dock_mirrors.iter().find(|m| m.screen == screen)
+            && let Some(stage) = &mirror.stage
+            && let Some(id) = self.flight_app_id(hwnd, false)
+            && let Some(slot) = Self::stage_slot_for(stage, &stage.key.entries, &id, aspect)
+        {
+            return Some(FlightTarget {
+                slot,
+                behind: Some(mirror.visual),
+            });
+        }
+        let scale = monitor_at(rect_center(screen)).map_or_else(
+            || self.stage.as_ref().map_or(1.0, |stage| stage.scale),
+            |monitor| monitor.scale,
+        );
+        let icon_px = self.config.icon_size as f32 * scale;
+        Some(FlightTarget {
+            slot: edge_fallback_slot(screen, self.position(), icon_px, aspect),
+            behind: None,
         })
     }
 
     /// A window starts minimizing: put it in the dock right away and fly it there.
     pub(super) fn on_minimize_start(&mut self, hwnd: isize) -> Result<()> {
-        if self.fullscreen
-            || self.minimized.contains(&hwnd)
-            || !self.windows.iter().any(|window| window.hwnd == hwnd)
+        if self.minimized.contains(&hwnd) || !self.windows.iter().any(|window| window.hwnd == hwnd)
         {
             return Ok(());
         }
@@ -186,11 +388,22 @@ impl App {
         let Some(position) = self.snapshots.iter().position(|(owner, _)| *owner == hwnd) else {
             return false;
         };
-        let Some(screen) = self.stage.as_ref().map(|stage| stage.key.screen) else {
+        let Some(primary_screen) = self.stage.as_ref().map(|stage| stage.key.screen) else {
             return false;
         };
         let flight = self.snapshots.get(position).and_then(|(_, snapshot)| {
-            let slot = self.minimized_slot(hwnd, snapshot.aspect())?;
+            let saved = snapshot.window();
+            // Require a live monitor containing the saved rectangle; if that
+            // display was unplugged, `Flight::restore` cleanly falls back.
+            let screen = monitor_at(rect_center(saved))
+                .map(|monitor| monitor.screen)
+                .filter(|&screen| rect_intersects(saved, screen))
+                .unwrap_or(primary_screen);
+            if self.screen_is_fullscreen(screen) {
+                return None;
+            }
+            let FlightTarget { slot, behind } =
+                self.flight_target(screen, hwnd, snapshot.aspect())?;
             Flight::restore(
                 &self.gfx,
                 hwnd,
@@ -199,7 +412,7 @@ impl App {
                 FlightPlacement {
                     screen,
                     edge: self.position(),
-                    behind: (!self.config.show_minimized).then_some(self.visual),
+                    behind,
                 },
                 self.config.genie_speed.seconds(),
             )
@@ -220,18 +433,25 @@ impl App {
 
     /// Gives each new minimize flight its slot, now that the dock shows it.
     pub(super) fn aim_flights(&mut self) {
-        let slots: Vec<(usize, Option<RECT>)> = self
+        let targets: Vec<(usize, Option<FlightTarget>)> = self
             .flights
             .iter()
             .enumerate()
             .filter(|(_, flight)| flight.needs_aim())
-            .map(|(index, flight)| (index, self.minimized_slot(flight.hwnd, flight.aspect())))
+            .map(|(index, flight)| {
+                (
+                    index,
+                    self.flight_target(flight.screen(), flight.hwnd, flight.aspect()),
+                )
+            })
             .collect();
-        for (index, slot) in slots {
-            if let (Some(slot), Some(flight)) = (slot, self.flights.get_mut(index)) {
+        for (index, target) in targets {
+            if let (Some(FlightTarget { slot, behind }), Some(flight)) =
+                (target, self.flights.get_mut(index))
+            {
                 flight.aim(&self.gfx, slot);
-                if !self.config.show_minimized {
-                    flight.tuck_under(self.visual);
+                if let Some(dock) = behind {
+                    flight.tuck_under(dock);
                 }
             }
         }
@@ -244,7 +464,7 @@ impl App {
         if !self.config.genie || !animations_enabled() || !self.flights.is_empty() {
             return;
         }
-        let Some(screen) = self.stage.as_ref().map(|stage| stage.key.screen) else {
+        let Some(primary_screen) = self.stage.as_ref().map(|stage| stage.key.screen) else {
             return;
         };
         for &hwnd in windows {
@@ -252,6 +472,16 @@ impl App {
             let Some((from, frame)) = tracker::rect_before_minimize(hwnd, last_seen) else {
                 continue;
             };
+            let screen = resolve_flight_screen(
+                window_screen(hwnd),
+                monitor_at(rect_center(frame)).map(|monitor| monitor.screen),
+                frame,
+                primary_screen,
+            );
+            if self.screen_is_fullscreen(screen) {
+                continue;
+            }
+            let behind = self.flight_behind_for(screen, false);
             if let Some(flight) = Flight::start(
                 &self.gfx,
                 hwnd,
@@ -260,7 +490,7 @@ impl App {
                 FlightPlacement {
                     screen,
                     edge: self.position(),
-                    behind: Some(self.visual),
+                    behind,
                 },
                 self.config.genie_speed.seconds(),
             ) {
@@ -526,8 +756,21 @@ impl App {
         self.windows_of_on(id, self.app_display())
     }
 
+    pub(super) fn note_window_created(&mut self, hwnd: isize) {
+        if self.started && self.config.bounce_on_open {
+            record_created_window(&mut self.pending_created, hwnd);
+        }
+    }
+
+    pub(super) fn note_window_destroyed(&mut self, hwnd: isize) {
+        if !self.pending_created.is_empty() {
+            self.pending_created.retain(|&pending| pending != hwnd);
+        }
+    }
+
     /// Refreshes open windows and recomposes the dock if anything changed.
     pub(super) fn sync(&mut self) -> Result<()> {
+        let created = std::mem::take(&mut self.pending_created);
         let attention_changed = self.read_windows();
         let displays_changed = self.sync_display_apps();
         self.sync_preview()?;
@@ -539,6 +782,15 @@ impl App {
             self.remember_rect(hwnd);
         }
         self.calm_windows();
+        let external_bounces = if !created.is_empty()
+            && self.started
+            && self.config.bounce_on_open
+            && animations_enabled()
+        {
+            newly_launched_apps(&created, &self.windows, &self.roster, &self.bounces)
+        } else {
+            Vec::new()
+        };
         let recent_before = self.roster.recent().to_vec();
         let mut refined = false;
         for window in &self.windows {
@@ -606,7 +858,7 @@ impl App {
             .copied()
             .filter(|hwnd| !minimized_before.contains(hwnd))
             .collect();
-        if self.started && !self.fullscreen {
+        if self.started {
             self.start_flights(&newly_minimized);
         }
         self.started = true;
@@ -615,7 +867,19 @@ impl App {
             self.render()?;
         }
         // A foreground-window change may mean an app entered or exited full-screen mode.
-        self.update_fullscreen()
+        self.update_fullscreen()?;
+        // Bounce externally launched apps only when the dock is visible and
+        // actually displays their icon, so we never spin frames off-screen.
+        if !external_bounces.is_empty() && !self.fullscreen && self.slide.target < 1.0 {
+            for id in external_bounces {
+                if self.entries.iter().any(|entry| {
+                    entry.id.as_deref() == Some(id.as_str()) || entry.members.contains(&id)
+                }) {
+                    self.start_bounce(id, Some(EXTERNAL_LAUNCH_HOPS * bounce::HOP_SECONDS));
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn on_foreground_changed(&mut self) -> Result<()> {
@@ -713,5 +977,218 @@ mod switcher_tests {
         assert_eq!(selection_after_closing(2, &[true, true, false]), Some(1));
         // Everything closed.
         assert_eq!(selection_after_closing(0, &[false, false]), None);
+    }
+}
+
+#[cfg(test)]
+mod external_launch_tests {
+    use std::{collections::HashMap, time::Instant};
+
+    use muelle_core::roster::Roster;
+    use muelle_shell::tracker::TrackedWindow;
+
+    use super::{MAX_PENDING_CREATED, newly_launched_apps, record_created_window};
+    use crate::app::Bounce;
+
+    fn win(hwnd: isize, app_id: &str) -> TrackedWindow {
+        TrackedWindow {
+            hwnd,
+            app_id: app_id.into(),
+            minimized: false,
+        }
+    }
+
+    #[test]
+    fn external_launches_bounce_only_newly_opened_apps_once() {
+        let mut roster = Roster::new(
+            vec!["c:\\apps\\brave.exe".into(), "c:\\apps\\code.exe".into()],
+            Vec::new(),
+        );
+        // Code is already running; Brave is pinned but closed; Notepad is unpinned and closed.
+        roster.sync(["c:\\apps\\code.exe"]);
+
+        let mut bounces = HashMap::new();
+        bounces.insert(
+            "c:\\apps\\dock-clicked.exe".into(),
+            Bounce {
+                start: Instant::now(),
+                until: None,
+            },
+        );
+
+        let windows = vec![
+            // Already running: opening a second window must not bounce.
+            win(10, "c:\\apps\\code.exe"),
+            win(11, "c:\\apps\\code.exe"),
+            // Pinned app launched from Start/Desktop with two burst windows: bounce once.
+            win(20, "c:\\apps\\brave.exe"),
+            win(21, "c:\\apps\\brave.exe"),
+            // Unpinned app launched from File Explorer: bounce once.
+            win(30, "c:\\windows\\notepad.exe"),
+            // Clicked in the dock: already bouncing, keep its dock-launch bounce.
+            win(40, "c:\\apps\\dock-clicked.exe"),
+            // Uncloaked from another virtual desktop (not in created_hwnds): never bounce.
+            win(50, "c:\\apps\\spotify.exe"),
+        ];
+
+        let launched = newly_launched_apps(&[11, 20, 21, 30, 40], &windows, &roster, &bounces);
+        assert_eq!(
+            launched,
+            vec![
+                "c:\\apps\\brave.exe".to_owned(),
+                "c:\\windows\\notepad.exe".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn browser_profile_refinement_for_running_or_bouncing_browser_does_not_retrigger() {
+        let hex = |text: &str| {
+            let mut out = String::with_capacity(text.len() * 2);
+            for byte in text.as_bytes() {
+                use std::fmt::Write;
+                let _ = write!(&mut out, "{byte:02x}");
+            }
+            out
+        };
+        let profile_id = |exe: &str, dir: &str| {
+            format!(
+                "muelle:browser-profile:{}/{}/{}/",
+                hex(exe),
+                hex("Chrome"),
+                hex(dir)
+            )
+        };
+        let chrome = "c:\\program files\\google\\chrome\\application\\chrome.exe";
+        let default_profile = profile_id(chrome, "Default");
+        let work_profile = profile_id(chrome, "Profile 1");
+        assert!(
+            muelle_shell::browser_profiles::Profile::parse(&default_profile)
+                .is_some_and(|profile| profile.is_default())
+        );
+        assert!(
+            muelle_shell::browser_profiles::Profile::parse(&work_profile)
+                .is_some_and(|profile| !profile.is_default())
+        );
+
+        let mut roster = Roster::new(vec![chrome.into()], Vec::new());
+        roster.sync([chrome]);
+
+        let windows = vec![win(1, &default_profile), win(2, &work_profile)];
+        let launched = newly_launched_apps(&[1, 2], &windows, &roster, &HashMap::new());
+        assert_eq!(launched, vec![work_profile]);
+
+        // Also skip when the generic browser pin is already bouncing from a dock click.
+        let closed_roster = Roster::new(vec![chrome.into()], Vec::new());
+        let mut bounces = HashMap::new();
+        bounces.insert(
+            chrome.into(),
+            Bounce {
+                start: Instant::now(),
+                until: None,
+            },
+        );
+        let launched =
+            newly_launched_apps(&[1], &[win(1, &default_profile)], &closed_roster, &bounces);
+        assert!(launched.is_empty());
+    }
+
+    #[test]
+    fn pending_created_windows_ignore_zero_deduplicate_and_stay_bounded() {
+        let mut pending = Vec::new();
+        record_created_window(&mut pending, 0);
+        assert!(pending.is_empty());
+
+        record_created_window(&mut pending, 42);
+        record_created_window(&mut pending, 42);
+        assert_eq!(pending, vec![42]);
+
+        for hwnd in 1..=(MAX_PENDING_CREATED as isize + 10) {
+            record_created_window(&mut pending, hwnd);
+        }
+        assert_eq!(pending.len(), MAX_PENDING_CREATED);
+    }
+}
+
+#[cfg(test)]
+mod multi_monitor_genie_tests {
+    use muelle_core::frame::DockEdge;
+    use windows::Win32::Foundation::RECT;
+
+    use super::{edge_fallback_slot, rect_intersects, resolve_flight_screen};
+
+    #[test]
+    fn resolve_flight_screen_prefers_window_monitor_over_dock_monitor() {
+        let display_a = RECT {
+            left: 0,
+            top: 0,
+            right: 2560,
+            bottom: 1600,
+        };
+        let display_b = RECT {
+            left: -3072,
+            top: 0,
+            right: 0,
+            bottom: 1728,
+        };
+        let window_on_b = RECT {
+            left: -2600,
+            top: 120,
+            right: -800,
+            bottom: 1300,
+        };
+
+        assert_eq!(
+            resolve_flight_screen(Some(display_b), None, window_on_b, display_a),
+            display_b
+        );
+        assert_eq!(
+            resolve_flight_screen(None, Some(display_b), window_on_b, display_a),
+            display_b
+        );
+        // Stale window monitor that does not intersect the frame falls back to rect monitor.
+        assert_eq!(
+            resolve_flight_screen(Some(display_a), Some(display_b), window_on_b, display_a),
+            display_b
+        );
+        // Disconnected/unknown monitor falls back to primary.
+        assert_eq!(
+            resolve_flight_screen(None, None, window_on_b, display_a),
+            display_a
+        );
+    }
+
+    #[test]
+    fn edge_fallback_slot_sits_flush_against_every_dock_edge_and_stays_in_bounds() {
+        let screens = [
+            RECT {
+                left: 0,
+                top: 0,
+                right: 2560,
+                bottom: 1600,
+            },
+            RECT {
+                left: -3072,
+                top: -200,
+                right: 0,
+                bottom: 1528,
+            },
+        ];
+        for screen in screens {
+            for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+                for aspect in [16.0 / 9.0, 1.0, 0.5, 0.0, f32::NAN] {
+                    let slot = edge_fallback_slot(screen, edge, 72.0, aspect);
+                    assert!(slot.right > slot.left && slot.bottom > slot.top);
+                    assert!(rect_intersects(slot, screen));
+                    assert!(slot.left >= screen.left && slot.right <= screen.right);
+                    assert!(slot.top >= screen.top && slot.bottom <= screen.bottom);
+                    match edge {
+                        DockEdge::Bottom => assert_eq!(slot.bottom, screen.bottom),
+                        DockEdge::Left => assert_eq!(slot.left, screen.left),
+                        DockEdge::Right => assert_eq!(slot.right, screen.right),
+                    }
+                }
+            }
+        }
     }
 }

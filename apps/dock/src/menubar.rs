@@ -16,6 +16,7 @@
 //! Widgets appear only if the user has them on the Windows taskbar. Network
 //! and volume changes arrive through separate notifications; nothing polls.
 
+mod clock;
 mod controls;
 mod events;
 mod island;

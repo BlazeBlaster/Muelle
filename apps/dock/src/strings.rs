@@ -86,6 +86,9 @@ pub struct Strings {
     pub system_ask_shut_down: &'static str,
     pub system_ask_sign_out: &'static str,
     pub system_ask_force_quit: &'static str,
+    /// The Dock clock's menu (issue #159).
+    pub date_time_settings: &'static str,
+    pub hide_clock: &'static str,
 }
 
 /// 0 = not chosen yet (follow Windows). Nonzero values identify static catalogs.

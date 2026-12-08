@@ -1473,3 +1473,28 @@ test("distance from windows shows only in always-visible mode and stays compleme
     } finally { cleanup(); }
   }
 });
+
+test("sliders render the tactile pill track, ticks, vertical handle, and safe edge ratios", async () => {
+  // Minimum, middle, maximum, and degenerate (min === max) slider states.
+  const view = fixture("dock", { dockEdgeGap: 0, iconSize: 112, magnification: true, magnifiedSize: 112, dockWindowGap: 32 });
+  const cleanup = await view.mount();
+  try {
+    const html = renderToStaticMarkup(view.body());
+    assert.ok(html.includes('class="slider-track"'));
+    assert.ok(html.includes('class="slider-fill"'));
+    assert.ok(html.includes('class="slider-ticks"'));
+    assert.ok(html.includes('class="slider-handle"'));
+    assert.ok(html.includes('data-edge="min"'), "minimum value marks min edge cleanly");
+    assert.ok(html.includes('data-edge="max"'), "maximum value marks max edge cleanly");
+    assert.ok(!html.includes("NaN"), "equal min and max must never emit NaN ratios");
+  } finally { cleanup(); }
+
+  // Unitless sliders (like maxRows) omit trailing spaces in aria-valuetext and readout.
+  const searchView = fixture("search", { search: { ...base.search, maxRows: 8 } });
+  const cleanupSearch = await searchView.mount();
+  try {
+    const html = renderToStaticMarkup(searchView.body());
+    assert.ok(html.includes('aria-valuetext="8"'));
+    assert.ok(html.includes('<output class="slider-value" aria-hidden="true">8</output>'));
+  } finally { cleanupSearch(); }
+});

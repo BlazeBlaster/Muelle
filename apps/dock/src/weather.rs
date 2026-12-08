@@ -1,12 +1,16 @@
 //! Native retained weather card; forecast workers/scheduling live in app/weather.
+//! Its window, placement and drag serve the Dock's clock card too.
 #[path = "weather/card.rs"]
 mod card;
 #[path = "weather/placement.rs"]
 mod placement;
 #[path = "weather/text.rs"]
 pub mod text;
-pub use card::{Card, Key, Model};
-pub use placement::{Placement, place, reserve};
+pub(crate) use card::label;
+pub use card::{Card, Face, Key, Model, event};
+pub use placement::{Placement, card_spans, cards_length, place_card, reserve_cards};
+#[cfg(test)]
+pub use placement::{place, reserve};
 
 #[path = "weather/popup.rs"]
 pub mod popup;

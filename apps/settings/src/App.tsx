@@ -16,6 +16,7 @@ import {
   type Language,
   type UpdateInfo,
   type WindowsPreferences,
+  type WindowPreviews,
   ICON_SIZE,
   DOCK_EDGE_GAP,
   DOCK_WINDOW_GAP,
@@ -44,7 +45,7 @@ import {
 } from "./config";
 import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
-  AccessoriesTilePreview, DisplaysTilePreview, DockDensityPreview, DockItemPreview, DockPreview, HidingPreview,
+  AccessoriesTilePreview, DisplaysTilePreview, DockClockPreview, DockDensityPreview, DockItemPreview, DockPreview, dockWidgets, HidingPreview, HoverPreview,
   IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, NotificationsTilePreview, SettingIcon,
   SpeedPreview, ThemePreview, UsageTilePreview,
 } from "./visuals";
@@ -678,7 +679,7 @@ export function App() {
                 <Row icon={<SettingIcon name="divider" />} label={t.separatePinned} hint={t.separatePinnedHint}>
                   <Toggle
                     label={t.separatePinned}
-                    checked={config.separatePinned ?? false}
+                    checked={config.separatePinned ?? true}
                     onChange={(separatePinned) => update({ separatePinned })}
                   />
                 </Row>
@@ -693,6 +694,22 @@ export function App() {
               <div id="weather-settings">
                 <WeatherSettings config={config} texts={t} onChange={update} />
               </div>
+              <Card>
+                <DockClockPreview
+                  on={config.dockClock ?? false}
+                  weather={config.weather ?? true}
+                  order={dockWidgets(config.dockWidgetOrder)}
+                  locale={config.language === "auto" ? navigator.language : config.language}
+                  wallpaper={wallpaper}
+                />
+                <Row label={t.dockClock} hint={t.dockClockHint}>
+                  <Toggle
+                    label={t.dockClock}
+                    checked={config.dockClock ?? false}
+                    onChange={(dockClock) => update({ dockClock })}
+                  />
+                </Row>
+              </Card>
               <Card>
                 <FeatureTiles
                   label={t.dockItems}
@@ -754,6 +771,19 @@ export function App() {
                     onChange={(showMinimized) => update({ showMinimized })}
                   />
                 </Row>
+              </Card>
+              <Card title={t.windowPreviews}>
+                <VisualChoices<WindowPreviews>
+                  label={t.windowPreviews}
+                  hideLabel
+                  value={config.windowPreviews ?? "always"}
+                  options={[
+                    { value: "always", label: t.windowPreviewsAlways, detail: t.windowPreviewsAlwaysHint, preview: <HoverPreview mode="always" wallpaper={wallpaper} /> },
+                    { value: "multiple", label: t.windowPreviewsMultiple, detail: t.windowPreviewsMultipleHint, preview: <HoverPreview mode="multiple" wallpaper={wallpaper} /> },
+                    { value: "never", label: t.windowPreviewsNever, detail: t.windowPreviewsNeverHint, preview: <HoverPreview mode="never" wallpaper={wallpaper} /> },
+                  ]}
+                  onChange={(windowPreviews) => update({ windowPreviews })}
+                />
               </Card>
               <Card>
                 <Row label={t.showOtherWorkspaces} hint={t.showOtherWorkspacesHint}>

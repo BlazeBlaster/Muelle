@@ -1,7 +1,8 @@
 //! A fixed, non-magnifying item at the end of the Dock, inside its glass.
+use muelle_config::DockWidget;
 use muelle_core::{
     frame::{DockEdge, Frame},
-    layout::{Layout, Metrics, Rect},
+    layout::{ItemKind, Layout, Metrics, Rect},
 };
 use windows::Win32::Foundation::RECT;
 
@@ -11,14 +12,59 @@ pub struct Placement {
     pub compact: bool,
 }
 
+#[cfg(test)]
 fn length(icon: f32, edge: DockEdge) -> f32 {
-    icon * if edge.is_vertical() { 2.2 } else { 4.6 }
+    card_length(DockWidget::Weather, icon, edge)
+}
+
+/// How long a card runs along the Dock.
+pub fn card_length(widget: DockWidget, icon: f32, edge: DockEdge) -> f32 {
+    icon * match (widget, edge.is_vertical()) {
+        (DockWidget::Weather, true) => 2.2,
+        (DockWidget::Weather, false) => 4.6,
+        (DockWidget::Clock, true) => 1.5,
+        (DockWidget::Clock, false) => 2.2,
+        (DockWidget::Unknown, _) => 0.0,
+    }
+}
+
+/// The space between two cards, in icons.
+const CARD_GAP: f32 = 0.2;
+
+/// Each card's start and length along the run of `cards`, from its start.
+pub fn card_spans(
+    cards: &[DockWidget],
+    icon: f32,
+    edge: DockEdge,
+) -> impl Iterator<Item = (DockWidget, f32, f32)> + '_ {
+    cards.iter().scan(0.0, move |at, &widget| {
+        let length = card_length(widget, icon, edge);
+        let start = *at;
+        *at += length + CARD_GAP * icon;
+        Some((widget, start, length))
+    })
+}
+
+/// The length of the run of `cards`, gaps included.
+pub fn cards_length(cards: &[DockWidget], icon: f32, edge: DockEdge) -> f32 {
+    card_spans(cards, icon, edge)
+        .last()
+        .map_or(0.0, |(_, start, length)| start + length)
 }
 
 /// Reserve space before fitting/centering the Dock. No artificial app slot is
 /// inserted, so previews, pinning, keyboard selection and drag IDs stay intact.
+#[cfg(test)]
 pub fn reserve(layout: &mut Layout, metrics: &Metrics, edge: DockEdge) {
-    layout.width += length(metrics.icon, edge)
+    reserve_cards(layout, metrics, edge, &[DockWidget::Weather]);
+}
+
+/// `reserve`, for the run of `cards` at the Dock's end.
+pub fn reserve_cards(layout: &mut Layout, metrics: &Metrics, edge: DockEdge, cards: &[DockWidget]) {
+    if cards.is_empty() {
+        return;
+    }
+    layout.width += cards_length(cards, metrics.icon, edge)
         + if layout.slots.is_empty() {
             0.0
         } else {
@@ -28,6 +74,7 @@ pub fn reserve(layout: &mut Layout, metrics: &Metrics, edge: DockEdge) {
 
 /// Follow the same trailing edge and slide as the retained Dock glass. This
 /// leaves the whole card inside its reserved space even when nearby icons grow.
+#[cfg(test)]
 pub fn place(
     frame: Frame,
     layout: &Layout,
@@ -35,14 +82,41 @@ pub fn place(
     right: f32,
     slide: f32,
 ) -> Option<Placement> {
-    if !icon.is_finite() || icon < 1.0 || !right.is_finite() || !slide.is_finite() {
+    let length = length(icon, frame.edge);
+    place_card(frame, layout, icon, right, slide, (length, 0.0, length))
+}
+
+/// `place`, for one card of a run at the Dock's end: `(run, start, length)`
+/// are the run's whole length, and where along it the card starts and how
+/// long it is (`card_spans`).
+pub fn place_card(
+    frame: Frame,
+    layout: &Layout,
+    icon: f32,
+    right: f32,
+    slide: f32,
+    (run, start, length): (f32, f32, f32),
+) -> Option<Placement> {
+    if !icon.is_finite()
+        || icon < 1.0
+        || !right.is_finite()
+        || !slide.is_finite()
+        || !start.is_finite()
+        || length < 1.0
+    {
         return None;
     }
-    let padding = (layout.height - icon) / 2.0;
+    // Align with the app icon row and trailing end padding even when the
+    // screen-edge side reserves extra room for running-app indicators.
+    let padding = layout
+        .slots
+        .iter()
+        .find(|slot| slot.kind == ItemKind::Icon)
+        .map_or((layout.height - icon) / 2.0, |slot| slot.rect.y);
     let rect = frame.rect(Rect {
-        x: right - padding - length(icon, frame.edge),
+        x: right - padding - run + start,
         y: padding,
-        width: length(icon, frame.edge),
+        width: length,
         height: icon,
     });
     let (dx, dy) = frame.outward(slide);
@@ -143,6 +217,104 @@ mod tests {
                     assert!(((moved.bounds.left - card.bounds.left) as f32 - dx).abs() <= 1.0);
                     assert!(((moved.bounds.top - card.bounds.top) as f32 - dy).abs() <= 1.0);
                 }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cards_share_the_reserved_run_in_their_order_without_overlapping() -> Result<(), &'static str>
+    {
+        for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+            for cards in [
+                [DockWidget::Weather, DockWidget::Clock],
+                [DockWidget::Clock, DockWidget::Weather],
+            ] {
+                let metrics = Metrics::DEFAULT;
+                let mut dock = layout(&[ItemKind::Icon; 5], &metrics);
+                let apps = dock.clone();
+                reserve_cards(&mut dock, &metrics, edge, &cards);
+                let run = cards_length(&cards, metrics.icon, edge);
+                assert!((dock.width - apps.width - run - metrics.gap).abs() < 0.01);
+                let frame = Frame::new(edge, (0.0, 0.0), dock.height);
+                let mut ends = Vec::new();
+                for (_, start, length) in card_spans(&cards, metrics.icon, edge) {
+                    let card = place_card(
+                        frame,
+                        &dock,
+                        metrics.icon,
+                        dock.width,
+                        0.0,
+                        (run, start, length),
+                    )
+                    .ok_or("card placement missing")?;
+                    let b = card.bounds;
+                    ends.push(if edge.is_vertical() {
+                        (b.top, b.bottom)
+                    } else {
+                        (b.left, b.right)
+                    });
+                }
+                // In order, apart, and the last one where the weather alone sits.
+                assert!(ends[0].1 < ends[1].0);
+                let alone = place(frame, &dock, metrics.icon, dock.width, 0.0)
+                    .ok_or("weather placement missing")?;
+                let end = if edge.is_vertical() {
+                    alone.bounds.bottom
+                } else {
+                    alone.bounds.right
+                };
+                assert!((ends[1].1 - end).abs() <= 1);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn weather_aligns_with_icons_when_edge_padding_is_deeper_for_indicators()
+    -> Result<(), &'static str> {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for edge in [DockEdge::Bottom, DockEdge::Left, DockEdge::Right] {
+                let mut metrics = Metrics {
+                    gap: 8.0,
+                    padding: 6.0,
+                    ..Metrics::DEFAULT
+                }
+                .scaled(scale);
+                metrics.edge_padding = crate::scene::indicator_gutter(scale);
+                let mut dock = layout(&[ItemKind::Icon; 6], &metrics);
+                reserve(&mut dock, &metrics, edge);
+                dock.height = dock.height.round();
+                let frame = Frame::new(edge, (120.0, 240.0), dock.height);
+                let card = place(frame, &dock, metrics.icon, dock.width, 0.0)
+                    .ok_or("compact weather placement missing")?;
+                let first_icon = frame.rect(dock.slots[0].rect);
+                let glass = frame.rect(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: dock.width,
+                    height: dock.height,
+                });
+                match edge {
+                    DockEdge::Bottom => {
+                        assert!((card.bounds.top as f32 - first_icon.y).abs() <= 1.0);
+                        assert!(
+                            (card.bounds.bottom as f32 - (first_icon.y + first_icon.height)).abs()
+                                <= 1.0
+                        );
+                    }
+                    DockEdge::Left | DockEdge::Right => {
+                        assert!((card.bounds.left as f32 - first_icon.x).abs() <= 1.0);
+                        assert!(
+                            (card.bounds.right as f32 - (first_icon.x + first_icon.width)).abs()
+                                <= 1.0
+                        );
+                    }
+                }
+                assert!(card.bounds.left as f32 >= glass.x - 0.5);
+                assert!(card.bounds.top as f32 >= glass.y - 0.5);
+                assert!(card.bounds.right as f32 <= glass.x + glass.width + 1.0);
+                assert!(card.bounds.bottom as f32 <= glass.y + glass.height + 1.0);
             }
         }
         Ok(())

@@ -277,6 +277,7 @@ pub fn run() -> Result<()> {
             follow: None,
             pointed: false,
             pending_drop: None,
+            pending_created: Vec::new(),
             bounces: HashMap::new(),
             minimized: Vec::new(),
             thumbnails: Thumbnails::new(visual),
@@ -303,6 +304,7 @@ pub fn run() -> Result<()> {
             mascot: None,
             companion: super::companion::State::default(),
             weather: super::weather::State::default(),
+            clock: super::clock::State::default(),
             // Initial registration notifications establish the baseline after
             // the queue starts, without playing a startup charging/saver act.
             power_seen: None,

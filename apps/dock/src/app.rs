@@ -17,6 +17,7 @@
 mod activation;
 mod assets;
 mod backdrops;
+mod clock;
 mod companion;
 pub(crate) use companion::companion_poke;
 mod display_apps;
@@ -114,6 +115,7 @@ pub use lifecycle::{request_quit, run};
 
 /// These constants are not named in the `windows` crate.
 const WM_MOUSELEAVE: u32 = 0x02A3;
+const HSHELL_WINDOWCREATED: usize = 1;
 const HSHELL_WINDOWACTIVATED: usize = 4;
 const HSHELL_RUDEAPPACTIVATED: usize = 0x8004;
 const HSHELL_FLASH: usize = 0x8006;
@@ -174,6 +176,11 @@ const ATTENTION_HOPS: f32 = 3.0;
 /// area): it may show nothing (issue #59), so a short acknowledgement
 /// instead of bouncing until the limit.
 const RUNNING_LAUNCH_HOPS: f32 = 2.0;
+/// Single hop for an app opened outside the dock (Start menu, File Explorer,
+/// Desktop, Search) once its first window appears (issue #160).
+const EXTERNAL_LAUNCH_HOPS: f32 = 1.0;
+/// Bounds `App::pending_created` during burst window creation before `SYNC_TIMER`.
+const MAX_PENDING_CREATED: usize = 32;
 
 // Dimensions are in logical pixels and are multiplied by the display scale.
 /// Space kept at both ends of the dock along its screen edge.
@@ -239,6 +246,8 @@ const MASCOT_POLL_MS: u32 = 50;
 const COMPANION_TIMER: usize = 20;
 // Shared HWND namespace: allocate domain timers here, never in each module.
 const WEATHER_TIMER: usize = 21;
+/// The Dock's clock, on the next minute.
+const CLOCK_TIMER: usize = 23;
 const BACKDROP_STARTUP_TIMER: usize = 22;
 const EDGE_TIMER: usize = 15;
 /// The charger act at most this often, however many times it is plugged.
@@ -508,6 +517,7 @@ impl PreviewOrder {
 
 enum MenuTarget {
     Weather,
+    Clock,
     Entry {
         id: String,
         role: Role,
@@ -598,7 +608,8 @@ struct StageKey {
     density: DockDensity,
     max_scale: f32,
     indicators: bool,
-    weather: bool,
+    /// The cards at the Dock's end, in order (`Config::dock_widgets`).
+    widgets: Vec<muelle_config::DockWidget>,
     entries: Vec<Entry>,
 }
 
@@ -617,6 +628,7 @@ struct Stage {
     reorder: Option<ReorderMotion>,
     layout: Layout,
     weather_place: Option<crate::weather::Placement>,
+    clock_place: Option<crate::weather::Placement>,
     magnifier: Magnifier,
     icon: f32,
     gap: f32,
@@ -789,6 +801,10 @@ pub(crate) struct App {
     /// The magnifier rests on the icon selected in Alt+Tab, not the pointer.
     pointed: bool,
     pending_drop: Option<Outside>,
+    /// Newly created top-level HWNDs from `HSHELL_WINDOWCREATED`, consumed on
+    /// the next coalesced `sync` so external launches can bounce without false
+    /// positives from virtual-desktop uncloaks or minimized restores.
+    pending_created: Vec<isize>,
     bounces: HashMap<String, Bounce>,
     /// Minimized windows, in the order they were minimized.
     minimized: Vec<isize>,
@@ -831,6 +847,7 @@ pub(crate) struct App {
     mascot: Option<mascot::Mascot>,
     companion: companion::State,
     weather: weather::State,
+    clock: clock::State,
     /// Charging and energy saver at the last power change.
     power_seen: Option<(Option<bool>, bool)>,
     /// When the charger act last played.

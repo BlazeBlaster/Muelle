@@ -13,6 +13,10 @@ export type Language =
   | "ru";
 export type IslandStyle = "notch" | "bubble";
 export type GenieSpeed = "normal" | "fast" | "faster";
+/** Which apps open their window previews while hovered. */
+export type WindowPreviews = "always" | "multiple" | "never";
+/** A card at the Dock's end, after the apps. */
+export type DockWidget = "weather" | "clock";
 export type MascotCharacter =
   | "crab"
   | "cat"
@@ -136,6 +140,7 @@ export interface Config {
   genieSpeed: GenieSpeed;
   showMinimized: boolean;
   showOtherWorkspaces: boolean;
+  windowPreviews: WindowPreviews;
   jumpLists: boolean;
   menuBar: boolean;
   menuBarAutoHide: boolean;
@@ -153,6 +158,10 @@ export interface Config {
   menuBarClockTarget: string | null;
   accessoryBattery: boolean;
   weather?: boolean;
+  /** The time and date in the Dock, beside the weather (issue #159). */
+  dockClock?: boolean;
+  /** The cards' order, as dragged in the Dock. */
+  dockWidgetOrder?: string[];
   weatherTemperatureUnit?: WeatherTemperatureUnit;
   weatherLocation?: WeatherLocation | null;
   weatherAutoCity?: WeatherCity | null;

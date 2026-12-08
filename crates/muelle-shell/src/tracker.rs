@@ -855,7 +855,10 @@ fn app_id(hwnd: HWND) -> Option<String> {
             .ok()
             .map(|()| {
                 let image = String::from_utf16_lossy(&buffer[..len as usize]);
-                desktop_window_identity(hwnd, &image).unwrap_or_else(|| normalize_id(&image))
+                // A Control Panel item rundll32.exe runs is its own app.
+                crate::control_panel::window_identity(process, &image)
+                    .or_else(|| desktop_window_identity(hwnd, &image))
+                    .unwrap_or_else(|| normalize_id(&image))
             })
         };
         let _ = CloseHandle(process);

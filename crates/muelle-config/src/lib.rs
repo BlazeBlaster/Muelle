@@ -100,6 +100,8 @@ pub struct Config {
     /// Include shell-cloaked windows from Windows/tiling-WM workspaces.
     /// Off by default to preserve the current-desktop taskbar behavior.
     pub show_other_workspaces: bool,
+    /// Which apps open their window previews while hovered (issue #156).
+    pub window_previews: WindowPreviews,
     /// An app's right-click menu starts with its jump list (pinned and recent
     /// items, tasks), as on the Windows taskbar. Off, the menu has only the
     /// dock's own items and no jump list is read.
@@ -158,6 +160,12 @@ pub struct Config {
     pub accessory_battery: bool,
     /// Weather card; enabled by default.
     pub weather: bool,
+    /// The time and date in the Dock, beside the weather (issue #159). Off
+    /// by default: the menu bar already shows them.
+    pub dock_clock: bool,
+    /// The order of the cards at the Dock's end, as dragged there. See
+    /// `Config::dock_widgets`.
+    pub dock_widget_order: Vec<DockWidget>,
     /// Display preference only: provider data and caches always remain Celsius.
     pub weather_temperature_unit: WeatherTemperatureUnit,
     /// A coarse Windows fix obtained by Settings with foreground consent.
@@ -172,7 +180,7 @@ pub struct Config {
     /// The section of recently used apps that are not pinned.
     pub show_recents: bool,
     /// A divider between the pinned apps and the running apps that are not
-    /// pinned. Off by default, as macOS has none.
+    /// pinned. On by default.
     pub separate_pinned: bool,
     /// Icons bounce while the app they open is starting.
     pub bounce_on_open: bool,
@@ -266,6 +274,38 @@ pub enum GenieSpeed {
     #[default]
     #[serde(other)]
     Fast,
+}
+
+/// A card at the Dock's end, after the apps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DockWidget {
+    Weather,
+    Clock,
+    /// A card from a newer version; ignored.
+    #[serde(other)]
+    Unknown,
+}
+
+impl DockWidget {
+    /// Every card, in the order they first appear.
+    pub const ALL: [Self; 2] = [Self::Weather, Self::Clock];
+}
+
+/// Which apps open their window previews while hovered. A click on an app
+/// with several windows shows them to pick from whatever this says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowPreviews {
+    /// Only apps with two windows or more, where there is one to choose.
+    Multiple,
+    /// None: hovering magnifies the icon and names the app, as on macOS.
+    Never,
+    /// Every app with a window. Also what an unknown value from a newer
+    /// version reads as (serde needs the fallback variant last).
+    #[default]
+    #[serde(other)]
+    Always,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -509,6 +549,29 @@ fn coarse_weather_coordinates(latitude: f64, longitude: f64) -> Option<(i32, i32
 }
 
 impl Config {
+    /// The cards shown at the Dock's end, in their saved order. A card the
+    /// saved order lacks (added by a newer version, or never dragged) goes
+    /// where it first appears; repeats and unknown cards are ignored.
+    #[must_use]
+    pub fn dock_widgets(&self) -> Vec<DockWidget> {
+        let mut order: Vec<DockWidget> = Vec::with_capacity(DockWidget::ALL.len());
+        for &widget in &self.dock_widget_order {
+            if widget != DockWidget::Unknown && !order.contains(&widget) {
+                order.push(widget);
+            }
+        }
+        for (at, widget) in DockWidget::ALL.into_iter().enumerate() {
+            if !order.contains(&widget) {
+                order.insert(at.min(order.len()), widget);
+            }
+        }
+        order.retain(|widget| match widget {
+            DockWidget::Weather => self.weather,
+            DockWidget::Clock => self.dock_clock,
+            DockWidget::Unknown => false,
+        });
+        order
+    }
     pub fn display_weather_city(&self) -> Option<&WeatherCity> {
         match self.weather_location_mode {
             WeatherLocationMode::City => self.weather_city.as_ref(),
@@ -623,6 +686,7 @@ impl Default for Config {
             genie_speed: GenieSpeed::Fast,
             show_minimized: false,
             show_other_workspaces: false,
+            window_previews: WindowPreviews::Always,
             jump_lists: true,
             menu_bar: true,
             menu_bar_auto_hide: false,
@@ -644,6 +708,8 @@ impl Default for Config {
             menu_bar_icon_animation: true,
             accessory_battery: false,
             weather: true,
+            dock_clock: false,
+            dock_widget_order: DockWidget::ALL.to_vec(),
             weather_temperature_unit: WeatherTemperatureUnit::Celsius,
             weather_location: None,
             weather_auto_city: None,
@@ -651,7 +717,7 @@ impl Default for Config {
             weather_city: None,
             show_indicators: true,
             show_recents: true,
-            separate_pinned: false,
+            separate_pinned: true,
             bounce_on_open: true,
             mascot: true,
             mascot_character: MascotCharacter::Santa,
@@ -1535,12 +1601,15 @@ mod tests {
     }
 
     #[test]
-    fn the_pinned_apps_divider_is_off_unless_chosen() -> Result<(), serde_json::Error> {
-        assert!(!Config::default().separate_pinned);
+    fn the_pinned_apps_divider_is_on_by_default_and_preserves_saved_choices()
+    -> Result<(), serde_json::Error> {
+        assert!(Config::default().separate_pinned);
         let older: Config = serde_json::from_str("{}")?;
-        assert!(!older.separate_pinned);
+        assert!(older.separate_pinned);
         let chosen: Config = serde_json::from_str(r#"{"separatePinned":true}"#)?;
         assert!(chosen.separate_pinned);
+        let disabled: Config = serde_json::from_str(r#"{"separatePinned":false}"#)?;
+        assert!(!disabled.separate_pinned);
         Ok(())
     }
 
@@ -1731,6 +1800,45 @@ mod tests {
         assert_eq!(saved["menuBarAppearance"], "liquidGlass");
         assert_eq!(serde_json::from_value::<Config>(saved)?, old);
         Ok(())
+    }
+
+    #[test]
+    fn dock_clock_is_off_and_cards_keep_their_dragged_order() {
+        use DockWidget::{Clock, Weather};
+        let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+        assert!(!Config::default().dock_clock);
+        assert_eq!(read("{}").dock_widgets(), [Weather]);
+        assert_eq!(
+            read(r#"{"dockClock":true}"#).dock_widgets(),
+            [Weather, Clock]
+        );
+        let dragged = r#"{"dockClock":true,"dockWidgetOrder":["clock","weather"]}"#;
+        assert_eq!(read(dragged).dock_widgets(), [Clock, Weather]);
+        // Unknown, repeated and missing cards.
+        let odd = r#"{"dockClock":true,"dockWidgetOrder":["radar","clock","clock"]}"#;
+        assert_eq!(read(odd).dock_widgets(), [Weather, Clock]);
+        let hidden = r#"{"weather":false,"dockClock":true,"dockWidgetOrder":["clock","weather"]}"#;
+        assert_eq!(read(hidden).dock_widgets(), [Clock]);
+    }
+
+    #[test]
+    fn window_previews_default_to_every_app_and_keep_saved_choices() {
+        let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+        assert_eq!(read("{}").window_previews, WindowPreviews::Always);
+        assert_eq!(
+            read(r#"{"windowPreviews":"later"}"#).window_previews,
+            WindowPreviews::Always
+        );
+        assert_eq!(
+            read(r#"{"windowPreviews":"multiple"}"#).window_previews,
+            WindowPreviews::Multiple
+        );
+        assert_eq!(
+            read(r#"{"windowPreviews":"never"}"#).window_previews,
+            WindowPreviews::Never
+        );
+        let saved = serde_json::to_value(Config::default()).unwrap_or_default();
+        assert_eq!(saved["windowPreviews"], "always");
     }
 
     #[test]

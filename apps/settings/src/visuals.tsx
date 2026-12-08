@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { Appearance, DockDensity, DockPosition, GenieSpeed, IslandStyle } from "./config";
+import type { Appearance, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, WindowPreviews } from "./config";
 export { MascotPreview } from "./MascotPreview";
 import claudeLogo from "./assets/usage/claude.svg";
 import codexLogo from "./assets/usage/codex.svg";
@@ -224,6 +224,26 @@ export function DisplaysTilePreview() {
   return <span className="mini-displays">{screen(false)}{screen(true)}</span>;
 }
 
+/** A window preview card: the capture over the window's title. */
+function PreviewCard() {
+  return <span className="hover-card"><b /><i /></span>;
+}
+
+/** The pointer on the middle icon of a dock, and what then shows above it:
+ * one app's preview, the previews of an app with two windows (two dots
+ * under its icon), or only the app's name. */
+export function HoverPreview({ mode, wallpaper }: { mode: WindowPreviews; wallpaper: string | null }) {
+  return <span className="preview-screen preview-hover" data-mode={mode}>
+    {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
+    {mode === "never"
+      ? <span className="hover-name"><i /></span>
+      : <span className="hover-cards">{mode === "multiple" ? <><PreviewCard /><PreviewCard /></> : <PreviewCard />}</span>}
+    <span className="preview-dock hover-dock" style={{ "--mini-icon": "8px" } as CSSProperties}>{MINI_ICONS}</span>
+    {mode === "multiple" ? <span className="hover-dots"><i /><i /></span> : null}
+    <svg className="hover-pointer" viewBox="0 0 12 16"><path d="M1 1v12l3.2-3 2.3 5 2-.9-2.2-4.9H10z" /></svg>
+  </span>;
+}
+
 export type HidingMode = "visible" | "automatic" | "intelligent";
 
 /** How the bar or the dock hides: always there; gone until the pointer
@@ -239,12 +259,48 @@ export function HidingPreview({ mode, target, wallpaper }: { mode: HidingMode; t
   </span>;
 }
 
-/** A fixed dock item with its own icon, as the dock shows it. */
+/** The cards in the order the Dock shows them (`Config::dock_widgets`): the
+ * saved order, then any card it lacks where that card first appears. */
+export function dockWidgets(saved: readonly string[] | undefined): DockWidget[] {
+  const all: DockWidget[] = ["weather", "clock"];
+  const order = (saved ?? []).filter((w, i, list): w is DockWidget => all.includes(w as DockWidget) && list.indexOf(w) === i);
+  all.forEach((w, i) => { if (!order.includes(w)) order.splice(Math.min(i, order.length), 0, w); });
+  return order;
+}
+
+/** The end of the Dock with the clock beside the weather, in their order,
+ * reading the time now as the Dock does: "10:45" over "Mar, 8 dic". */
+export function DockClockPreview({ on, weather, order, locale, wallpaper }: {
+  on: boolean; weather: boolean; order: DockWidget[]; locale: string; wallpaper: string | null;
+}) {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).formatToParts(now);
+  const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
+  const marker = parts.find((p) => p.type === "dayPeriod")?.value ?? "";
+  const day = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(now).replace(/\./g, "");
+  const date = day.charAt(0).toLocaleUpperCase(locale) + day.slice(1);
+  const cards = order.filter((w) => w === "clock" || weather).map((w) => w === "weather"
+    ? <span key={w} className="mini-weather"><span><b>18°</b><small /></span><i /></span>
+    : <span key={w} className="mini-clock">
+        <span className="mini-time">{time}{marker ? <small>{marker}</small> : null}</span>
+        <span className="mini-date">{date}</span>
+        <svg className="mini-drag" viewBox="0 0 24 8" aria-hidden="true"><path d="M2 4h20M2 4l3-3M2 4l3 3M22 4l-3-3M22 4l-3 3" /></svg>
+      </span>);
+  return <span className="preview-screen preview-clock" data-on={on ? "" : undefined}>
+    {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
+    <span className="clock-dock">{MINI_ICONS}<span className="clock-cards">{cards}</span></span>
+  </span>;
+}
+
+/** A fixed dock item with its own icon, as the dock shows it. Start is drawn
+ * as the dock draws it (`Gfx::start_brush`): a blue tile, top to bottom
+ * lighter to deeper, with the white Windows logo. */
 export function DockItemPreview({ item }: { item: "start" | "explorer" | "downloads" | "trash" }) {
   if (item === "start") {
     return <svg className="dock-item" viewBox="0 0 48 48" aria-hidden="true">
-      <defs><linearGradient id="start-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#52b8ff" /><stop offset="1" stopColor="#0a63d6" /></linearGradient></defs>
-      {[[4, 4], [25, 4], [4, 25], [25, 25]].map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="19" height="19" rx="2.5" fill="url(#start-tile)" />)}
+      <defs><linearGradient id="start-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#66ccff" /><stop offset="1" stopColor="#0a6bf2" /></linearGradient></defs>
+      <rect x="3.84" y="3.84" width="40.32" height="40.32" rx="9.07" fill="url(#start-tile)" />
+      {[[14, 14], [25, 14], [14, 25], [25, 25]].map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width="10" height="10" fill="#fff" fillOpacity=".97" />)}
     </svg>;
   }
   const icon = item === "explorer" ? explorerIcon : item === "downloads" ? downloadsIcon : trashIcon;

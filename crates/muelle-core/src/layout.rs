@@ -10,6 +10,9 @@ pub struct Metrics {
     pub icon: f32,
     pub gap: f32,
     pub padding: f32,
+    /// Minimum padding on the screen-edge side where open-app indicators sit.
+    /// Values at or below `padding` leave the dock symmetric on both sides.
+    pub edge_padding: f32,
     pub separator_width: f32,
     pub separator_margin: f32,
 }
@@ -21,6 +24,7 @@ impl Metrics {
         // built-in margin, so the dock provides the spacing.
         gap: 12.0,
         padding: 9.0,
+        edge_padding: 0.0,
         separator_width: 1.0,
         separator_margin: 7.0,
     };
@@ -31,6 +35,7 @@ impl Metrics {
             icon: self.icon * scale,
             gap: self.gap * scale,
             padding: self.padding * scale,
+            edge_padding: self.edge_padding * scale,
             // Keep the divider at least one pixel wide so it remains visible.
             separator_width: (self.separator_width * scale).max(1.0),
             separator_margin: self.separator_margin * scale,
@@ -97,10 +102,11 @@ pub fn layout(items: &[ItemKind], metrics: &Metrics) -> Layout {
         .collect();
 
     let content_end = if slots.is_empty() { x } else { x - m.gap };
+    let edge_padding = m.padding.max(m.edge_padding);
     Layout {
         width: content_end + m.padding,
         elastic_width: content_end + m.padding,
-        height: m.icon + 2.0 * m.padding,
+        height: m.icon + m.padding + edge_padding,
         slots,
     }
 }
@@ -159,5 +165,27 @@ mod tests {
     #[test]
     fn scaled_should_keep_separator_at_least_one_pixel() {
         assert_eq!(M.scaled(0.5).separator_width, 1.0);
+    }
+
+    #[test]
+    fn edge_padding_extends_only_the_screen_edge_side_without_widening_dock() {
+        let compact = Metrics {
+            gap: 8.0,
+            padding: 6.0,
+            edge_padding: 9.0,
+            ..M
+        };
+        let symmetric = Metrics {
+            edge_padding: 0.0,
+            ..compact
+        };
+        let with_edge = layout(&[ItemKind::Icon; 3], &compact);
+        let without_edge = layout(&[ItemKind::Icon; 3], &symmetric);
+        assert_eq!(with_edge.width, without_edge.width);
+        assert_eq!(with_edge.slots, without_edge.slots);
+        assert_eq!(with_edge.height, compact.icon + 6.0 + 9.0);
+        let rect = with_edge.slots[0].rect;
+        assert_eq!(rect.y, 6.0);
+        assert_eq!(with_edge.height - (rect.y + rect.height), 9.0);
     }
 }

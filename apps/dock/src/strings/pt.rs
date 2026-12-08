@@ -68,4 +68,6 @@ pub(super) const TEXT: Strings = Strings {
     system_ask_shut_down: "Desligar o PC agora?",
     system_ask_sign_out: "Sair da conta agora?",
     system_ask_force_quit: "Forçar o encerramento de {app}? As alterações não salvas serão perdidas.",
+    date_time_settings: "Configurações de data e hora…",
+    hide_clock: "Ocultar relógio",
 };

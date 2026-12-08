@@ -10,7 +10,36 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- The divider after pinned apps is on by default, separating pinned apps from
+  running apps that are not pinned.
+- A clock in the Dock (#159): the time over a short date, in your regional
+  format, beside the weather. It is off by default; turn it on in Settings →
+  Dock. Drag the clock or the weather along the Dock to swap them; the order
+  is kept. A click opens the calendar, as the menu bar's clock does.
+- Control Panel windows such as Date and Time, Region or Mouse are each their
+  own app in the Dock and the menu bar (#161), with their name and icon, as on
+  the taskbar, instead of one "Windows host process (Rundll32)" for all.
+- The menu bar clock now follows your Windows regional format's native
+  month/day/weekday order (for example, `12月8日, 周二` in Simplified Chinese
+  and `Tue, Dec 8` in US English) instead of a fixed day-before-month order
+  (#165).
+
 ### Español
+
+- El separador tras las apps fijadas está activado por defecto y separa las
+  apps fijadas de las que están abiertas pero no fijadas.
+- Un reloj en el Dock (#159): la hora sobre una fecha corta, en tu formato
+  regional, junto al clima. Viene desactivado; actívalo en Ajustes → Dock.
+  Arrastra el reloj o el clima por el Dock para intercambiarlos; el orden se
+  guarda. Un clic abre el calendario, como el reloj de la barra superior.
+- Las ventanas del Panel de control, como Fecha y hora, Región o Mouse, son
+  cada una su propia app en el Dock y en la barra superior (#161), con su
+  nombre y su icono, como en la barra de tareas, en vez de un solo «Windows
+  host process (Rundll32)» para todas.
+- El reloj de la barra superior ahora sigue el orden nativo de mes, día y día
+  de la semana de tu formato regional de Windows (por ejemplo, `12月8日, 周二`
+  en chino simplificado y `Tue, Dec 8` en inglés de EE. UU.) en lugar de un
+  orden fijo con el día antes del mes (#165).
 
 ## [0.1.33]
 
@@ -91,6 +120,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   lines.
 - The menu bar's app name is centred on the icon before it; it sat a little
   low.
+- Settings → Windows → Window previews on hover chooses which apps open their
+  window previews when the pointer rests on their icon: every app (as before),
+  only apps with several windows, or never, so that hovering only magnifies
+  the icon and names the app, as on macOS (#156). A click on an app with
+  several windows still shows them to pick from.
+- Settings shows the Start item as the dock draws it: the white Windows logo
+  on a blue tile.
 
 ### Español
 
@@ -167,6 +203,14 @@ copia la sección de la versión que se publica a la release de GitHub.
   dock estaba ocupado".
 - El nombre de la aplicación en la barra superior queda centrado con el icono
   que lo precede; estaba un poco más bajo.
+- Ajustes → Ventanas → Vistas previas al pasar el puntero elige qué apps abren
+  las vistas previas de sus ventanas cuando el puntero se detiene en su icono:
+  todas (como hasta ahora), solo las que tienen varias ventanas, o ninguna, de
+  modo que pasar el puntero solo amplía el icono y muestra el nombre de la app,
+  como en macOS (#156). Un clic en una app con varias ventanas sigue
+  mostrándolas para elegir.
+- Ajustes muestra el elemento Inicio como lo dibuja el dock: el logotipo
+  blanco de Windows sobre un cuadro azul.
 
 ## [0.1.32]
 

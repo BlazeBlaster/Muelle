@@ -68,4 +68,6 @@ pub(super) const TEXT: Strings = Strings {
     system_ask_shut_down: "Выключить ПК сейчас?",
     system_ask_sign_out: "Выйти из системы сейчас?",
     system_ask_force_quit: "Принудительно закрыть {app}? Несохранённые изменения будут потеряны.",
+    date_time_settings: "Параметры даты и времени…",
+    hide_clock: "Скрыть часы",
 };
