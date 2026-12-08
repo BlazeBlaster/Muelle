@@ -813,7 +813,7 @@ test("confirming reset cancels its old confirmation timer", async () => {
   } finally { unmount(); }
 });
 
-test("Dock display and edge distance choices save independently and allow 24px icons", async () => {
+test("Dock display, edge and window distance choices save independently and allow 24px icons", async () => {
   const displays = [
     { id: "monitor-a", name: "Panel", width: 1920, height: 1080, primary: true },
     { id: "monitor-b", name: "External", width: 2560, height: 1440, primary: false },
@@ -826,9 +826,10 @@ test("Dock display and edge distance choices save independently and allow 24px i
     assert.ok(html.includes('min="24"'));
     view.change(texts.en.dockMonitor, "monitor-b");
     view.change(texts.en.dockEdgeGap, 32);
+    view.change(texts.en.dockWindowGap, 0);
     view.change(texts.en.size, 24);
     view.fire(32); await settle();
-    assert.deepEqual(view.calls, [{ dockAllDisplays: false, dockMonitor: "monitor-b", dockEdgeGap: 32, iconSize: 24 }]);
+    assert.deepEqual(view.calls, [{ dockAllDisplays: false, dockMonitor: "monitor-b", dockEdgeGap: 32, dockWindowGap: 0, iconSize: 24 }]);
     view.change(texts.en.dockMonitor, "");
     view.fire(32); await settle();
     assert.deepEqual(view.calls.at(-1), { dockAllDisplays: false, dockMonitor: null });

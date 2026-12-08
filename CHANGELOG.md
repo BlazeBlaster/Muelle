@@ -10,6 +10,10 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Settings → Dock → Distance from windows sets the space between the Dock and
+  maximized windows (0–32 px, 8 by default). At 0, windows reach the Dock, as
+  on macOS.
+
 - Muelle has its own search window, opened with Alt+Space or the menu bar's
   search button: apps, Windows settings, files by name and by content, a
   calculator, web and keyword searches, and offline definitions once the
@@ -63,6 +67,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   without loss, about 0.8 MB for a 1080p window.
 
 ### Español
+
+- Configuración → Dock → Distancia a las ventanas ajusta el espacio entre el Dock
+  y las ventanas maximizadas (0–32 px, 8 por defecto). En 0, las ventanas llegan
+  hasta el Dock, como en macOS.
 
 - Muelle tiene su propia ventana de búsqueda, que se abre con Alt+Espacio o con
   el botón de búsqueda de la barra superior: aplicaciones, configuración de

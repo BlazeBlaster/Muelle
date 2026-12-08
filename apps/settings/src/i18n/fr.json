@@ -9,6 +9,7 @@
   "dockMonitorPrimary": "Principal",
   "dockMonitorDisconnected": "Écran choisi (déconnecté)",
   "dockEdgeGap": "Distance du bord",
+  "dockWindowGap": "Distance des fenêtres",
   "dock": "Dock",
   "dockDensity": "Espacement",
   "dockDensityCompact": "Compact",

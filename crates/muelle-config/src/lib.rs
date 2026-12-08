@@ -79,6 +79,9 @@ pub struct Config {
     pub dock_apps: DockApps,
     /// Distance from the chosen screen edge, in logical pixels.
     pub dock_edge_gap: u32,
+    /// Space between the resting dock and maximized windows, in logical
+    /// pixels. 0 lets windows touch the dock, as on macOS.
+    pub dock_window_gap: u32,
     pub dock_density: DockDensity,
     pub dock_auto_hide_speed: DockAutoHideSpeed,
     pub show_start: bool,
@@ -384,6 +387,7 @@ pub enum Appearance {
 
 pub const ICON_SIZE_RANGE: (u32, u32) = (24, 96);
 pub const DOCK_EDGE_GAP_RANGE: (u32, u32) = (0, 32);
+pub const DOCK_WINDOW_GAP_RANGE: (u32, u32) = (0, 32);
 pub const MAX_MAGNIFIED_SIZE: u32 = 160;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -546,6 +550,9 @@ impl Config {
         self.dock_edge_gap = self
             .dock_edge_gap
             .clamp(DOCK_EDGE_GAP_RANGE.0, DOCK_EDGE_GAP_RANGE.1);
+        self.dock_window_gap = self
+            .dock_window_gap
+            .clamp(DOCK_WINDOW_GAP_RANGE.0, DOCK_WINDOW_GAP_RANGE.1);
         self.dock_monitor = self.dock_monitor.filter(|id| {
             !id.trim().is_empty() && id.len() <= 512 && !id.chars().any(char::is_control)
         });
@@ -602,6 +609,7 @@ impl Default for Config {
             dock_all_displays: false,
             dock_apps: DockApps::All,
             dock_edge_gap: 8,
+            dock_window_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
             dock_density: DockDensity::Normal,
@@ -1604,13 +1612,16 @@ mod tests {
     fn dock_geometry_preferences_preserve_defaults_and_accept_small_icons()
     -> Result<(), serde_json::Error> {
         let old: Config = serde_json::from_str("{}")?;
-        assert_eq!(old.dock_edge_gap, 8);
+        assert_eq!((old.dock_edge_gap, old.dock_window_gap), (8, 8));
         assert!(old.dock_monitor.is_none());
-        let config: Config =
-            serde_json::from_str(r#"{"iconSize":24,"dockEdgeGap":999,"dockMonitor":"device-b"}"#)?;
+        let config: Config = serde_json::from_str(
+            r#"{"iconSize":24,"dockEdgeGap":999,"dockWindowGap":999,"dockMonitor":"device-b"}"#,
+        )?;
         let config = config.sanitized();
         assert_eq!(config.icon_size, 24);
-        assert_eq!(config.dock_edge_gap, 32);
+        assert_eq!((config.dock_edge_gap, config.dock_window_gap), (32, 32));
+        let touching: Config = serde_json::from_str(r#"{"dockWindowGap":0}"#)?;
+        assert_eq!(touching.sanitized().dock_window_gap, 0);
         let saved: Config = serde_json::from_str(&serde_json::to_string(&config)?)?;
         assert_eq!(saved.dock_monitor.as_deref(), Some("device-b"));
         assert_eq!((saved.icon_size, saved.dock_edge_gap), (24, 32));

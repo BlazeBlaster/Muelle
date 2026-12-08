@@ -9,6 +9,7 @@
   "dockMonitorPrimary": "Основной",
   "dockMonitorDisconnected": "Выбранный экран (отключен)",
   "dockEdgeGap": "Дистанция от края",
+  "dockWindowGap": "Дистанция от окон",
   "dock": "Док-панель",
   "dockDensity": "Отступы",
   "dockDensityCompact": "Компактные",
