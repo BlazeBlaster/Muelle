@@ -160,14 +160,20 @@ fn sustained_moderate_loudness_stays_dynamic_instead_of_pinning_at_max() {
         last = dynamics.step(0.65);
     }
     // Bars should be visibly active without all four pinning at the 32 ceiling.
-    assert!(last.iter().any(|&v| v > 4), "bars should be active: {last:?}");
+    assert!(
+        last.iter().any(|&v| v > 4),
+        "bars should be active: {last:?}"
+    );
     assert!(
         last.iter().any(|&v| v < 28),
         "bars should not all pin at ceiling: {last:?}"
     );
     let min = *last.iter().min().unwrap();
     let max = *last.iter().max().unwrap();
-    assert!(max > min, "bars should vary across the 4 positions: {last:?}");
+    assert!(
+        max > min,
+        "bars should vary across the 4 positions: {last:?}"
+    );
 }
 
 #[test]

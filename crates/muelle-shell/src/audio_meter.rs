@@ -216,8 +216,7 @@ impl Dynamics {
 
         // Soft gate keeps very quiet passages genuinely low.
         let loudness_gate = (peak / 0.12).clamp(0.0, 1.0);
-        let base_energy =
-            ((0.48 * abs_energy + 0.52 * rel_energy) * loudness_gate).clamp(0.0, 1.0);
+        let base_energy = ((0.48 * abs_energy + 0.52 * rel_energy) * loudness_gate).clamp(0.0, 1.0);
 
         // Advance modulation phase only while audible signal is present.
         self.phase = (self.phase + 0.22 + 0.14 * base_energy) % (core::f32::consts::TAU * 16.0);
