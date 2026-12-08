@@ -32,7 +32,7 @@ export const WALLPAPERS = [
   { id: 5, preview: preview5, width: 400, height: 225 },
   { id: 6, preview: preview6, width: 400, height: 234 },
   { id: 7, preview: preview7, width: 400, height: 225 },
-  { id: 8, preview: preview8, width: 400, height: 225 },
+  { id: 8, preview: preview8, width: 400, height: 208 },
   { id: 9, preview: preview9, width: 400, height: 225 },
   { id: 10, preview: preview10, width: 400, height: 225 },
   { id: 11, preview: preview11, width: 400, height: 225 },

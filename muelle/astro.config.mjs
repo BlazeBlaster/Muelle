@@ -19,6 +19,7 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     define: { "import.meta.env.PUBLIC_APP_VERSION": JSON.stringify(appVersion) },
+    server: { fs: { allow: [".", "../apps/settings"] } },
   },
   fonts: [
     {

@@ -10,18 +10,19 @@ Opening the gallery does not download originals; cached selections work offline.
   app that references new images. The downloader uses this directory on
   `raw.githubusercontent.com`; no token or user setup is required.
 - Keep published files at the root with their original bytes so older app
-  versions retain their verified download URLs. To replace a wallpaper in the
-  current gallery without changing its ID, put the new JPEG in `replacements/`
-  with the same filename. The generated catalog points the new app to that
-  versioned path while older apps continue using the original.
+  versions retain their verified download URLs. A first replacement uses the
+  same filename in `replacements/`. If that replacement is already published,
+  preserve it and add the next version as `desktop-NN-v2.jpg` (then `v3`, etc.).
+  The generated catalog points new apps to the latest versioned path while
+  older apps keep their existing URL and checksum.
 - Append new wallpapers with new IDs; do not rename or reuse a published ID.
 - Run `python scripts/prepare-wallpapers.py --import-directory <folder>` to append
   JPEGs, generate previews up to 400 × 400 without distortion and update the
   native integrity manifest and frontend catalog. Add the new display names in
-  all eight Settings translations. `--check` verifies generated assets.
+  all nine Settings translations. `--check` verifies generated assets.
 
-The 24 active wallpapers total **18,533,151 bytes** and are excluded from the
-executable. The bundled previews total **337,241 bytes**, with metadata removed
+The 24 active wallpapers total **19,674,836 bytes** and are excluded from the
+executable. The bundled previews total **348,810 bytes**, with metadata removed
 and JPEG quality 82. The actual installer size also depends on code and
 compression.
 
@@ -29,11 +30,12 @@ compression.
 
 Images 01–12 were originally downloaded on 2026-11-23 from
 [the requested gallery](https://openvid.dev/images/backgrounds/desktop/).
-Current replacements for IDs 02, 03, 05–08, 10 and 12 were supplied by the
-maintainer on 2026-11-26; they use `replacements/` paths so older app versions
-can still download the original bytes at the root. Image 02 was converted from
-PNG to JPEG. Images 13–20 were supplied by the maintainer on 2026-11-24, and
-21–24 on 2026-11-26.
+Replacements for IDs 02, 03, 05–08, 10 and 12 were supplied by the maintainer
+on 2026-11-26; they use `replacements/` paths so older app versions can still
+download the original bytes at the root. The new ID 08 replacement uses
+`replacements/desktop-08-v2.jpg`; the previous replacement remains unchanged
+for older app versions. Image 02 was converted from PNG to JPEG. Images 13–20
+were supplied by the maintainer on 2026-11-24, and 21–24 on 2026-11-26.
 
 | File | Original source/name | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
@@ -44,7 +46,7 @@ PNG to JPEG. Images 13–20 were supplied by the maintainer on 2026-11-24, and
 | desktop-05.jpg | replacements/desktop-05.jpg | 430361 | 5bd13d7e471b3bc9fd564ae12c758654e96ad64c1df97c7e876c4c332dbb87c4 |
 | desktop-06.jpg | replacements/desktop-06.jpg | 747688 | 13291f01dbeabcd274e9930ea93c32fef131712b94e565a4531f14126327b180 |
 | desktop-07.jpg | replacements/desktop-07.jpg | 825828 | 84f9d7536c3f0b7541794370666bfb1dc7655f778621955be2c9159412f63823 |
-| desktop-08.jpg | replacements/desktop-08.jpg | 156983 | 61450e831d4ca2c236f3415123717addca02f1a7c8cca595e49c45848b799865 |
+| desktop-08.jpg | replacements/desktop-08-v2.jpg | 1298668 | 5712543ab6315ce1f017c26380a495786098ac598430d3baff5f749bb519eec4 |
 | desktop-09.jpg | openvid.dev / desktop-09.jpg | 136765 | cbeba7964d5850f9dc53787069b091fe6b55e5064d607e89fc431e961fc7eccf |
 | desktop-10.jpg | replacements/desktop-10.jpg | 582622 | 0c8d34965afc80caef2b1b87016963e2e5bc1305d7212816e66611438aadb7fa |
 | desktop-11.jpg | openvid.dev / desktop-11.jpg | 17350 | 55496164efe3f7dceba85b0f7a742007c76bcd95c7da47bf2796b58a631c5919 |

@@ -65,11 +65,11 @@
   {
     "id": 8,
     "name": "desktop-08.jpg",
-    "source": "replacements/desktop-08.jpg",
-    "bytes": 156983,
-    "sha256": "61450e831d4ca2c236f3415123717addca02f1a7c8cca595e49c45848b799865",
-    "width": 3344,
-    "height": 1882
+    "source": "replacements/desktop-08-v2.jpg",
+    "bytes": 1298668,
+    "sha256": "5712543ab6315ce1f017c26380a495786098ac598430d3baff5f749bb519eec4",
+    "width": 2880,
+    "height": 1494
   },
   {
     "id": 9,

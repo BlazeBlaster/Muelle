@@ -1,16 +1,16 @@
 ---
 import { Image } from "astro:assets";
-import wallpaper from "@/assets/wallpapers/desktop-10.jpg";
+import { desktop10 as wallpaper } from "@/data/wallpapers";
 import claude from "@/assets/usage/claude.svg";
 import Crab from "@/components/crab/Crab.astro";
 import Section from "@/components/layout/Section.astro";
 import SectionIntro from "@/components/showcase/SectionIntro.astro";
 import { crabFacts, crabIntro, crabMoments, mascotChoices } from "@/data/crab";
-import { MASCOT_PALETTE, MASCOT_SPRITES } from "../../../../apps/settings/src/mascots";
+import { MASCOT_FRAME_COUNT, MASCOT_PREVIEWS } from "../../../../apps/settings/src/mascots";
 import settingsText from "../../../../apps/settings/src/i18n/en.json";
 
-// The same sprites Settings previews, drawn here at build time: one rect per
-// run of equal cells, no script.
+// The same sprites Settings previews: each a strip of the Dock's poses,
+// shown at its resting pose.
 const mascotLabels = {
   santa: settingsText.mascotSanta,
   crab: settingsText.mascotCrab,
@@ -20,19 +20,20 @@ const mascotLabels = {
   mochi: settingsText.mascotMochi,
   girl: settingsText.mascotGirl,
 } as const;
+const REST = 2;
 const mascots = mascotChoices.map((name) => {
-  const rows = MASCOT_SPRITES[name];
-  const runs: { x: number; y: number; length: number; fill: string }[] = [];
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; ) {
-      let end = x + 1;
-      while (end < row.length && row[end] === row[x]) end += 1;
-      const fill = MASCOT_PALETTE[row[x]];
-      if (fill) runs.push({ x, y, length: end - x, fill });
-      x = end;
-    }
-  });
-  return { name, label: mascotLabels[name], width: rows[0].length, height: rows.length, runs };
+  const { src, width, height } = MASCOT_PREVIEWS[name];
+  return {
+    name,
+    label: mascotLabels[name],
+    style: [
+      `width: ${width * 1.6}px`,
+      `height: ${height * 1.6}px`,
+      `background-image: url(${src.src})`,
+      `background-size: ${MASCOT_FRAME_COUNT * 100}% 100%`,
+      `background-position: ${(REST / (MASCOT_FRAME_COUNT - 1)) * 100}% 0`,
+    ].join("; "),
+  };
 });
 import { previewIcons } from "@/data/showcase";
 import "@/styles/showcase.css";
@@ -105,16 +106,7 @@ import "@/styles/showcase.css";
         {
           mascots.map((mascot) => (
             <li title={mascot.label}>
-              <svg
-                viewBox={`0 0 ${mascot.width} ${mascot.height}`}
-                shape-rendering="crispEdges"
-                style={`height: ${mascot.height * 1.6}px`}
-                aria-hidden="true"
-              >
-                {mascot.runs.map((run) => (
-                  <rect x={run.x} y={run.y} width={run.length} height="1" fill={run.fill} />
-                ))}
-              </svg>
+              <i class="mascot-sprite" style={mascot.style} aria-hidden="true" />
               <span>{mascot.label}</span>
             </li>
           ))
@@ -379,7 +371,9 @@ import "@/styles/showcase.css";
     color: var(--color-mute);
   }
 
-  .mascot-picks svg {
-    width: auto;
+  .mascot-sprite {
+    display: block;
+    background-repeat: no-repeat;
+    image-rendering: pixelated;
   }
 </style>

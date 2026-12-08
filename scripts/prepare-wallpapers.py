@@ -25,6 +25,14 @@ def originals():
 
 
 def source_for(original):
+    prefix = f"{original.stem}-v"
+    versioned = []
+    for candidate in REPLACEMENTS.glob(f"{prefix}*.jpg"):
+        suffix = candidate.stem[len(prefix):]
+        if suffix.isdecimal() and int(suffix) >= 2 and str(int(suffix)) == suffix:
+            versioned.append((int(suffix), candidate))
+    if versioned:
+        return max(versioned)[1]
     replacement = REPLACEMENTS / original.name
     return replacement if replacement.is_file() else original
 

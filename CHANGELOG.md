@@ -10,6 +10,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Replaced the Spectrum wallpaper with an autumn lake landscape.
 - The divider after pinned apps is on by default, separating pinned apps from
   running apps that are not pinned.
 - A clock in the Dock (#159): the time over a short date, in your regional
@@ -26,6 +27,7 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Se reemplazó el fondo Espectro por un paisaje otoñal junto a un lago.
 - El separador tras las apps fijadas está activado por defecto y separa las
   apps fijadas de las que están abiertas pero no fijadas.
 - Un reloj en el Dock (#159): la hora sobre una fecha corta, en tu formato
