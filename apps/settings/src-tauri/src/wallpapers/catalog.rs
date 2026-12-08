@@ -68,6 +68,13 @@ pub(super) fn all() -> Result<&'static [Wallpaper], String> {
         .map_err(Clone::clone)
 }
 
+pub(super) fn entry(id: u8) -> Result<&'static Wallpaper, String> {
+    let index = id.checked_sub(1).ok_or("Unknown wallpaper")?;
+    all()?
+        .get(usize::from(index))
+        .ok_or_else(|| "Unknown wallpaper".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,11 +100,4 @@ mod tests {
         )));
         assert!(!valid_source(&asset("replacements/desktop-09-v2.jpg")));
     }
-}
-
-pub(super) fn entry(id: u8) -> Result<&'static Wallpaper, String> {
-    let index = id.checked_sub(1).ok_or("Unknown wallpaper")?;
-    all()?
-        .get(usize::from(index))
-        .ok_or_else(|| "Unknown wallpaper".into())
 }
