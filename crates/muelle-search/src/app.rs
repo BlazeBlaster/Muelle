@@ -52,7 +52,9 @@ use crate::icons::{self, Loaded};
 use crate::index;
 use crate::input::{self, Edit, Typing, key_down};
 use crate::render::{self, Layout, Look, Renderer, View};
-use crate::search::{self, Contents, Entry, Extras, Kind, MAX_ROWS, Query, Row};
+use crate::search::{
+    self, Contents, Entries, Entry, Extras, Kind, MAX_ROWS, Narrowing, Query, Row,
+};
 use crate::strings::{self, Strings};
 use crate::textfield::TextField;
 use crate::{dates, hotkey, shell};
@@ -153,6 +155,8 @@ struct App {
 
     apps: Vec<Entry>,
     files: Vec<Entry>,
+    /// The files that matched the last queries typed, searched first.
+    narrowing: Narrowing,
     indexer: Sender<(u64, index::Options)>,
     index_updates: Receiver<IndexUpdate>,
     index_options: index::Options,
@@ -326,6 +330,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
         only: None,
         apps: index::settings(strings),
         files: Vec::new(),
+        narrowing: Narrowing::default(),
         indexer,
         index_updates,
         index_id: 0,
@@ -481,6 +486,7 @@ impl App {
                 }
                 IndexUpdate::Files(id, files) if id == self.index_id => {
                     self.files = files;
+                    self.narrowing.clear();
                     self.indexing = false;
                     self.indexed_at = Instant::now();
                 }
@@ -673,9 +679,14 @@ impl App {
         } else {
             &unused
         };
+        let entries = Entries {
+            apps: &self.apps,
+            files: &self.files,
+            narrowing: &mut self.narrowing,
+        };
         self.rows = search::search(
             &self.field.text(),
-            self.apps.iter().chain(&self.files),
+            entries,
             history,
             &self.config,
             &extras,
@@ -1083,7 +1094,13 @@ fn rest(window: HWND) {
         let _ = KillTimer(Some(window), REST_TIMER);
         IsWindowVisible(window).as_bool()
     };
-    if !visible && with_app(|app| app.renderer.release()).is_some() {
+    let released = !visible
+        && with_app(|app| {
+            app.narrowing.clear();
+            app.renderer.release();
+        })
+        .is_some();
+    if released {
         power::trim_memory();
     }
 }

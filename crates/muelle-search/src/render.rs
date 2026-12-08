@@ -843,6 +843,10 @@ impl Painter<'_> {
                 self.text(name, &self.formats.name, name_area, main);
                 let detail_area = rect(split + 16.0, top + 1.0, right, top + height);
                 self.text(&detail, &self.formats.aside, detail_area, secondary);
+            } else if detail.is_empty() {
+                // A single line, such as a message, sits level with its icon.
+                let name_area = rect(TEXT_LEFT, top, right, top + height);
+                self.text(name, &self.formats.name, name_area, main);
             } else {
                 let name_area = rect(TEXT_LEFT, top + 3.0, right, top + 26.0);
                 self.text(name, &self.formats.name, name_area, main);

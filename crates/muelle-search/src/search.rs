@@ -254,8 +254,8 @@ fn subsequence_score(query: &str, words: &str) -> Option<i32> {
     (wanted.peek().is_none() && gaps <= query.len() * 2).then(|| 250 - (gaps as i32 * 8).min(150))
 }
 
-fn total_score(q: &PreparedQuery<'_>, entry: &Entry, history: &History) -> Option<i32> {
-    let mut score = match_score(q, entry)?;
+/// The rank of an entry whose name matched with `score`.
+fn rank(q: &PreparedQuery<'_>, entry: &Entry, history: &History, mut score: i32) -> i32 {
     score += match entry.kind {
         Kind::App => 200,
         Kind::Setting => 80,
@@ -274,7 +274,101 @@ fn total_score(q: &PreparedQuery<'_>, entry: &Entry, history: &History) -> Optio
     if q.chosen_target == Some(entry.target.as_str()) {
         score += 500;
     }
-    Some(score)
+    score
+}
+
+/// What a search looks through: `apps` (apps and settings, a short list)
+/// whole every time, and `files`, the file index, through `narrowing`.
+pub struct Entries<'a, 'n> {
+    pub apps: &'a [Entry],
+    pub files: &'a [Entry],
+    pub narrowing: &'n mut Narrowing,
+}
+
+/// The most earlier queries `Narrowing` keeps.
+const NARROWING_STEPS: usize = 16;
+
+/// Remembers which files matched the last queries typed, so that typing on
+/// looks only at those instead of the whole index, and deleting back finds an
+/// earlier query's matches still there.
+///
+/// This holds because a name that matches a query also matches every query
+/// it extends: each test `match_score` applies to a file looks for the query,
+/// its words or its letters as a run, never for scattered letters, which
+/// only apps and settings are matched by.
+#[derive(Default)]
+pub struct Narrowing {
+    /// How many files the lists below index into.
+    files: usize,
+    /// Lowercased queries, each extending the one before, with the indices
+    /// of the files that matched it.
+    steps: Vec<(String, Vec<u32>)>,
+}
+
+impl Narrowing {
+    /// Forgets every query, for a new index or to free the memory.
+    pub fn clear(&mut self) {
+        self.steps = Vec::new();
+    }
+
+    /// Calls `matches` with each file that can match `query`, which says
+    /// whether it did, and remembers those that did.
+    fn scan<'a>(
+        &mut self,
+        query: &str,
+        files: &'a [Entry],
+        mut matches: impl FnMut(&'a Entry) -> bool,
+    ) {
+        if self.files != files.len() {
+            self.clear();
+            self.files = files.len();
+        }
+        while self
+            .steps
+            .last()
+            .is_some_and(|(earlier, _)| !query.starts_with(earlier.as_str()))
+        {
+            self.steps.pop();
+        }
+        let mut test = |&index: &u32| matches(&files[index as usize]);
+        let found: Vec<u32> = match self.steps.last() {
+            Some((earlier, list)) if earlier == query => {
+                list.iter().for_each(|index| {
+                    test(index);
+                });
+                return;
+            }
+            Some((_, list)) => list.iter().copied().filter(|index| test(index)).collect(),
+            None => (0..files.len() as u32)
+                .filter(|index| test(index))
+                .collect(),
+        };
+        if self.steps.len() == NARROWING_STEPS {
+            self.steps.remove(0);
+        }
+        self.steps.push((query.to_owned(), found));
+    }
+}
+
+/// Calls `found` with every entry whose name matches, and how well.
+fn scan<'a>(
+    q: &PreparedQuery<'_>,
+    entries: Entries<'a, '_>,
+    mut found: impl FnMut(&'a Entry, i32),
+) {
+    for entry in entries.apps {
+        if let Some(score) = match_score(q, entry) {
+            found(entry, score);
+        }
+    }
+    entries.narrowing.scan(q.query, entries.files, |entry| {
+        let score = match_score(q, entry);
+        if let Some(score) = score {
+            found(entry, score);
+        }
+        // Loosely matched kinds are kept in case a longer query matches them.
+        score.is_some() || matches!(entry.kind, Kind::App | Kind::Setting)
+    });
 }
 
 #[inline]
@@ -500,9 +594,9 @@ fn keyword_row(text: &str, keywords: &[SearchKeyword], strings: &Strings) -> Opt
 }
 
 /// `only` narrows an ordinary search to one of the `categories`.
-pub fn search<'a>(
+pub fn search(
     input: &str,
-    entries: impl IntoIterator<Item = &'a Entry>,
+    entries: Entries<'_, '_>,
     history: &History,
     config: &SearchConfig,
     extras: &Extras,
@@ -540,10 +634,10 @@ fn entry_allowed(entry: &Entry, config: &SearchConfig) -> bool {
     }
 }
 
-fn category_results<'a>(
+fn category_results(
     text: &str,
     kind: Kind,
-    entries: impl IntoIterator<Item = &'a Entry>,
+    entries: Entries<'_, '_>,
     history: &History,
     config: &SearchConfig,
     extras: &Extras,
@@ -556,14 +650,11 @@ fn category_results<'a>(
     let query = text.to_lowercase();
     let prepared = PreparedQuery::new(&query, history);
     let mut top = TopK::new(extras.max_rows);
-    for entry in entries {
-        if entry.kind == kind
-            && entry_allowed(entry, config)
-            && let Some(score) = total_score(&prepared, entry, history)
-        {
-            top.push(score, entry);
+    scan(&prepared, entries, |entry, score| {
+        if entry.kind == kind && entry_allowed(entry, config) {
+            top.push(rank(&prepared, entry, history, score), entry);
         }
-    }
+    });
     let mut rows: Vec<Row> = top
         .items
         .into_iter()
@@ -646,7 +737,7 @@ fn content_results(text: &str, extras: &Extras) -> Vec<Row> {
 
 fn general_results<'a>(
     text: &str,
-    entries: impl IntoIterator<Item = &'a Entry>,
+    entries: Entries<'a, '_>,
     history: &History,
     config: &SearchConfig,
     extras: &Extras,
@@ -678,19 +769,17 @@ fn general_results<'a>(
     // overall top hit still leaves up to `limit` items for each section.
     let mut buckets: [TopK<'a>; SECTIONS.len()] = SECTIONS.map(|(_, limit)| TopK::new(limit + 1));
     let mut other_top = TopK::new(1);
-    for entry in entries {
+    scan(&prepared, entries, |entry, score| {
         if !entry_allowed(entry, config) {
-            continue;
+            return;
         }
-        let Some(score) = total_score(&prepared, entry, history) else {
-            continue;
-        };
+        let score = rank(&prepared, entry, history, score);
         if let Some(index) = SECTIONS.iter().position(|&(kind, _)| kind == entry.kind) {
             buckets[index].push(score, entry);
         } else {
             other_top.push(score, entry);
         }
-    }
+    });
 
     let definition = extras
         .definition
@@ -866,7 +955,22 @@ mod tests {
             max_rows: ROWS,
             strings: &crate::strings::ENGLISH,
         };
+        let (apps, files) = split(entries);
+        let entries = Entries {
+            apps: &apps,
+            files: &files,
+            narrowing: &mut Narrowing::default(),
+        };
         super::search(input, entries, history, config, &extras, None)
+    }
+
+    /// Files and folders go to the index, the rest to the short list, as the
+    /// app keeps them.
+    fn split<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> (Vec<Entry>, Vec<Entry>) {
+        entries
+            .into_iter()
+            .cloned()
+            .partition(|entry| !matches!(entry.kind, Kind::File | Kind::Folder))
     }
 
     fn definition() -> Definition {
@@ -1123,9 +1227,15 @@ mod tests {
                 max_rows: ROWS,
                 strings: &crate::strings::ENGLISH,
             };
+            let (apps, files) = split(&entries);
+            let entries = Entries {
+                apps: &apps,
+                files: &files,
+                narrowing: &mut Narrowing::default(),
+            };
             super::search(
                 "report",
-                &entries,
+                entries,
                 &history,
                 &settings(),
                 &extras,
@@ -1178,5 +1288,61 @@ mod tests {
         assert_eq!(rows[0].entry.name, "Alpha");
         assert_eq!(rows[1].entry.name, "Alpha Beta");
         assert_eq!(rows[2].entry.name, "a.txt");
+    }
+
+    #[test]
+    fn narrowing_finds_what_a_full_search_finds() {
+        let files: Vec<Entry> = [
+            "C:\\docs\\Report 2024.pdf",
+            "C:\\docs\\annual-report.docx",
+            "C:\\docs\\RePort_final.txt",
+            "C:\\docs\\repository",
+            "C:\\docs\\Wi-Fi notes.txt",
+            "C:\\docs\\wifi.txt",
+            "C:\\docs\\my rep notes.md",
+            "C:\\docs\\xrep-ab.md",
+            "C:\\docs\\Résumé été.txt",
+            "C:\\docs\\VisualStudioCode.lnk",
+        ]
+        .iter()
+        .map(|path| file(path))
+        .chain([app("Report Maker"), app("Visual Studio Code")])
+        .collect();
+        let apps = [app("Notepad")];
+        let history = History::default();
+        let extras = Extras {
+            definition: None,
+            has_dictionary: true,
+            contents: &Contents::Pending,
+            max_rows: ROWS,
+            strings: &crate::strings::ENGLISH,
+        };
+        let mut narrowing = Narrowing::default();
+        let names = |rows: Vec<Row>| -> Vec<String> {
+            rows.into_iter().map(|row| row.entry.target).collect()
+        };
+        // Typed, deleted back, retyped otherwise, and in another category.
+        let typed = [
+            "r", "re", "rep", "repo", "repor", "report", "repor", "rep", "rep ", "rep n", "rep no",
+            "re", "r", "", "w", "wi", "wi-", "wi-f", "wif", "wifi", "v", "vs", "vsc", "vscode",
+            "vis", "visu", "r", "ré", "résu", "x", "xr", "xrep", "xrep ab",
+        ];
+        for only in [None, Some(Kind::File), Some(Kind::App)] {
+            for text in typed {
+                let narrowed = Entries {
+                    apps: &apps,
+                    files: &files,
+                    narrowing: &mut narrowing,
+                };
+                let narrowed = super::search(text, narrowed, &history, &settings(), &extras, only);
+                let whole = Entries {
+                    apps: &apps,
+                    files: &files,
+                    narrowing: &mut Narrowing::default(),
+                };
+                let whole = super::search(text, whole, &history, &settings(), &extras, only);
+                assert_eq!(names(narrowed), names(whole), "{text:?} in {only:?}");
+            }
+        }
     }
 }

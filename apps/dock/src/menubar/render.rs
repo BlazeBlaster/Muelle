@@ -37,6 +37,10 @@ use super::{
     window::{HitZones, set_hit_zones},
 };
 
+/// How far the app's name rises above the middle of the bar, in DIPs: the
+/// letters sit about this low in their line box at the bar's 13 DIP size.
+const NAME_LIFT: f32 = 1.2;
+
 impl MenuBar {
     /// The icon before the app's name, `side` pixels square, as it is while
     /// its menu is `open` or closed; if it `moves`, it gets there from the
@@ -173,9 +177,11 @@ impl MenuBar {
             layers.InsertAtTop(&fill)?;
         }
 
+        // `lift` raises an item above the middle of the bar.
         let place = |layers: &windows::UI::Composition::VisualCollection,
                      item: &LabelBrush,
-                     left: f32|
+                     left: f32,
+                     lift: f32|
          -> Result<SpriteVisual> {
             let visual = c.CreateSpriteVisual()?;
             visual.SetSize(Vector2 {
@@ -184,7 +190,7 @@ impl MenuBar {
             })?;
             visual.SetOffset(Vector3 {
                 X: left.round(),
-                Y: ((height - item.height) / 2.0).round(),
+                Y: ((height - item.height) / 2.0 - lift).round(),
                 Z: 0.0,
             })?;
             visual.SetBrush(&item.brush)?;
@@ -246,7 +252,9 @@ impl MenuBar {
                 ink,
                 px(220.0).min(width * 0.22),
             )?;
-            let visual = place(&layers, &name, left_end)?;
+            // Centring the line box leaves the letters low, under the tall
+            // ascent of Segoe UI: this centres the capitals on the icon.
+            let visual = place(&layers, &name, left_end, px(NAME_LIFT))?;
             if look.dim_app {
                 visual.SetOpacity(0.45)?;
             }
@@ -419,11 +427,11 @@ impl MenuBar {
                 .find(|(item_index, _)| *item_index == index)
             {
                 right -= label.width;
-                place(&layers, label, right)?;
+                place(&layers, label, right, 0.0)?;
                 right -= px(6.0);
             }
             let left = right - item.width;
-            place(&layers, item, left)?;
+            place(&layers, item, left, 0.0)?;
             if *action == Action::Sound {
                 speaker = Some((left, left + item.width));
             }

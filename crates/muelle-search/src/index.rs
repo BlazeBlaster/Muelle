@@ -315,21 +315,33 @@ mod tests {
         let start = Instant::now();
         let found = files(&Options::new(&SearchConfig::default()));
         println!("files: {} in {:?}", found.len(), start.elapsed());
-        entries.extend(found);
         entries.extend(settings(&crate::strings::ENGLISH));
         let config = SearchConfig::default();
-        for query in ["n", "calc", "report", "settings", "zzzzqqq"] {
+        let extras = crate::search::Extras {
+            definition: None,
+            has_dictionary: false,
+            contents: &Default::default(),
+            max_rows: crate::search::MAX_ROWS,
+            strings: &crate::strings::ENGLISH,
+        };
+        let history = Default::default();
+        let mut narrowing = crate::search::Narrowing::default();
+        // Each query searched afresh, then typed and deleted a letter at a time.
+        let fresh = ["n", "calc", "report", "settings", "zzzzqqq"];
+        let typed = [
+            "r", "re", "rep", "repo", "repor", "report", "repor", "repo", "rep", "re",
+        ];
+        for (index, query) in fresh.iter().chain(&typed).enumerate() {
+            if index < fresh.len() {
+                narrowing.clear();
+            }
             let start = Instant::now();
-            let extras = crate::search::Extras {
-                definition: None,
-                has_dictionary: false,
-                contents: &Default::default(),
-                max_rows: crate::search::MAX_ROWS,
-                strings: &crate::strings::ENGLISH,
+            let sources = crate::search::Entries {
+                apps: &entries,
+                files: &found,
+                narrowing: &mut narrowing,
             };
-
-            let history = Default::default();
-            let rows = crate::search::search(query, &entries, &history, &config, &extras, None);
+            let rows = crate::search::search(query, sources, &history, &config, &extras, None);
             println!(
                 "{query:?}: {} rows, top = {:?}, {:?}",
                 rows.len(),
