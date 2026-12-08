@@ -10,6 +10,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+### Español
+
+## [0.1.34]
+
+### English
+
 - Replaced the Spectrum wallpaper with an autumn lake landscape.
 - The divider after pinned apps is on by default, separating pinned apps from
   running apps that are not pinned.
