@@ -546,11 +546,6 @@ export function App() {
                     min={DOCK_EDGE_GAP.min} max={DOCK_EDGE_GAP.max}
                     onChange={(dockEdgeGap) => update({ dockEdgeGap })} />
                 </Row>
-                <Row label={t.dockWindowGap}>
-                  <Slider label={t.dockWindowGap} value={config.dockWindowGap ?? 8}
-                    min={DOCK_WINDOW_GAP.min} max={DOCK_WINDOW_GAP.max}
-                    onChange={(dockWindowGap) => update({ dockWindowGap })} />
-                </Row>
                 <Row label={t.size}>
                   <Slider
                     label={t.size}
@@ -598,6 +593,15 @@ export function App() {
                   ]}
                   onChange={(mode) => update({ autoHide: mode === "automatic", smartHide: mode === "intelligent" })}
                 />
+                <SubRow label={t.dockWindowGap} open={!config.autoHide && !(config.smartHide ?? false)}>
+                  <Slider
+                    label={t.dockWindowGap}
+                    value={config.dockWindowGap ?? 8}
+                    min={DOCK_WINDOW_GAP.min}
+                    max={DOCK_WINDOW_GAP.max}
+                    onChange={(dockWindowGap) => update({ dockWindowGap })}
+                  />
+                </SubRow>
                 <SubRow label={t.dockAutoHideSpeed} open={config.autoHide || (config.smartHide ?? false)}>
                   <Segmented<DockAutoHideSpeed>
                     label={t.dockAutoHideSpeed}

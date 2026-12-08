@@ -1449,3 +1449,27 @@ test("the app display filter hides for one screen unless a saved local choice ne
     } finally { cleanup(); }
   }
 });
+
+test("distance from windows shows only in always-visible mode and stays complementary to animation speed", async () => {
+  for (const [autoHide, smartHide, showsGap] of [
+    [false, false, true],
+    [true, false, false],
+    [false, true, false],
+    [true, true, false],
+  ]) {
+    const view = fixture("dock", { autoHide, smartHide, dockWindowGap: 4 });
+    const cleanup = await view.mount();
+    const subRow = (label) => [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props);
+    try {
+      assert.equal(subRow(texts.en.dockWindowGap).props.open, showsGap);
+      assert.equal(subRow(texts.en.dockAutoHideSpeed).props.open, !showsGap);
+      if (!showsGap) {
+        view.change(texts.en.dockHidingMode, "visible");
+        view.fire(32); await settle();
+        assert.equal(subRow(texts.en.dockWindowGap).props.open, true);
+        assert.equal(subRow(texts.en.dockAutoHideSpeed).props.open, false);
+        assert.deepEqual(view.calls, [{ autoHide: false, smartHide: false }], "switching modes preserves dockWindowGap");
+      }
+    } finally { cleanup(); }
+  }
+});

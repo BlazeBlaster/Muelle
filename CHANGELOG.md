@@ -58,6 +58,7 @@ copia la sección de la versión que se publica a la release de GitHub.
   closes either: it goes at once. The taskbar's "Show hidden icons"
   tooltip no longer shows at the bottom of the screen when it closes, nor its
   first icon's tooltip over the menu bar when it opens.
+  The arrow that opens it now points down, toward where it opens (#148).
 - Clicking an app with several windows shows them to pick from, as on the
   Windows taskbar, instead of bringing them all to the front. With one window,
   a click still brings it to the front or minimizes it.
@@ -118,6 +119,7 @@ copia la sección de la versión que se publica a la release de GitHub.
   al cerrarse: desaparece al instante. La ayuda "Mostrar iconos
   ocultos" de la barra de tareas ya no aparece al pie de la pantalla al
   cerrarlo, ni la de su primer icono sobre la barra superior al abrirlo.
+  La flecha que lo abre ahora apunta hacia abajo, hacia donde se abre (#148).
 - Al hacer clic en una app con varias ventanas se muestran para elegir una,
   como en la barra de tareas de Windows, en lugar de traerlas todas al frente.
   Con una sola ventana, el clic la sigue trayendo al frente o minimizándola.
