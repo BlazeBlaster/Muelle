@@ -10,6 +10,12 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+### Español
+
+## [0.1.33]
+
+### English
+
 - Separators can be added among pinned apps to sort them into sections
   (#152): right-click a pinned app or group → Add Separator After. Drag a
   separator to move it, like an app, and drag it out of the Dock or
@@ -38,15 +44,15 @@ copia la sección de la versión que se publica a la release de GitHub.
   themes a bright, see-through glass like Spotlight's, in the others a darker
   glass that still lets the desktop's colours through; each theme has its own
   tint, and the selected result is highlighted without changing its text.
-- A hollow circle now comes before the app's name in the menu bar. Pressing it
-  opens a menu like macOS's Apple menu: about this PC, settings, the Microsoft
-  Store, recent apps, Force Quit, Task Manager, sleep, restart, shut down, lock
-  and sign out. Whatever can lose unsaved work asks first. It works on the menu
-  bar of every display.
-- The circle and its menu move as they open and close: the ring fills while the
-  menu springs out of it. Settings → Menu bar can switch the ring for Windows'
-  logo or a picture of your own (PNG, ICO, JPG or BMP; square, 32 to 1024
-  pixels, up to 1 MB), turn the menu or the movement off, or remove the circle.
+- The menu bar shows the Windows logo before the active app's name by default.
+  Pressing it opens a menu like macOS's Apple menu: about this PC, settings,
+  the Microsoft Store, recent apps, Force Quit, Task Manager, sleep, restart,
+  shut down, lock and sign out. Whatever can lose unsaved work asks first. It
+  works on the menu bar of every display.
+- The icon and its menu move as they open and close. Settings → Menu bar can
+  switch the Windows logo for a ring or a picture of your own (PNG, ICO, JPG or
+  BMP; square, 32 to 1024 pixels, up to 1 MB), turn the menu or the movement
+  off, or remove the icon.
 - Menu-bar system panels receive the clicked display's origin (#145); new
   supported native flyouts are anchored there, while existing windows keep their
   position. New Muelle Settings windows open on the requesting display. Fixed
@@ -83,6 +89,8 @@ copia la sección de la versión que se publica a la release de GitHub.
   "From the Dock’s display", a window moved to another display then still
   leaves this dock, and muelle.log gets far fewer "el dock estaba ocupado"
   lines.
+- The menu bar's app name is centred on the icon before it; it sat a little
+  low.
 
 ### Español
 
@@ -110,17 +118,16 @@ copia la sección de la versión que se publica a la release de GitHub.
   claros, más oscuro pero dejando ver los colores del escritorio en los demás;
   cada tema tiene su tinte, y el resultado seleccionado se resalta sin cambiar
   su texto.
-- Un círculo hueco precede ahora al nombre de la aplicación en la barra
-  superior. Al pulsarlo se abre un menú como el menú Apple de macOS: acerca de
-  este PC, configuración, Microsoft Store, aplicaciones recientes, forzar salida,
-  Administrador de tareas, suspender, reiniciar, apagar, bloquear y cerrar
-  sesión. Lo que puede perder trabajo sin guardar pregunta antes. Funciona en la
-  barra superior de cada pantalla.
-- El círculo y su menú se mueven al abrirse y cerrarse: el anillo se rellena
-  mientras el menú brota de él. En Ajustes → Barra superior se puede cambiar el
-  anillo por el logotipo de Windows o por una imagen propia (PNG, ICO, JPG o BMP;
-  cuadrada, de 32 a 1024 píxeles, de hasta 1 MB), desactivar el menú o el
-  movimiento, o quitar el círculo.
+- La barra superior muestra por defecto el logotipo de Windows antes del nombre
+  de la aplicación activa. Al pulsarlo se abre un menú como el menú Apple de
+  macOS: acerca de este PC, configuración, Microsoft Store, aplicaciones
+  recientes, forzar salida, Administrador de tareas, suspender, reiniciar,
+  apagar, bloquear y cerrar sesión. Lo que puede perder trabajo sin guardar
+  pregunta antes. Funciona en la barra superior de cada pantalla.
+- El icono y su menú se mueven al abrirse y cerrarse. En Ajustes → Barra
+  superior se puede cambiar el logotipo de Windows por un anillo o por una
+  imagen propia (PNG, ICO, JPG o BMP; cuadrada, de 32 a 1024 píxeles, de hasta
+  1 MB), desactivar el menú o el movimiento, o quitar el icono.
 - Los paneles del sistema reciben la pantalla del clic en la barra superior
   (#145); los paneles nativos nuevos compatibles se colocan allí y las ventanas
   existentes conservan su posición. Ajustes de Muelle se abre en la pantalla de
@@ -158,6 +165,8 @@ copia la sección de la versión que se publica a la release de GitHub.
   Con Apps que se muestran en "De la pantalla del Dock", una ventana movida a
   otra pantalla sale de este dock, y muelle.log tiene muchas menos líneas "el
   dock estaba ocupado".
+- El nombre de la aplicación en la barra superior queda centrado con el icono
+  que lo precede; estaba un poco más bajo.
 
 ## [0.1.32]
 
