@@ -92,6 +92,7 @@ const CIRCLE_GAP: f32 = 10.0;
 /// the user's picture.
 const SQUARES: f32 = 13.0;
 const SQUARES_GAP: f32 = 1.0;
+const MACOS: f32 = 15.0;
 const PICTURE: f32 = 16.0;
 /// Pixels read from the user's picture, enough for any scale.
 const PICTURE_PIXELS: u32 = 64;
@@ -330,6 +331,7 @@ const fn icon_side(icon: MenuBarIcon) -> f32 {
     match icon {
         MenuBarIcon::Ring => CIRCLE,
         MenuBarIcon::Windows => SQUARES,
+        MenuBarIcon::Macos => MACOS,
         MenuBarIcon::Custom => PICTURE,
     }
 }

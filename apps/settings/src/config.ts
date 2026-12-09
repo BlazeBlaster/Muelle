@@ -109,7 +109,7 @@ export const SEARCH_LIMITS = {
 } as const;
 
 /** Mirrors `muelle_config::MenuBarIcon`. */
-export type MenuBarIcon = "ring" | "windows" | "custom";
+export type MenuBarIcon = "ring" | "windows" | "macos" | "custom";
 /** Why a picture was refused: `muelle_shell::menu_icon::Problem` codes. */
 export type IconProblem = "format" | "size" | "square" | "dimensions" | "save";
 

@@ -259,6 +259,7 @@
   "menuBarIconStyle": "आइकन की शैली",
   "menuBarIconRing": "रिंग",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "अपना",
   "menuBarIconFile": "इमेज फ़ाइल",
   "menuBarIconRules": "PNG (सबसे अच्छा, पारदर्शी पृष्ठभूमि के साथ), ICO, JPG या BMP। वर्गाकार, 32 × 32 से 1024 × 1024 पिक्सेल (128 × 128 सुझाया गया), अधिकतम 1 MB। रंग जैसे हैं वैसे दिखते हैं: गहरी बार पर सफ़ेद, हल्की पर काला रखें।",

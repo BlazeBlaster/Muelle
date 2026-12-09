@@ -259,6 +259,7 @@
   "menuBarIconStyle": "Style de l’icône",
   "menuBarIconRing": "Anneau",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "Personnalisée",
   "menuBarIconFile": "Fichier image",
   "menuBarIconRules": "PNG (de préférence, à fond transparent), ICO, JPG ou BMP. Carrée, de 32 × 32 à 1024 × 1024 pixels (128 × 128 conseillé), 1 Mo au maximum. Les couleurs sont affichées telles quelles : blanc sur une barre sombre, noir sur une barre claire.",

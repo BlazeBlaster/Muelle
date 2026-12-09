@@ -259,6 +259,7 @@
   "menuBarIconStyle": "Вид значка",
   "menuBarIconRing": "Кольцо",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "Свой",
   "menuBarIconFile": "Файл изображения",
   "menuBarIconRules": "PNG (лучше всего, с прозрачным фоном), ICO, JPG или BMP. Квадратное, от 32 × 32 до 1024 × 1024 пикселей (рекомендуется 128 × 128), до 1 МБ. Цвета показываются как есть: на тёмной панели используйте белый, на светлой — чёрный.",

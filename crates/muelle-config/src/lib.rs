@@ -1056,6 +1056,8 @@ mod tests {
         assert_eq!(older.menu_bar_icon, MenuBarIcon::Windows);
         let windows: Config = serde_json::from_str(r#"{"menuBarIcon":"windows"}"#)?;
         assert_eq!(windows.menu_bar_icon, MenuBarIcon::Windows);
+        let macos: Config = serde_json::from_str(r#"{"menuBarIcon":"macos"}"#)?;
+        assert_eq!(macos.menu_bar_icon, MenuBarIcon::Macos);
         let ring: Config = serde_json::from_str(r#"{"menuBarIcon":"ring"}"#)?;
         assert_eq!(ring.menu_bar_icon, MenuBarIcon::Ring);
         // A look added by a newer version leaves the ring.

@@ -520,7 +520,8 @@ test("the menu bar icon starts as Windows and a refused picture says why without
     const choose = () => [...elements(view.body())].filter((node) => node.type === "button"
       && node.props.children === texts.en.menuBarIconChoose).at(-1).props.onClick();
     assert.equal(style().props.value, "windows");
-    assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "windows", "custom"]);
+    assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "windows", "macos", "custom"]);
+    assert.equal(style().props.columns, 4);
     const rules = () => renderToStaticMarkup(view.body());
     assert.ok(rules().includes("up to 1 MB"), "the size and format rules are shown");
     view.change(texts.en.menuBarIconStyle, "custom");

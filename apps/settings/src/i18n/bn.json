@@ -259,6 +259,7 @@
   "menuBarIconStyle": "আইকনের ধরন",
   "menuBarIconRing": "রিং",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "নিজস্ব",
   "menuBarIconFile": "ছবির ফাইল",
   "menuBarIconRules": "PNG (সবচেয়ে ভালো, স্বচ্ছ পটভূমিসহ), ICO, JPG বা BMP। বর্গাকার, 32 × 32 থেকে 1024 × 1024 পিক্সেল (128 × 128 প্রস্তাবিত), সর্বোচ্চ 1 MB। রং যেমন আছে তেমনই দেখায়: গাঢ় বারে সাদা, হালকা বারে কালো ব্যবহার করুন।",

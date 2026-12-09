@@ -94,6 +94,18 @@ impl MenuBar {
                     icon.StartAnimation(h!("RotationAngleInDegrees"), &turn)?;
                 }
             }
+            MenuBarIcon::Macos => {
+                let brush =
+                    gfx.macos_icon_brush(side, if look.light { Ink::Dark } else { Ink::Light })?;
+                add_visual(c, &parts, &brush.cast()?, 0.0, 0.0, side, side)?;
+            }
+            MenuBarIcon::Macos => {
+                let brush = gfx.macos_icon_brush(
+                    side,
+                    if look.light { Ink::Dark } else { Ink::Light },
+                )?;
+                add_visual(c, &parts, &brush.cast()?, 0.0, 0.0, side, side)?;
+            }
             MenuBarIcon::Custom => {
                 if let Some((_, image)) = &self.picture {
                     let brush = gfx.icon_brush(image, side as u32)?;

@@ -259,6 +259,7 @@
   "menuBarIconStyle": "Estilo do ícone",
   "menuBarIconRing": "Anel",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "Personalizado",
   "menuBarIconFile": "Arquivo de imagem",
   "menuBarIconRules": "PNG (melhor, com fundo transparente), ICO, JPG ou BMP. Quadrada, de 32 × 32 a 1024 × 1024 pixels (recomendado 128 × 128), com até 1 MB. As cores aparecem como são: use branco em uma barra escura e preto em uma clara.",

@@ -259,6 +259,7 @@
   "menuBarIconStyle": "图标样式",
   "menuBarIconRing": "圆环",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "自定义",
   "menuBarIconFile": "图片文件",
   "menuBarIconRules": "PNG（推荐，透明背景）、ICO、JPG 或 BMP。正方形，32 × 32 到 1024 × 1024 像素（建议 128 × 128），最大 1 MB。颜色按原样显示：深色栏用白色，浅色栏用黑色。",

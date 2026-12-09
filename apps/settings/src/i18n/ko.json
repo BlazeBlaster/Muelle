@@ -259,6 +259,7 @@
   "menuBarIconStyle": "아이콘 스타일",
   "menuBarIconRing": "링",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "사용자 지정",
   "menuBarIconFile": "이미지 파일",
   "menuBarIconRules": "PNG(투명 배경 권장), ICO, JPG 또는 BMP. 정사각형 32 × 32 ~ 1024 × 1024픽셀(128 × 128 권장), 최대 1 MB. 색상이 그대로 표시되므로 어두운 막대에는 흰색, 밝은 막대에는 검은색을 권장합니다.",

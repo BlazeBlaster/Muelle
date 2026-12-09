@@ -259,6 +259,7 @@
   "menuBarIconStyle": "Estilo del icono",
   "menuBarIconRing": "Anillo",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "Personalizado",
   "menuBarIconFile": "Archivo de imagen",
   "menuBarIconRules": "PNG (mejor, con fondo transparente), ICO, JPG o BMP. Cuadrada, de 32 × 32 a 1024 × 1024 píxeles (se recomienda 128 × 128), de hasta 1 MB. Los colores se muestran tal cual: usa blanco en una barra oscura y negro en una clara.",

@@ -907,10 +907,12 @@ export function App() {
                       <VisualChoices<MenuBarIcon>
                         label={t.menuBarIconStyle}
                         hideLabel
+                        columns={4}
                         value={menuIcon}
                         options={[
                           { value: "ring", label: t.menuBarIconRing, preview: <MenuIconPreview icon="ring" /> },
                           { value: "windows", label: t.menuBarIconWindows, preview: <MenuIconPreview icon="windows" /> },
+                          { value: "macos", label: t.menuBarIconMacos, preview: <MenuIconPreview icon="macos" /> },
                           { value: "custom", label: t.menuBarIconCustom, preview: <MenuIconPreview icon="custom" picture={iconPreview} /> },
                         ]}
                         onChange={(menuBarIcon) => { setIconProblem(null); update({ menuBarIcon }); }}

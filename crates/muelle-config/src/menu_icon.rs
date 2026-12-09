@@ -9,6 +9,8 @@ pub enum MenuBarIcon {
     #[default]
     /// Windows' four squares.
     Windows,
+    /// The macOS silhouette.
+    Macos,
     /// The user's own picture (`Config::menu_bar_icon_file`); the ring while
     /// there is none that can be read.
     Custom,

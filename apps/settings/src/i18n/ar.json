@@ -259,6 +259,7 @@
   "menuBarIconStyle": "شكل الأيقونة",
   "menuBarIconRing": "حلقة",
   "menuBarIconWindows": "Windows",
+  "menuBarIconMacos": "macOS",
   "menuBarIconCustom": "مخصصة",
   "menuBarIconFile": "ملف الصورة",
   "menuBarIconRules": "PNG (الأفضل، بخلفية شفافة) أو ICO أو JPG أو BMP. مربعة، من 32 × 32 إلى 1024 × 1024 بكسل (يُنصح بـ 128 × 128)، بحجم لا يزيد على 1 ميغابايت. تظهر الألوان كما هي: استخدم الأبيض على شريط داكن والأسود على شريط فاتح.",

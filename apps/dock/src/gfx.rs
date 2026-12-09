@@ -424,6 +424,169 @@ impl Gfx {
         })
     }
 
+    /// Vector silhouette for `MenuBarIcon::Macos` (26×26 viewBox) rendered crisply
+    /// at any display DPI with Direct2D cubic Béziers.
+    pub fn macos_icon_brush(&self, side: f32, ink: Ink) -> Result<CompositionSurfaceBrush> {
+        let pixels = side.round().max(1.0) as u32;
+        let k = pixels as f32 / 26.0;
+        let pt = |x: f32, y: f32| Vector2 { X: x * k, Y: y * k };
+        self.draw(pixels, pixels, |dc| {
+            // SAFETY: The path geometry, sink and solid brush stay alive through FillGeometry.
+            unsafe {
+                let brush = dc.CreateSolidColorBrush(&ink.color(), None)?;
+                let shape = dc.GetFactory()?.CreatePathGeometry()?;
+                let sink = shape.Open()?;
+
+                let add_rel = |cx: &mut f32, cy: &mut f32, segs: &[(f32, f32, f32, f32, f32, f32)]| {
+                    for &(dx1, dy1, dx2, dy2, dx, dy) in segs {
+                        let (x, y) = (*cx, *cy);
+                        sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                            point1: pt(x + dx1, y + dy1),
+                            point2: pt(x + dx2, y + dy2),
+                            point3: pt(x + dx, y + dy),
+                        });
+                        *cx = x + dx;
+                        *cy = y + dy;
+                    }
+                };
+
+                // Main body (viewBox 0 0 26 26).
+                let (mut cx, mut cy) = (23.934, 18.947);
+                sink.BeginFigure(pt(cx, cy), D2D1_FIGURE_BEGIN_FILLED);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (-0.598, 1.324, -0.884, 1.916, -1.652, 3.086),
+                        (-1.073, 1.634, -2.588, 3.673, -4.461, 3.687),
+                        (-1.666, 0.014, -2.096, -1.087, -4.357, -1.069),
+                        (-2.261, 0.011, -2.732, 1.089, -4.4, 1.072),
+                        (-1.873, -0.017, -3.307, -1.854, -4.381, -3.485),
+                        (-3.003, -4.575, -3.32, -9.937, -1.464, -12.79),
+                    ],
+                );
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                    point1: pt(4.532, 7.425),
+                    point2: pt(6.61, 6.237),
+                    point3: pt(8.561, 6.237),
+                });
+                (cx, cy) = (8.561, 6.237);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (1.987, 0.0, 3.236, 1.092, 4.879, 1.092),
+                        (1.594, 0.0, 2.565, -1.095, 4.863, -1.095),
+                        (1.738, 0.0, 3.576, 0.947, 4.889, 2.581),
+                        (-4.296, 2.354, -3.598, 8.49, 0.742, 10.132),
+                    ],
+                );
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+
+                // Top leaf.
+                (cx, cy) = (16.559, 4.408);
+                sink.BeginFigure(pt(cx, cy), D2D1_FIGURE_BEGIN_FILLED);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (0.836, -1.073, 1.47, -2.587, 1.24, -4.131),
+                        (-1.364, 0.093, -2.959, 0.964, -3.891, 2.092),
+                        (-0.844, 1.027, -1.544, 2.553, -1.271, 4.029),
+                        (1.488, 0.048, 3.028, -0.839, 3.922, -1.99),
+                    ],
+                );
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+
+                sink.Close()?;
+                dc.FillGeometry(&shape, &brush, None);
+            }
+            Ok(())
+        })
+    }
+
+    /// Vector silhouette for `MenuBarIcon::Macos` (26×26 viewBox) rendered crisply
+    /// at any display DPI with Direct2D cubic Béziers.
+    pub fn macos_icon_brush(&self, side: f32, ink: Ink) -> Result<CompositionSurfaceBrush> {
+        let pixels = side.round().max(1.0) as u32;
+        let k = pixels as f32 / 26.0;
+        let pt = |x: f32, y: f32| Vector2 { X: x * k, Y: y * k };
+        self.draw(pixels, pixels, |dc| {
+            // SAFETY: The path geometry, sink and solid brush stay alive through FillGeometry.
+            unsafe {
+                let brush = dc.CreateSolidColorBrush(&ink.color(), None)?;
+                let shape = dc.GetFactory()?.CreatePathGeometry()?;
+                let sink = shape.Open()?;
+
+                let add_rel =
+                    |cx: &mut f32, cy: &mut f32, segs: &[(f32, f32, f32, f32, f32, f32)]| {
+                        for &(dx1, dy1, dx2, dy2, dx, dy) in segs {
+                            let (x, y) = (*cx, *cy);
+                            sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                                point1: pt(x + dx1, y + dy1),
+                                point2: pt(x + dx2, y + dy2),
+                                point3: pt(x + dx, y + dy),
+                            });
+                            *cx = x + dx;
+                            *cy = y + dy;
+                        }
+                    };
+
+                // Main body (viewBox 0 0 26 26).
+                let (mut cx, mut cy) = (23.934, 18.947);
+                sink.BeginFigure(pt(cx, cy), D2D1_FIGURE_BEGIN_FILLED);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (-0.598, 1.324, -0.884, 1.916, -1.652, 3.086),
+                        (-1.073, 1.634, -2.588, 3.673, -4.461, 3.687),
+                        (-1.666, 0.014, -2.096, -1.087, -4.357, -1.069),
+                        (-2.261, 0.011, -2.732, 1.089, -4.4, 1.072),
+                        (-1.873, -0.017, -3.307, -1.854, -4.381, -3.485),
+                        (-3.003, -4.575, -3.32, -9.937, -1.464, -12.79),
+                    ],
+                );
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                    point1: pt(4.532, 7.425),
+                    point2: pt(6.61, 6.237),
+                    point3: pt(8.561, 6.237),
+                });
+                (cx, cy) = (8.561, 6.237);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (1.987, 0.0, 3.236, 1.092, 4.879, 1.092),
+                        (1.594, 0.0, 2.565, -1.095, 4.863, -1.095),
+                        (1.738, 0.0, 3.576, 0.947, 4.889, 2.581),
+                        (-4.296, 2.354, -3.598, 8.49, 0.742, 10.132),
+                    ],
+                );
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+
+                // Top leaf.
+                (cx, cy) = (16.559, 4.408);
+                sink.BeginFigure(pt(cx, cy), D2D1_FIGURE_BEGIN_FILLED);
+                add_rel(
+                    &mut cx,
+                    &mut cy,
+                    &[
+                        (0.836, -1.073, 1.47, -2.587, 1.24, -4.131),
+                        (-1.364, 0.093, -2.959, 0.964, -3.891, 2.092),
+                        (-0.844, 1.027, -1.544, 2.553, -1.271, 4.029),
+                        (1.488, 0.048, 3.028, -0.839, 3.922, -1.99),
+                    ],
+                );
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+
+                sink.Close()?;
+                dc.FillGeometry(&shape, &brush, None);
+            }
+            Ok(())
+        })
+    }
+
     pub fn usage_ring(
         &self,
         used_percent: Option<u8>,

@@ -2180,7 +2180,12 @@ fn native_the_icon_builds_in_every_look_and_opens_its_menu() -> Result<()> {
             bgra: vec![255; 4],
         },
     ));
-    for icon in [MenuBarIcon::Ring, MenuBarIcon::Windows, MenuBarIcon::Custom] {
+    for icon in [
+        MenuBarIcon::Ring,
+        MenuBarIcon::Windows,
+        MenuBarIcon::Macos,
+        MenuBarIcon::Custom,
+    ] {
         bar.set_widgets(
             &gfx,
             MenuBarWidgets {
