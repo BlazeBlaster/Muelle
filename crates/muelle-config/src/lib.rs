@@ -102,6 +102,10 @@ pub struct Config {
     pub show_other_workspaces: bool,
     /// Which apps open their window previews while hovered (issue #156).
     pub window_previews: WindowPreviews,
+    /// A click on an app with several windows shows them to pick from, as on
+    /// the Windows taskbar. Off, the click brings the app forward with its
+    /// most recently used window in front, as on macOS.
+    pub click_shows_windows: bool,
     /// An app's right-click menu starts with its jump list (pinned and recent
     /// items, tasks), as on the Windows taskbar. Off, the menu has only the
     /// dock's own items and no jump list is read.
@@ -687,6 +691,7 @@ impl Default for Config {
             show_minimized: false,
             show_other_workspaces: false,
             window_previews: WindowPreviews::Multiple,
+            click_shows_windows: true,
             jump_lists: true,
             menu_bar: true,
             menu_bar_auto_hide: false,
@@ -1839,6 +1844,15 @@ mod tests {
         );
         let saved = serde_json::to_value(Config::default()).unwrap_or_default();
         assert_eq!(saved["windowPreviews"], "multiple");
+    }
+
+    #[test]
+    fn click_shows_windows_defaults_on_and_keeps_the_macos_choice() {
+        let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+        assert!(read("{}").click_shows_windows);
+        assert!(!read(r#"{"clickShowsWindows":false}"#).click_shows_windows);
+        let saved = serde_json::to_value(Config::default()).unwrap_or_default();
+        assert_eq!(saved["clickShowsWindows"], true);
     }
 
     #[test]

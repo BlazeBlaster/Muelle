@@ -403,6 +403,7 @@ impl App {
             self.start_bounce(id.clone(), None);
             Some(Outside::Open(id))
         } else if windows.len() > 1
+            && self.config.click_shows_windows
             && screen == self.app_display()
             && self.show_windows_on_click(&id)
         {

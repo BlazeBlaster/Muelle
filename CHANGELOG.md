@@ -10,7 +10,17 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- New option "Click shows the windows" in Settings → Windows. It is on by
+  default, so a click on an app with several windows still shows them to pick
+  from. Turn it off and the click brings the app forward with the window you
+  used last in front, as the macOS Dock does.
+
 ### Español
+
+- Nueva opción "El clic muestra las ventanas" en Ajustes → Ventanas. Viene
+  activada, así que un clic en una app con varias ventanas sigue mostrándolas
+  para elegir. Al desactivarla, el clic trae la app al frente con la última
+  ventana que usaste delante, como el Dock de macOS.
 
 ## [0.1.34]
 

@@ -60,6 +60,8 @@
   "genieOffAction": "Windows সেটিংস খুলুন",
   "showMinimized": "ছোট করা উইন্ডো দেখান",
   "showMinimizedHint": "অ্যাপের আইকন থেকে আলাদা থাম্বনেইল।",
+  "clickShowsWindows": "ক্লিকে উইন্ডোগুলো দেখায়",
+  "clickShowsWindowsHint": "যখন অ্যাপে একাধিক উইন্ডো থাকে। বন্ধ থাকলে, ক্লিক আপনার শেষ ব্যবহৃত উইন্ডোটি ফিরিয়ে আনে, macOS-এর মতো।",
   "showOtherWorkspaces": "অন্য ভার্চুয়াল ডেস্কটপ",
   "showOtherWorkspacesHint": "Windows-এর ভার্চুয়াল ডেস্কটপ ও সামঞ্জস্যপূর্ণ কর্মক্ষেত্র অন্তর্ভুক্ত করে।",
   "windowPreviews": "হোভারে উইন্ডো প্রিভিউ",

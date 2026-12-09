@@ -60,6 +60,8 @@
   "genieOffAction": "打开 Windows 设置",
   "showMinimized": "显示最小化的窗口",
   "showMinimizedHint": "缩略图与应用图标分开显示。",
+  "clickShowsWindows": "点击时显示窗口",
+  "clickShowsWindowsHint": "当应用有多个窗口时。关闭后，点击会切回上次使用的窗口，与 macOS 相同。",
   "showOtherWorkspaces": "其他虚拟桌面",
   "showOtherWorkspacesHint": "包含 Windows 虚拟桌面及兼容工作区。",
   "windowPreviews": "悬停时显示窗口预览",

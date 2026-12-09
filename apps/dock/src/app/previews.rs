@@ -161,10 +161,15 @@ impl App {
 
     /// Whether a press on the hovered icon leaves its open picker up: the
     /// click that follows only keeps it, so it must not close and open again.
+    /// Not when clicks bring the latest window forward instead: the press
+    /// then closes a hover picker before the window comes to the front.
     pub(super) fn press_keeps_preview(&self) -> bool {
         let Some(view) = &self.preview else {
             return false;
         };
+        if !self.config.click_shows_windows {
+            return false;
+        }
         self.hovered
             .and_then(|index| self.entries.get(index))
             .is_some_and(|entry| {

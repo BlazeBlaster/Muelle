@@ -60,6 +60,8 @@
   "genieOffAction": "فتح إعدادات Windows",
   "showMinimized": "إظهار النوافذ المصغرة",
   "showMinimizedHint": "صور مصغرة منفصلة عن أيقونات التطبيقات.",
+  "clickShowsWindows": "النقر يعرض النوافذ",
+  "clickShowsWindowsHint": "عندما يكون للتطبيق عدة نوافذ. عند الإيقاف، يعيد النقر آخر نافذة استخدمتها، كما في macOS.",
   "showOtherWorkspaces": "أسطح المكتب الافتراضية الأخرى",
   "showOtherWorkspacesHint": "يشمل أسطح مكتب Windows الافتراضية ومساحات العمل المتوافقة.",
   "windowPreviews": "معاينات النوافذ عند التمرير",
