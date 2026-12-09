@@ -473,7 +473,7 @@ test("Bluetooth has no duplicate setting even with an old saved visibility overr
 test("retired Windows status-item overrides expose no controls and create no save", async () => {
   for (const language of Object.keys(texts)) for (const old of [null, false, true]) {
     const view = fixture("menubar", { language, menuBarSearch: old, menuBarTaskView: old,
-      menuBarWidgets: old, menuBarBatteryPercent: old });
+      menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old });
     const unmount = await view.mount();
     try {
       const controls = [...elements(view.body())].filter((node) => "checked" in node.props);
@@ -482,8 +482,7 @@ test("retired Windows status-item overrides expose no controls and create no sav
         texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
         texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
         texts[language].menuBarDimInactive, texts[language].islandHoverExpand, texts[language].musicVisualizer,
-        texts[language].menuBarCircle, texts[language].menuBarIconAnimation,
-        texts[language].menuBarCircleMenu]);
+        texts[language].menuBarCircle, texts[language].menuBarCircleMenu]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -498,7 +497,7 @@ test("menu bar extras start on and each saves only its own choice", async () => 
   try {
     const checked = (label) => [...elements(view.body())].find((node) =>
       node.props.label === label && "checked" in node.props).props.checked;
-    for (const key of ["menuBarCircle", "menuBarIconAnimation", "menuBarCircleMenu"]) {
+    for (const key of ["menuBarCircle", "menuBarCircleMenu"]) {
       const text = texts.en[key];
       assert.equal(checked(text), true, key);
       view.change(text, false);
@@ -507,6 +506,20 @@ test("menu bar extras start on and each saves only its own choice", async () => 
       assert.deepEqual(view.calls.at(-1), { [key]: false });
     }
   } finally { unmount(); }
+});
+
+test("music visualizer previews only the equalizer bars and follows the toggle", () => {
+  for (const style of ["notch", "bubble"]) for (const enabled of [false, true]) {
+    const html = renderToStaticMarkup(fixture("menubar", {
+      menuBar: true,
+      menuBarMusic: true,
+      menuBarIslandStyle: style,
+      menuBarMusicVisualizer: enabled,
+    }).body());
+    const preview = html.match(/<span class="preview-visualizer"[^>]*>(.*?)<\/span><\/span>/)?.[1];
+    assert.equal(preview, '<span class="viz-bars"><i></i><i></i><i></i><i></i>', "only the bars, no title or artwork");
+    assert.equal(/class="preview-visualizer" data-on=""/.test(html), enabled);
+  }
 });
 
 test("the menu bar icon starts as Windows and a refused picture says why without saving", async () => {

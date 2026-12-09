@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "정사각형 이미지가 아닙니다.",
   "menuBarIconBadSize": "이미지 크기가 32픽셀보다 작거나 1024픽셀보다 큽니다.",
   "menuBarIconSaveFailed": "이미지를 저장하지 못했습니다.",
-  "menuBarIconAnimation": "아이콘 및 메뉴 애니메이션",
-  "menuBarIconAnimationHint": "끄거나 Windows 애니메이션 효과가 꺼져 있으면 즉시 전환됩니다.",
   "searchEnabled": "Muelle 검색",
   "searchEnabledHint": "앱, 파일, 설정, 단어 뜻을 찾고 계산도 수행합니다. 끄면 메뉴 막대의 검색 버튼이 Windows 검색을 엽니다.",
   "searchShortcut": "단축키",

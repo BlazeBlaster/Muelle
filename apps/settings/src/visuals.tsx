@@ -122,6 +122,13 @@ export function IslandPreview({ style, wallpaper }: { style: IslandStyle; wallpa
   </span>;
 }
 
+/** Only the island's equalizer: the bars the option adds, nothing else. */
+export function MusicVisualizerPreview({ on }: { on: boolean }) {
+  return <span className="preview-visualizer" data-on={on ? "" : undefined}>
+    <span className="viz-bars"><i /><i /><i /><i /></span>
+  </span>;
+}
+
 /** The left end of the menu bar with one look of the icon. */
 export function MenuIconPreview({ icon, picture }: { icon: "ring" | "windows" | "macos" | "custom"; picture?: string | null }) {
   return <span className="preview-menu-icon">

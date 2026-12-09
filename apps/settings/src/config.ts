@@ -196,7 +196,6 @@ export interface Config {
   menuBarCircleMenu?: boolean;
   menuBarIcon?: MenuBarIcon;
   menuBarIconFile?: string | null;
-  menuBarIconAnimation?: boolean;
 }
 
 export const ICON_SIZE = { min: 24, max: 96 } as const;

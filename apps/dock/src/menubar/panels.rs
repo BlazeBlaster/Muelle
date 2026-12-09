@@ -108,19 +108,21 @@ impl MenuBar {
         content.InsertAtTop(&viewport)?;
         let rows = body.Children()?;
         let mut row_top = 6.0;
-        for (provider, usage, accent) in providers {
+        for (index, (provider, usage, accent)) in providers.iter().enumerate() {
             let y = px(row_top);
             row_top += usage_row_height(usage);
-            let inset = px(23.0);
-            add_visual(
-                c,
-                &rows,
-                &c.CreateColorBrushWithColor(geometry.border())?.cast()?,
-                inset,
-                y - px(6.0),
-                island_width - 2.0 * inset,
-                1.0,
-            )?;
+            if index > 0 {
+                let inset = px(23.0);
+                add_visual(
+                    c,
+                    &rows,
+                    &c.CreateColorBrushWithColor(geometry.border())?.cast()?,
+                    inset,
+                    y - px(6.0),
+                    island_width - 2.0 * inset,
+                    1.0,
+                )?;
+            }
             draw_usage_row(
                 gfx,
                 &rows,

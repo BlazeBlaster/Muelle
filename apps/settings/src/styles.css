@@ -413,6 +413,26 @@ input:focus-visible {
   overflow: hidden;
 }
 
+.row-sub-preview {
+  position: relative;
+  padding-block: 12px 2px;
+  padding-inline: 56px 14px;
+}
+
+.row-sub-preview::before {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  inset-inline-start: 56px;
+  height: 1px;
+  content: "";
+  background: var(--line);
+}
+
+.row-sub-preview + .row::before {
+  display: none;
+}
+
 .row-sub .row {
   position: relative;
   padding-inline-start: 56px;
@@ -798,6 +818,7 @@ input:focus-visible {
   .row-sub,
   .project-link,
   .visual-choice-body,
+  .viz-bars,
   .update-progress span {
     transition: none;
   }
@@ -987,6 +1008,17 @@ input:focus-visible {
 .preview-screen-island[data-style="bubble"] .mini-bar { height: 20px; }
 .preview-screen-island .island-window { left: 24%; top: 36%; width: 52%; height: 50%; opacity: .8; }
 .preview-screen-island .preview-album { width: 12px; height: 12px; }
+
+/* Only the island's equalizer, at the proportions the dock draws it
+   (island.rs: 2px bars, 2px gaps, 12px tall), enlarged. Dim while off. */
+.preview-visualizer { display: flex; align-items: center; justify-content: center; height: 44px; }
+.viz-bars { display: inline-flex; align-items: center; gap: 4px; height: 28px; color: var(--text); opacity: .3; transition: opacity .2s ease, color .2s ease; }
+.viz-bars i { width: 4px; border-radius: 999px; background: currentColor; }
+.viz-bars i:nth-child(1) { height: 10px; }
+.viz-bars i:nth-child(2) { height: 24px; }
+.viz-bars i:nth-child(3) { height: 14px; }
+.viz-bars i:nth-child(4) { height: 20px; }
+.preview-visualizer[data-on] .viz-bars { opacity: 1; color: var(--accent); }
 
 /* AI usage logos in the bar tile. */
 .bar-logo { width: 14px; height: 14px; }

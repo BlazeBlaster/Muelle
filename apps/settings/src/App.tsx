@@ -46,7 +46,7 @@ import {
 import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
   AccessoriesTilePreview, DisplaysTilePreview, DockClockPreview, DockDensityPreview, DockItemPreview, DockPreview, dockWidgets, HidingPreview, HoverPreview,
-  IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, NotificationsTilePreview, SettingIcon,
+  IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, MusicVisualizerPreview, NotificationsTilePreview, SettingIcon,
   SpeedPreview, ThemePreview, UsageTilePreview,
 } from "./visuals";
 import { type SectionId, SectionIcon } from "./icons";
@@ -873,6 +873,9 @@ export function App() {
                   label={t.musicVisualizer}
                   hint={t.musicVisualizerHint}
                   open={config.menuBar && config.menuBarMusic}
+                  preview={
+                    <MusicVisualizerPreview on={config.menuBarMusicVisualizer ?? false} />
+                  }
                 >
                   <Toggle
                     label={t.musicVisualizer}
@@ -933,13 +936,6 @@ export function App() {
                           {t.menuBarIconChoose}
                         </button>
                       </div>
-                    </SubRow>
-                    <SubRow label={t.menuBarIconAnimation} hint={t.menuBarIconAnimationHint} open={iconShown}>
-                      <Toggle
-                        label={t.menuBarIconAnimation}
-                        checked={config.menuBarIconAnimation ?? true}
-                        onChange={(menuBarIconAnimation) => update({ menuBarIconAnimation })}
-                      />
                     </SubRow>
                     <SubRow label={t.menuBarCircleMenu} hint={t.menuBarCircleMenuHint} open={config.menuBarCircle ?? true}>
                       <Toggle

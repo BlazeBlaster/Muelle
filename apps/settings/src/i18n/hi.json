@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "वह इमेज वर्गाकार नहीं है।",
   "menuBarIconBadSize": "वह इमेज 32 पिक्सेल से छोटी या 1024 से बड़ी है।",
   "menuBarIconSaveFailed": "इमेज सहेजी नहीं जा सकी।",
-  "menuBarIconAnimation": "आइकन और उसके मेन्यू का एनिमेशन",
-  "menuBarIconAnimationHint": "बंद होने पर, या Windows एनिमेशन प्रभाव बंद होने पर, वे तुरंत बदलते हैं।",
   "searchEnabled": "Muelle खोज",
   "searchEnabledHint": "ऐप, फ़ाइलें, सेटिंग्स और परिभाषाएँ खोजें और गणना करें। बंद होने पर मेन्यू बार का खोज बटन Windows Search खोलता है।",
   "searchShortcut": "शॉर्टकट",

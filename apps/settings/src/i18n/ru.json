@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "Изображение не квадратное.",
   "menuBarIconBadSize": "Изображение меньше 32 или больше 1024 пикселей.",
   "menuBarIconSaveFailed": "Не удалось сохранить изображение.",
-  "menuBarIconAnimation": "Анимировать значок и его меню",
-  "menuBarIconAnimationHint": "Если выключено или отключены эффекты анимации Windows, всё меняется мгновенно.",
   "searchEnabled": "Поиск Muelle",
   "searchEnabledHint": "Находит приложения, файлы, параметры и определения и считает. Если выключено, кнопка поиска на верхней панели открывает поиск Windows.",
   "searchShortcut": "Сочетание клавиш",

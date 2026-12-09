@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "该图片不是正方形。",
   "menuBarIconBadSize": "该图片小于 32 像素或大于 1024 像素。",
   "menuBarIconSaveFailed": "无法保存图片。",
-  "menuBarIconAnimation": "图标和菜单动画",
-  "menuBarIconAnimationHint": "关闭此项或 Windows 动画效果后，它们会立即切换。",
   "searchEnabled": "Muelle 搜索",
   "searchEnabledHint": "查找应用、文件、设置和释义，并进行计算。关闭后，菜单栏的搜索按钮会打开 Windows 搜索。",
   "searchShortcut": "快捷键",

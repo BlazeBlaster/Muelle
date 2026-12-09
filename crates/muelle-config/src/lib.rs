@@ -152,8 +152,6 @@ pub struct Config {
     pub menu_bar_icon: MenuBarIcon,
     /// Muelle's copy of the user's picture, for `MenuBarIcon::Custom`.
     pub menu_bar_icon_file: Option<String>,
-    /// The icon and its menu move as they open and close.
-    pub menu_bar_icon_animation: bool,
     /// The menu bar on every display, as macOS draws it, not only on the
     /// primary one. On by default; the other displays show the same bar,
     /// with the app name dimmed where that app is not.
@@ -712,7 +710,6 @@ impl Default for Config {
             menu_bar_circle_menu: true,
             menu_bar_icon: MenuBarIcon::Windows,
             menu_bar_icon_file: None,
-            menu_bar_icon_animation: true,
             accessory_battery: false,
             weather: true,
             dock_clock: false,
@@ -1052,7 +1049,7 @@ mod tests {
     fn menu_bar_extras_start_on_and_keep_saved_choices() -> Result<(), serde_json::Error> {
         let older: Config = serde_json::from_str("{}")?;
         assert!(older.menu_bar_circle);
-        assert!(older.menu_bar_circle_menu && older.menu_bar_icon_animation);
+        assert!(older.menu_bar_circle_menu);
         assert_eq!(older.menu_bar_icon, MenuBarIcon::Windows);
         let windows: Config = serde_json::from_str(r#"{"menuBarIcon":"windows"}"#)?;
         assert_eq!(windows.menu_bar_icon, MenuBarIcon::Windows);
@@ -1115,7 +1112,8 @@ mod tests {
             "notifications": true, "notificationPosition": "top-right",
             "notificationDuration": 5, "notificationDnd": true,
             "notificationBadges": false, "autoHide": false,
-            "notificationBounce": false, "showPreviewCloseButton": false
+            "notificationBounce": false, "showPreviewCloseButton": false,
+            "menuBarIconAnimation": false
         }))?;
         assert!(!old.smart_hide && !old.hides_automatically());
         let saved = serde_json::to_value(&old)?;
@@ -1123,6 +1121,7 @@ mod tests {
         assert!(saved.get("notificationBadges").is_none());
         assert!(saved.get("notificationBounce").is_none());
         assert!(saved.get("showPreviewCloseButton").is_none());
+        assert!(saved.get("menuBarIconAnimation").is_none());
         assert_eq!(saved.get("smartHide"), Some(&serde_json::json!(false)));
         Ok(())
     }

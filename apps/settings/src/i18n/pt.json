@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "Essa imagem não é quadrada.",
   "menuBarIconBadSize": "Essa imagem tem menos de 32 ou mais de 1024 pixels.",
   "menuBarIconSaveFailed": "Não foi possível salvar a imagem.",
-  "menuBarIconAnimation": "Animar o ícone e seu menu",
-  "menuBarIconAnimationHint": "Desativado, ou com os efeitos de animação do Windows desligados, eles mudam na hora.",
   "searchEnabled": "Pesquisa do Muelle",
   "searchEnabledHint": "Encontra apps, arquivos, configurações e definições, e faz cálculos. Desativada, o botão de pesquisa da barra de menus abre o Windows Search.",
   "searchShortcut": "Atalho",

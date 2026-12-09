@@ -376,7 +376,6 @@ impl App {
             circle: self.config.menu_bar_circle,
             circle_menu: self.config.menu_bar_circle_menu,
             icon: self.config.menu_bar_icon,
-            icon_animation: self.config.menu_bar_icon_animation,
         };
         if !self.config.menu_bar {
             self.menubar = None;

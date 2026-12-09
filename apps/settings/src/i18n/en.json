@@ -271,8 +271,6 @@
   "menuBarIconNotSquare": "That image is not square.",
   "menuBarIconBadSize": "That image is smaller than 32 or larger than 1024 pixels.",
   "menuBarIconSaveFailed": "The image could not be saved.",
-  "menuBarIconAnimation": "Animate the icon and its menu",
-  "menuBarIconAnimationHint": "Off, or with Windows animation effects off, they change at once.",
   "searchEnabled": "Muelle search",
   "searchEnabledHint": "Find apps, files, settings and definitions, and do calculations. Off, the menu bar's search button opens Windows Search.",
   "searchShortcut": "Shortcut",

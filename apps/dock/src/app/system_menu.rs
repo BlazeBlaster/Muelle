@@ -416,7 +416,7 @@ impl App {
             .menubar
             .as_mut()
             .and_then(|bar| bar.bar_at(button).system_menu_origin())
-            .filter(|_| self.config.menu_bar_icon_animation && system::animations_enabled());
+            .filter(|_| system::animations_enabled());
         self.menu_open = true;
         self.render()?;
         Ok(Some(Outside::SystemMenu(Request {

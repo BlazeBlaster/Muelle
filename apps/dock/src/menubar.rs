@@ -250,9 +250,6 @@ pub struct MenuBarWidgets {
     pub circle_menu: bool,
     /// What it looks like (`Config::menu_bar_icon`).
     pub icon: MenuBarIcon,
-    /// It moves as its menu opens and closes
-    /// (`Config::menu_bar_icon_animation`).
-    pub icon_animation: bool,
 }
 
 impl Default for MenuBarWidgets {
@@ -266,7 +263,6 @@ impl Default for MenuBarWidgets {
             circle: true,
             circle_menu: true,
             icon: MenuBarIcon::Ring,
-            icon_animation: true,
         }
     }
 }
