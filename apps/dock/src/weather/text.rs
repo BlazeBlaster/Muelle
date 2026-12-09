@@ -23,6 +23,7 @@ pub fn text(language: Language) -> &'static Text {
         Language::Hi => &HI,
         Language::Ar => &AR,
         Language::Bn => &BN,
+        Language::Ko => &KO,
         _ => &EN,
     }
 }
@@ -49,6 +50,30 @@ const EN: Text = Text {
     stale: "Earlier data",
     settings: "Location and weather…",
     disable: "Turn off weather",
+};
+const KO: Text = Text {
+    conditions: [
+        "맑음",
+        "구름 조금",
+        "흐림",
+        "안개",
+        "이슬비",
+        "비",
+        "어는 비",
+        "눈",
+        "소나기",
+        "뇌우",
+        "날씨 정보 없음",
+    ],
+    title: "날씨",
+    loading: "날씨 불러오는 중…",
+    location_needed: "위치 선택",
+    unavailable: "날씨 정보 없음",
+    current_location: "현재 위치",
+    saved_location: "저장된 위치",
+    stale: "이전 데이터",
+    settings: "위치 및 날씨 설정…",
+    disable: "날씨 끄기",
 };
 const ES: Text = Text {
     conditions: [

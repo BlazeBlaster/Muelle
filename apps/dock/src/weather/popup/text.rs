@@ -93,6 +93,16 @@ pub fn text(language: Language) -> Text {
             "বৃষ্টি",
             "অফলাইন",
         ],
+        Language::Ko => [
+            "시간대별",
+            "주간 예보",
+            "오늘",
+            "지금",
+            "체감",
+            "바람",
+            "강수",
+            "오프라인",
+        ],
         _ => [
             "Next hours",
             "Next days",
@@ -113,6 +123,7 @@ pub fn text(language: Language) -> Text {
         Language::Hi => "प्रति घंटा",
         Language::Ar => "كل ساعة",
         Language::Bn => "প্রতি ঘণ্টা",
+        Language::Ko => "시간별",
         _ => "Hourly",
     };
     Text {
