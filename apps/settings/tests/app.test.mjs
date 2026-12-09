@@ -509,7 +509,7 @@ test("menu bar extras start on and each saves only its own choice", async () => 
   } finally { unmount(); }
 });
 
-test("the menu bar icon starts as the ring and a refused picture says why without saving", async () => {
+test("the menu bar icon starts as Windows and a refused picture says why without saving", async () => {
   const native = { icon: "C:\\kept\\icon-1.png" };
   const view = fixture("menubar", {}, async () => {}, native);
   const unmount = await view.mount();
@@ -519,7 +519,7 @@ test("the menu bar icon starts as the ring and a refused picture says why withou
     // The clock has a button of the same name above it.
     const choose = () => [...elements(view.body())].filter((node) => node.type === "button"
       && node.props.children === texts.en.menuBarIconChoose).at(-1).props.onClick();
-    assert.equal(style().props.value, "ring");
+    assert.equal(style().props.value, "windows");
     assert.deepEqual(style().props.options.map((option) => option.value), ["ring", "windows", "custom"]);
     const rules = () => renderToStaticMarkup(view.body());
     assert.ok(rules().includes("up to 1 MB"), "the size and format rules are shown");

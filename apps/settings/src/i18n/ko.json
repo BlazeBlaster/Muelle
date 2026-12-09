@@ -60,6 +60,8 @@
   "genieOffAction": "Windows 설정 열기",
   "showMinimized": "최소화된 창 표시",
   "showMinimizedHint": "앱 아이콘과 별도로 축소판으로 표시합니다.",
+  "clickShowsWindows": "클릭 시 창 목록 표시",
+  "clickShowsWindowsHint": "앱에 창이 여러 개일 때 적용됩니다. 끄면 클릭 시 마지막으로 사용한 창을 가져오고, 앱이 이미 앞에 있으면 macOS처럼 창 사이를 전환합니다.",
   "showOtherWorkspaces": "다른 가상 데스크톱",
   "showOtherWorkspacesHint": "Windows 가상 데스크톱 및 호환 작업 공간을 포함합니다.",
   "windowPreviews": "마우스 오버 시 창 미리 보기",
