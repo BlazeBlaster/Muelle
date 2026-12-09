@@ -60,6 +60,8 @@
   "genieOffAction": "Paramètres Windows",
   "showMinimized": "Afficher les fenêtres réduites",
   "showMinimizedHint": "Des miniatures séparées des icônes des apps.",
+  "clickShowsWindows": "Le clic affiche les fenêtres",
+  "clickShowsWindowsHint": "Quand l'app a plusieurs fenêtres. Désactivé, le clic ramène la dernière utilisée et, si l'app est déjà au premier plan, passe de l'une à l'autre, comme sur macOS.",
   "showOtherWorkspaces": "Autres bureaux virtuels",
   "showOtherWorkspacesHint": "Inclut les bureaux virtuels Windows et les espaces compatibles.",
   "windowPreviews": "Aperçus des fenêtres au survol",

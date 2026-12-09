@@ -60,6 +60,8 @@
   "genieOffAction": "Abrir ajustes do Windows",
   "showMinimized": "Mostrar janelas minimizadas",
   "showMinimizedHint": "Miniaturas separadas dos ícones dos aplicativos.",
+  "clickShowsWindows": "Clique mostra as janelas",
+  "clickShowsWindowsHint": "Quando o app tem várias janelas. Desligado, o clique traz de volta a última que você usou e, com o app já na frente, alterna entre elas, como no macOS.",
   "showOtherWorkspaces": "Outras áreas de trabalho virtuais",
   "showOtherWorkspacesHint": "Inclui áreas de trabalho virtuais do Windows e espaços compatíveis.",
   "windowPreviews": "Pré-visualizações ao passar o ponteiro",

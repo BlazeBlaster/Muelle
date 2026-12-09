@@ -609,6 +609,21 @@ test("other workspaces are opt-in and save without changing other window prefere
   } finally { unmount(); }
 });
 
+test("click shows the windows by default and saves the macOS choice", async () => {
+  const view = fixture("windows", { clickShowsWindows: undefined });
+  const checked = () => [...elements(view.body())].find((node) =>
+    node.props.label === texts.en.clickShowsWindows && "checked" in node.props).props.checked;
+  const unmount = await view.mount();
+  try {
+    assert.equal(checked(), true);
+    view.change(texts.en.clickShowsWindows, false);
+    view.fire(32);
+    await settle();
+    assert.equal(checked(), false);
+    assert.deepEqual(view.calls, [{ clickShowsWindows: false }]);
+  } finally { unmount(); }
+});
+
 test("one choice of three pictures preserves legacy modes and saves exclusive choices atomically", async () => {
   const modes = [
     [false, false, "visible"], [true, false, "automatic"],

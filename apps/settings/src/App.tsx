@@ -786,6 +786,13 @@ export function App() {
                 />
               </Card>
               <Card>
+                <Row label={t.clickShowsWindows} hint={t.clickShowsWindowsHint}>
+                  <Toggle
+                    label={t.clickShowsWindows}
+                    checked={config.clickShowsWindows ?? true}
+                    onChange={(clickShowsWindows) => update({ clickShowsWindows })}
+                  />
+                </Row>
                 <Row label={t.showOtherWorkspaces} hint={t.showOtherWorkspacesHint}>
                   <Toggle
                     label={t.showOtherWorkspaces}

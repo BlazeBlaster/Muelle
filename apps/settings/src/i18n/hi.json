@@ -60,6 +60,8 @@
   "genieOffAction": "Windows सेटिंग्स खोलें",
   "showMinimized": "छोटी की गई विंडो दिखाएँ",
   "showMinimizedHint": "ऐप आइकन से अलग थंबनेल।",
+  "clickShowsWindows": "क्लिक करने पर विंडो दिखें",
+  "clickShowsWindowsHint": "जब ऐप में कई विंडो हों। बंद होने पर, क्लिक आपकी पिछली इस्तेमाल की गई विंडो वापस लाता है, और ऐप सामने हो तो विंडो के बीच बारी-बारी से बदलता है, जैसे macOS में।",
   "showOtherWorkspaces": "अन्य वर्चुअल डेस्कटॉप",
   "showOtherWorkspacesHint": "Windows वर्चुअल डेस्कटॉप और संगत कार्यस्थान शामिल करें।",
   "windowPreviews": "होवर पर विंडो पूर्वावलोकन",
