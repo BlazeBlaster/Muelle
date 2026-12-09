@@ -50,6 +50,17 @@ pub(super) fn group_is_foreground(windows: &[isize], foreground: isize) -> bool 
     }
 }
 
+/// The window a click on the app in front brings forward instead of
+/// minimizing it: with clicks that do not show the picker (macOS-like) and
+/// several windows, the one at the back of `windows` (ordered front to back).
+/// `None` keeps the minimize toggle.
+pub(super) fn cycle_target(windows: &[isize], click_shows_windows: bool) -> Option<isize> {
+    if click_shows_windows || windows.len() < 2 {
+        return None;
+    }
+    windows.last().copied()
+}
+
 impl App {
     pub(super) fn on_mouse_move(&mut self) -> Result<()> {
         // A player or browser can enter full screen without changing focus.
@@ -409,7 +420,12 @@ impl App {
         {
             None
         } else if group_is_foreground(&windows, tracker::foreground_window()) {
-            Some(Outside::Minimize(windows))
+            match cycle_target(&windows, self.config.click_shows_windows) {
+                // Windows are ordered front to back, so raising the one at the
+                // back walks through all of them, one click at a time.
+                Some(back) => self.activating(vec![back]),
+                None => Some(Outside::Minimize(windows)),
+            }
         } else {
             self.activating(windows)
         }
@@ -418,7 +434,7 @@ impl App {
 
 #[cfg(test)]
 mod activation_tests {
-    use super::group_is_foreground;
+    use super::{cycle_target, group_is_foreground};
     use windows::{
         Win32::{
             Foundation::HWND,
@@ -430,6 +446,16 @@ mod activation_tests {
         },
         core::w,
     };
+
+    #[test]
+    fn clicks_on_the_app_in_front_cycle_its_windows_only_without_the_picker() {
+        // Front to back: the window at the back comes forward next.
+        assert_eq!(cycle_target(&[1, 2, 3], false), Some(3));
+        assert_eq!(cycle_target(&[3, 1, 2], false), Some(2));
+        // One window, or the picker on: the click minimizes as before.
+        assert_eq!(cycle_target(&[1], false), None);
+        assert_eq!(cycle_target(&[1, 2], true), None);
+    }
 
     struct Window(HWND);
     impl Window {

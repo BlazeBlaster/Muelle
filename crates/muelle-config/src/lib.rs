@@ -104,7 +104,8 @@ pub struct Config {
     pub window_previews: WindowPreviews,
     /// A click on an app with several windows shows them to pick from, as on
     /// the Windows taskbar. Off, the click brings the app forward with its
-    /// most recently used window in front, as on macOS.
+    /// most recently used window in front, as on macOS, and a click on the app
+    /// already in front switches to its next window instead of minimizing it.
     pub click_shows_windows: bool,
     /// An app's right-click menu starts with its jump list (pinned and recent
     /// items, tasks), as on the Windows taskbar. Off, the menu has only the

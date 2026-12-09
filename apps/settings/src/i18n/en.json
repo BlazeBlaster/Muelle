@@ -61,7 +61,7 @@
   "showMinimized": "Show minimized windows",
   "showMinimizedHint": "Thumbnails separate from app icons.",
   "clickShowsWindows": "Click shows the windows",
-  "clickShowsWindowsHint": "When an app has several windows. Off, the click brings back the last one you used, as on macOS.",
+  "clickShowsWindowsHint": "When an app has several windows. Off, the click brings back the last one you used, and with the app in front it switches between them, as on macOS.",
   "showOtherWorkspaces": "Other virtual desktops",
   "showOtherWorkspacesHint": "Includes Windows virtual desktops and compatible workspaces.",
   "windowPreviews": "Window previews on hover",
