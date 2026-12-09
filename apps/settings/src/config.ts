@@ -10,7 +10,8 @@ export type Language =
   | "ar"
   | "bn"
   | "pt"
-  | "ru";
+  | "ru"
+  | "ko";
 export type IslandStyle = "notch" | "bubble";
 export type GenieSpeed = "normal" | "fast" | "faster";
 /** Which apps open their window previews while hovered. */

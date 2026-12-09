@@ -396,6 +396,7 @@ pub enum Language {
     Bn,
     Pt,
     Ru,
+    Ko,
     /// Follow the Windows display language. Also what a language added by a
     /// newer version reads as, so the file stays valid for older versions
     /// (serde requires this fallback to be the last variant).
@@ -1497,6 +1498,7 @@ mod tests {
             ("bn", Language::Bn),
             ("pt", Language::Pt),
             ("ru", Language::Ru),
+            ("ko", Language::Ko),
         ] {
             let value = serde_json::json!({"language": code, "iconSize": 56});
             let config: Config = serde_json::from_value(value)?;
