@@ -1504,7 +1504,9 @@ impl Gfx {
         })
     }
 
-    /// Battery outline filled to `percent`, green while charging, orange on saver.
+    /// Battery outline filled to `percent`, matching Windows 11 status colors:
+    /// green while charging, red when critically low (<= 6%), orange on energy
+    /// saver, and the bar ink otherwise.
     pub fn battery_brush(
         &self,
         percent: u8,
@@ -1518,15 +1520,7 @@ impl Gfx {
             let stroke = (1.0 * scale).max(1.0);
             let cap = 2.0 * scale;
             let body_right = width - cap - stroke;
-            let level = if charging {
-                rgb(0.20, 0.78, 0.35, 1.0)
-            } else if saver {
-                rgb(0.98, 0.60, 0.0, 1.0)
-            } else if percent <= 20 {
-                rgb(1.0, 0.27, 0.23, 1.0)
-            } else {
-                ink.color()
-            };
+            let level = battery_fill_color(percent, charging, saver, ink);
             // SAFETY: The brushes live for the drawing calls.
             unsafe {
                 let outline = dc.CreateSolidColorBrush(&ink.faded(), None)?;
@@ -1685,8 +1679,64 @@ fn icon_font() -> windows::core::PCWSTR {
     }
 }
 
+const BATTERY_CRITICAL_PERCENT: u8 = 6;
+const BATTERY_CHARGING_COLOR: D2D1_COLOR_F = rgb(0.20, 0.78, 0.35, 1.0);
+const BATTERY_CRITICAL_COLOR: D2D1_COLOR_F = rgb(1.0, 0.27, 0.23, 1.0);
+const BATTERY_SAVER_COLOR: D2D1_COLOR_F = rgb(0.98, 0.60, 0.0, 1.0);
+
+fn battery_fill_color(percent: u8, charging: bool, saver: bool, ink: Ink) -> D2D1_COLOR_F {
+    if charging {
+        BATTERY_CHARGING_COLOR
+    } else if percent <= BATTERY_CRITICAL_PERCENT {
+        BATTERY_CRITICAL_COLOR
+    } else if saver {
+        BATTERY_SAVER_COLOR
+    } else {
+        ink.color()
+    }
+}
+
 const fn rgb(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a }
+}
+
+#[cfg(test)]
+mod battery_color_tests {
+    use super::*;
+
+    #[test]
+    fn battery_color_follows_windows_11_priority_and_thresholds() {
+        for percent in [0, 5, 6, 7, 20, 100] {
+            for saver in [false, true] {
+                assert_eq!(
+                    battery_fill_color(percent, true, saver, Ink::Light),
+                    BATTERY_CHARGING_COLOR
+                );
+            }
+        }
+        for percent in [0, 1, 5, 6] {
+            for saver in [false, true] {
+                assert_eq!(
+                    battery_fill_color(percent, false, saver, Ink::Light),
+                    BATTERY_CRITICAL_COLOR
+                );
+            }
+        }
+        for percent in [7, 15, 20, 30, 80, 100] {
+            assert_eq!(
+                battery_fill_color(percent, false, true, Ink::Light),
+                BATTERY_SAVER_COLOR
+            );
+            assert_eq!(
+                battery_fill_color(percent, false, false, Ink::Light),
+                Ink::Light.color()
+            );
+            assert_eq!(
+                battery_fill_color(percent, false, false, Ink::Dark),
+                Ink::Dark.color()
+            );
+        }
+    }
 }
 
 #[cfg(test)]

@@ -29,15 +29,17 @@ use windows::{
                 SHOpenFolderAndSelectItems, SHParseDisplayName, ShellExecuteExW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GA_ROOT, GWL_EXSTYLE, GetAncestor,
-                GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowLongW,
-                GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
-                LWA_ALPHA, PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_HIDE, SW_MINIMIZE,
-                SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE,
-                SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
+                ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GA_ROOT, GUI_INMENUMODE,
+                GUI_POPUPMENUMODE, GUITHREADINFO, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+                GetForegroundWindow, GetGUIThreadInfo, GetShellWindow, GetWindowLongPtrW,
+                GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+                IsWindowVisible, LWA_ALPHA, PostMessageW, SC_TASKLIST, SMTO_ABORTIFHUNG, SW_HIDE,
+                SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+                SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
                 SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
-                ShowWindowAsync, SwitchToThisWindow, WM_CLOSE, WM_NULL, WM_SYSCOMMAND,
-                WS_EX_LAYERED, WS_EX_TOPMOST,
+                ShowWindowAsync, SwitchToThisWindow, WM_CLOSE, WM_NULL, WM_SYSCOMMAND, WS_CAPTION,
+                WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+                WS_POPUP,
             },
         },
     },
@@ -533,6 +535,7 @@ pub fn follow_hidden_icons(window: HWND) {
         keep_under(window, unpack(HELD_ANCHOR.load(Ordering::Relaxed)));
     } else {
         HELD_FLYOUT.store(0, Ordering::Relaxed);
+        FLYOUT_FOCUSED.store(false, Ordering::Relaxed);
     }
 }
 
@@ -545,6 +548,12 @@ pub fn hide_hidden_icons_tooltip(window: HWND) {
         || !OPENING_HIDDEN_ICONS.load(Ordering::Relaxed)
         || crate::tracker::class_name(window) != "Xaml_WindowedPopupClass"
     {
+        return;
+    }
+    // Interactive Windows 11 XAML context menus share `Xaml_WindowedPopupClass`
+    // with hover tooltips; only click-through tooltips carry `WS_EX_TRANSPARENT`.
+    // SAFETY: Read-only window style query.
+    if unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } & WS_EX_TRANSPARENT.0 as isize == 0 {
         return;
     }
     let process = |window: HWND| {
@@ -562,9 +571,103 @@ pub fn hide_hidden_icons_tooltip(window: HWND) {
     }
 }
 
+struct ForegroundContext<'a> {
+    class: &'a str,
+    visible: bool,
+    in_menu: bool,
+    style: u32,
+    ex_style: u32,
+    is_shell_desktop: bool,
+    covers_monitor: bool,
+}
+
+/// Whether the new foreground window belongs to a tray icon's context menu
+/// (an active Win32 menu loop, a hidden tray owner window, an Explorer XAML
+/// popup, or a custom popup/toolwindow menu) rather than the desktop or a
+/// normal app taking focus away from the hidden-icons flyout.
+fn is_tray_context_foreground(ctx: &ForegroundContext<'_>) -> bool {
+    if ctx.is_shell_desktop || matches!(ctx.class, "Progman" | "WorkerW" | "CabinetWClass") {
+        return false;
+    }
+    if ctx.in_menu {
+        return true;
+    }
+    if matches!(
+        ctx.class,
+        "#32768"
+            | "Xaml_WindowedPopupClass"
+            | "Shell_TrayWnd"
+            | "Shell_SecondaryTrayWnd"
+            | "TopLevelWindowForOverflowXamlIsland"
+            | "NotifyIconOverflowWindow"
+    ) {
+        return true;
+    }
+    if !ctx.visible {
+        return true;
+    }
+    let tool = ctx.ex_style & WS_EX_TOOLWINDOW.0 != 0;
+    let app = ctx.ex_style & WS_EX_APPWINDOW.0 != 0;
+    let popup_without_caption =
+        ctx.style & WS_POPUP.0 != 0 && ctx.style & WS_CAPTION.0 == 0 && !app && !ctx.covers_monitor;
+    tool || popup_without_caption
+}
+
+fn foreground_is_tray_context(front: HWND) -> bool {
+    if front.0.is_null() {
+        return true;
+    }
+    let class = crate::tracker::class_name(front);
+    // SAFETY: Read-only Win32 queries on a live or transiently destroyed HWND.
+    let (visible, in_menu, style, ex_style, is_shell_desktop, covers_monitor) = unsafe {
+        let visible = IsWindowVisible(front).as_bool();
+        let thread = GetWindowThreadProcessId(front, None);
+        let mut gui = GUITHREADINFO {
+            cbSize: size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        let in_menu = thread != 0
+            && GetGUIThreadInfo(thread, &mut gui).is_ok()
+            && (gui.flags.0 & (GUI_INMENUMODE.0 | GUI_POPUPMENUMODE.0) != 0);
+        let style = GetWindowLongW(front, GWL_STYLE) as u32;
+        let ex_style = GetWindowLongW(front, GWL_EXSTYLE) as u32;
+        let is_shell_desktop = front == GetShellWindow();
+        let mut rect = RECT::default();
+        let covers_monitor = visible
+            && GetWindowRect(front, &mut rect).is_ok()
+            && crate::system::window_screen(front.0 as isize).is_some_and(|screen| {
+                rect.left <= screen.left
+                    && rect.top <= screen.top
+                    && rect.right >= screen.right
+                    && rect.bottom >= screen.bottom
+            });
+        (
+            visible,
+            in_menu,
+            style,
+            ex_style,
+            is_shell_desktop,
+            covers_monitor,
+        )
+    };
+    is_tray_context_foreground(&ForegroundContext {
+        class: &class,
+        visible,
+        in_menu,
+        style,
+        ex_style,
+        is_shell_desktop,
+        covers_monitor,
+    })
+}
+
 /// Call when another window comes to the front. The flyout closes when it
 /// loses the focus, sliding down towards where the taskbar would be, away
 /// from the menu bar it hangs from: it goes at once instead.
+///
+/// Right-clicking an icon inside the flyout gives foreground focus to that
+/// app's hidden tray owner or context menu while the flyout stays open: leave
+/// the flyout visible and keep focus armed so its real dismissal still veils.
 pub fn hidden_icons_lost_focus() {
     let held = HELD_FLYOUT.load(Ordering::Relaxed);
     if held == 0 {
@@ -576,6 +679,9 @@ pub fn hidden_icons_lost_focus() {
     let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) };
     if front.0 as isize == held {
         FLYOUT_FOCUSED.store(true, Ordering::Relaxed);
+        return;
+    }
+    if foreground_is_tray_context(front) {
         return;
     }
     // While it opens, the taskbar still has the focus it gave the flyout.
@@ -644,6 +750,16 @@ static OPENING_HIDDEN_ICONS: AtomicBool = AtomicBool::new(false);
 #[must_use]
 pub fn opening_hidden_icons() -> bool {
     OPENING_HIDDEN_ICONS.load(Ordering::Relaxed)
+}
+
+/// Whether the hidden-icons flyout opened from the menu bar is currently
+/// visible on screen. While it is open, transient focus on `Shell_TrayWnd`
+/// (e.g. from Explorer's own tray context menu) must not be stolen away.
+#[must_use]
+pub fn hidden_icons_open() -> bool {
+    let held = HWND(HELD_FLYOUT.load(Ordering::Relaxed) as *mut _);
+    // SAFETY: Read-only check of a window that may be gone.
+    !held.0.is_null() && unsafe { IsWindowVisible(held) }.as_bool() && is_overflow(held)
 }
 
 /// Gives the focus to the first of `windows` (front to back) that is on
@@ -1289,5 +1405,98 @@ mod tests {
             0
         );
         Ok(())
+    }
+
+    #[test]
+    fn tray_context_menus_keep_hidden_icons_flyout_open_while_apps_and_desktop_close_it() {
+        let app_window = ForegroundContext {
+            class: "ApplicationFrameWindow",
+            visible: true,
+            in_menu: false,
+            style: WS_CAPTION.0,
+            ex_style: 0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        };
+        // Right-click menu cases: must keep the overflow flyout visible.
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "HiddenTrayOwner",
+            visible: false,
+            in_menu: true,
+            style: 0,
+            ex_style: 0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "HiddenTrayOwner",
+            visible: false,
+            in_menu: false,
+            style: 0,
+            ex_style: 0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "Xaml_WindowedPopupClass",
+            visible: true,
+            in_menu: false,
+            style: WS_POPUP.0,
+            ex_style: 0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "#32768",
+            visible: true,
+            in_menu: true,
+            style: WS_POPUP.0,
+            ex_style: WS_EX_TOOLWINDOW.0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "Shell_TrayWnd",
+            visible: true,
+            in_menu: false,
+            style: WS_POPUP.0,
+            ex_style: WS_EX_TOOLWINDOW.0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+        assert!(is_tray_context_foreground(&ForegroundContext {
+            class: "Chrome_WidgetWin_2",
+            visible: true,
+            in_menu: false,
+            style: WS_POPUP.0,
+            ex_style: WS_EX_TOOLWINDOW.0,
+            is_shell_desktop: false,
+            covers_monitor: false,
+        }));
+
+        // Genuine dismissal cases: desktop, normal apps, File Explorer, borderless fullscreen.
+        assert!(!is_tray_context_foreground(&app_window));
+        assert!(!is_tray_context_foreground(&ForegroundContext {
+            class: "Progman",
+            is_shell_desktop: true,
+            ..app_window
+        }));
+        assert!(!is_tray_context_foreground(&ForegroundContext {
+            class: "WorkerW",
+            ..app_window
+        }));
+        assert!(!is_tray_context_foreground(&ForegroundContext {
+            class: "CabinetWClass",
+            ..app_window
+        }));
+        assert!(!is_tray_context_foreground(&ForegroundContext {
+            class: "FullscreenGame",
+            visible: true,
+            in_menu: false,
+            style: WS_POPUP.0,
+            ex_style: 0,
+            is_shell_desktop: false,
+            covers_monitor: true,
+        }));
     }
 }
