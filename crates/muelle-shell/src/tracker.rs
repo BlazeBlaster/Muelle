@@ -4,7 +4,10 @@
 //! and display name: the lowercase executable path or, for packaged (Store) apps
 //! and web apps that Windows lists on their own, `shell:AppsFolder\<AppUserModelID>`.
 
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 use windows::{
     Win32::{
@@ -71,6 +74,9 @@ pub fn normalize_id(id: &str) -> String {
 #[derive(Debug, Default)]
 pub struct WindowTracker {
     app_ids: HashMap<isize, String>,
+    /// Native dialogs owned by disposable child copies of our own executable
+    /// (such as `--shell-worker` for emptying the Recycle Bin, issue #170).
+    ignored_helpers: HashSet<isize>,
 }
 
 impl WindowTracker {
@@ -113,20 +119,35 @@ impl WindowTracker {
             let _ = EnumWindows(Some(collect), LPARAM(&raw mut all as isize));
         }
 
-        let windows: Vec<TrackedWindow> = all
+        let candidates: Vec<HWND> = all
             .into_iter()
             .filter(|&hwnd| is_app_window(hwnd, show_other_workspaces))
+            .collect();
+
+        let windows: Vec<TrackedWindow> = candidates
+            .iter()
+            .copied()
             .filter_map(|hwnd| {
                 let key = hwnd.0 as isize;
+                if self.ignored_helpers.contains(&key) {
+                    return None;
+                }
                 let app_id = match self.app_ids.get(&key) {
                     Some(id) => id.clone(),
-                    // The newly created UWP app has not declared an identifier
-                    // yet; do not cache it so the lookup can be retried.
-                    None => {
-                        let id = app_id(hwnd)?;
-                        self.app_ids.insert(key, id.clone());
-                        id
-                    }
+                    // A newly created UWP app may not have declared an
+                    // identifier yet (`Pending`): do not cache it so the
+                    // lookup can be retried.
+                    None => match resolve_app_id(hwnd) {
+                        ResolvedApp::Id(id) => {
+                            self.app_ids.insert(key, id.clone());
+                            id
+                        }
+                        ResolvedApp::OwnHelper => {
+                            self.ignored_helpers.insert(key);
+                            return None;
+                        }
+                        ResolvedApp::Pending => return None,
+                    },
                 };
                 Some(TrackedWindow {
                     hwnd: key,
@@ -139,6 +160,11 @@ impl WindowTracker {
         // Remove closed windows because Windows reuses their handles.
         self.app_ids
             .retain(|hwnd, _| windows.iter().any(|window| window.hwnd == *hwnd));
+        self.ignored_helpers.retain(|hwnd| {
+            candidates
+                .iter()
+                .any(|candidate| candidate.0 as isize == *hwnd)
+        });
         windows
     }
 }
@@ -824,9 +850,29 @@ fn is_app_window(hwnd: HWND, show_other_workspaces: bool) -> bool {
     }
 }
 
-fn app_id(hwnd: HWND) -> Option<String> {
+enum ResolvedApp {
+    Id(String),
+    OwnHelper,
+    Pending,
+}
+
+fn own_executable() -> Option<&'static str> {
+    static OWN: OnceLock<Option<String>> = OnceLock::new();
+    // SAFETY: `GetCurrentProcessId` has no preconditions.
+    OWN.get_or_init(|| process_image(unsafe { GetCurrentProcessId() }))
+        .as_deref()
+}
+
+fn is_own_executable(image: &str, own: Option<&str>) -> bool {
+    own.is_some_and(|own| image.eq_ignore_ascii_case(own))
+}
+
+fn resolve_app_id(hwnd: HWND) -> ResolvedApp {
     if class_name(hwnd) == FRAME_HOST_CLASS {
-        return window_aumid(hwnd).map(|aumid| format!("{APPS_FOLDER}{aumid}"));
+        return match window_aumid(hwnd) {
+            Some(aumid) => ResolvedApp::Id(format!("{APPS_FOLDER}{aumid}")),
+            None => ResolvedApp::Pending,
+        };
     }
 
     // SAFETY: The process handle is closed before leaving the block, and the
@@ -834,35 +880,52 @@ fn app_id(hwnd: HWND) -> Option<String> {
     unsafe {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return ResolvedApp::Pending;
+        };
 
         let mut buffer = [0u16; 1024];
         let mut len = buffer.len() as u32;
-        let id = if GetApplicationUserModelId(process, &mut len, Some(PWSTR(buffer.as_mut_ptr())))
-            .is_ok()
+        let image = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut len,
+        )
+        .ok()
+        .map(|()| String::from_utf16_lossy(&buffer[..len as usize]));
+
+        // Disposable helper instances of the dock itself (e.g. `--shell-worker`
+        // running native Recycle Bin / file operation dialogs, issue #170) must
+        // not spawn a "Muelle" app icon in the Dock.
+        if image
+            .as_deref()
+            .is_some_and(|path| is_own_executable(path, own_executable()))
         {
-            // `len` includes the null terminator.
-            let aumid = String::from_utf16_lossy(&buffer[..len.saturating_sub(1) as usize]);
-            Some(format!("{APPS_FOLDER}{aumid}"))
-        } else {
-            len = buffer.len() as u32;
-            QueryFullProcessImageNameW(
-                process,
-                PROCESS_NAME_WIN32,
-                PWSTR(buffer.as_mut_ptr()),
-                &mut len,
-            )
-            .ok()
-            .map(|()| {
-                let image = String::from_utf16_lossy(&buffer[..len as usize]);
+            let _ = CloseHandle(process);
+            return ResolvedApp::OwnHelper;
+        }
+
+        len = buffer.len() as u32;
+        let resolved =
+            if GetApplicationUserModelId(process, &mut len, Some(PWSTR(buffer.as_mut_ptr())))
+                .is_ok()
+            {
+                // `len` includes the null terminator.
+                let aumid = String::from_utf16_lossy(&buffer[..len.saturating_sub(1) as usize]);
+                ResolvedApp::Id(format!("{APPS_FOLDER}{aumid}"))
+            } else if let Some(image) = image {
                 // A Control Panel item rundll32.exe runs is its own app.
-                crate::control_panel::window_identity(process, &image)
-                    .or_else(|| desktop_window_identity(hwnd, &image))
-                    .unwrap_or_else(|| normalize_id(&image))
-            })
-        };
+                ResolvedApp::Id(
+                    crate::control_panel::window_identity(process, &image)
+                        .or_else(|| desktop_window_identity(hwnd, &image))
+                        .unwrap_or_else(|| normalize_id(&image)),
+                )
+            } else {
+                ResolvedApp::Pending
+            };
         let _ = CloseHandle(process);
-        id
+        resolved
     }
 }
 
@@ -1443,5 +1506,23 @@ mod tests {
     fn normalize_id_should_keep_packaged_app_ids_untouched() {
         let id = "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
         assert_eq!(normalize_id(id), id);
+    }
+
+    #[test]
+    fn own_executable_matches_shell_workers_but_not_settings() {
+        let own = Some(r"C:\Program Files\Muelle\muelle.exe");
+        assert!(is_own_executable(
+            r"c:\program files\muelle\MUELLE.EXE",
+            own
+        ));
+        assert!(!is_own_executable(
+            r"C:\Program Files\Muelle\muelle-settings.exe",
+            own
+        ));
+        assert!(!is_own_executable(r"C:\Windows\explorer.exe", own));
+        assert!(!is_own_executable(
+            r"C:\Program Files\Muelle\muelle.exe",
+            None
+        ));
     }
 }
