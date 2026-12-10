@@ -6,6 +6,23 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- Native glass backdrop blur on Windows 10 (version 1903 and later) for the
+  dock, menu bar, popups and search window, using Windows' host backdrop
+  composition when transparency effects are on and falling back cleanly to
+  solid panels when off or under Battery Saver.
+
+### Español
+
+- Cristal translúcido nativo en Windows 10 (versión 1903 y posteriores) para el
+  dock, la barra superior, los paneles emergentes y la ventana de búsqueda,
+  usando la composición de fondo del sistema cuando los efectos de
+  transparencia están activos y volviendo a paneles sólidos cuando se
+  desactivan o con el ahorro de batería.
+
 ## [0.1.35]
 
 ### English

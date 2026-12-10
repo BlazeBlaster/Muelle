@@ -16,7 +16,7 @@ use muelle_shell::{
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
-        Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmFlush, DwmSetWindowAttribute},
+        Graphics::Dwm::DwmFlush,
         System::{
             Console::{CTRL_C_EVENT, SetConsoleCtrlHandler},
             LibraryLoader::GetModuleHandleW,
@@ -189,16 +189,11 @@ pub fn run() -> Result<()> {
         let visual = create(WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
         let input = create(WINDOW_EX_STYLE::default())?;
 
-        // Without this, the system backdrop brush appears black. Windows 10
-        // does not know the attribute; the dock then draws solid glass
-        // (`system::transparency_enabled`), so the error is not fatal.
-        let enable = BOOL::from(true);
-        let _ = DwmSetWindowAttribute(
-            visual,
-            DWMWA_USE_HOSTBACKDROPBRUSH,
-            (&raw const enable).cast(),
-            size_of::<BOOL>() as u32,
-        );
+        // Without this, the system backdrop brush appears black. Windows 11
+        // uses `DWMWA_USE_HOSTBACKDROPBRUSH`; Windows 10 (1903+) uses
+        // `SetWindowCompositionAttribute`. Failures fall back to solid glass
+        // via `system::transparency_enabled`, so the return value is ignored.
+        let _ = muelle_shell::system::enable_host_backdrop(visual.0 as isize);
 
         let target = gfx
             .compositor

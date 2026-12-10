@@ -18,7 +18,6 @@ use windows::{
     UI::Composition::Desktop::DesktopWindowTarget,
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::{
             Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent},
@@ -31,7 +30,7 @@ use windows::{
             },
         },
     },
-    core::{BOOL, Interface, w},
+    core::{Interface, w},
 };
 
 use crate::scene::{Frame, Scene, SceneInput, SlotContent, Theme};
@@ -100,13 +99,7 @@ impl DockMirror {
                 Some(instance.into()),
                 None,
             )?;
-            let enable = BOOL::from(true);
-            let _ = DwmSetWindowAttribute(
-                visual,
-                DWMWA_USE_HOSTBACKDROPBRUSH,
-                (&raw const enable).cast(),
-                size_of::<BOOL>() as u32,
-            );
+            let _ = system::enable_host_backdrop(visual.0 as isize);
             let input = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 MIRROR_CLASS,

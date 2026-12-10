@@ -12,8 +12,7 @@ use muelle_shell::search_link;
 use muelle_shell::system::{accent_color, transparency_enabled, uses_light_theme};
 use windows::Win32::Foundation::{HANDLE, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
-    DWMWA_BORDER_COLOR, DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_WINDOW_CORNER_PREFERENCE,
-    DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+    DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
@@ -43,7 +42,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEWHEEL, WM_PAINT, WM_SYSCHAR, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW,
     WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
-use windows::core::{BOOL, Error, Result, w};
+use windows::core::{Error, Result, w};
 
 use crate::contents;
 use crate::dictionary::{self, Definition, Dictionary};
@@ -203,6 +202,7 @@ struct App {
 
     scale: f32,
     look: Look,
+    host_backdrop: bool,
     caret_visible: bool,
     last_mouse: (i32, i32),
     typing: Typing,
@@ -314,6 +314,7 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
     let look = look(&config, appearance);
     let registered = hotkey::register(window, config.shortcut());
     let history_path = config_path.with_file_name("search-history.tsv");
+    let host_backdrop = init_window_style(window);
     let mut app = App {
         window,
         index_options: index::Options::new(&config),
@@ -359,12 +360,13 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
         hotkey: registered,
         scale: 1.0,
         look,
+        host_backdrop,
         caret_visible: true,
         last_mouse: (0, 0),
         typing: Typing::default(),
     };
     app.rebuild_index(true);
-    app.look.translucent = style_window(window, app.look);
+    app.look.translucent = app.host_backdrop && app.look.translucent;
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     rest_later(window);
     Ok(())
@@ -401,9 +403,9 @@ fn look(config: &SearchConfig, appearance: Appearance) -> Look {
     }
 }
 
-/// Leaves the window's shape to the renderer and, for glass, lets it show the
-/// blurred desktop. Returns whether it can (it needs Windows 11).
-fn style_window(window: HWND, look: Look) -> bool {
+/// Leaves the window's shape to the renderer and enables host backdrop once
+/// at window creation. Returns whether the OS accepted host backdrop.
+fn init_window_style(window: HWND) -> bool {
     unsafe fn set<T>(
         window: HWND,
         attribute: windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE,
@@ -426,8 +428,20 @@ fn style_window(window: HWND, look: Look) -> bool {
         set(window, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND);
         // DWMWA_COLOR_NONE
         set(window, DWMWA_BORDER_COLOR, 0xffff_fffe_u32);
-        set(window, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true)) && look.translucent
     }
+    muelle_shell::system::enable_host_backdrop(window.0 as isize)
+}
+
+/// Refreshes window backdrop opt-in on Windows 11 when showing or restyling
+/// the search window; on Windows 10 it reuses the initial `host_backdrop`
+/// state instead of re-invoking `SetWindowCompositionAttribute` on a live HWND.
+fn style_window(window: HWND, look: Look, host_backdrop: bool) -> (bool, bool) {
+    let supported = if muelle_shell::system::is_windows_11() {
+        init_window_style(window)
+    } else {
+        host_backdrop
+    };
+    (supported, supported && look.translucent)
 }
 
 impl App {
@@ -1037,9 +1051,12 @@ fn show(window: HWND) {
     let Some(area) = with_app(App::prepare_show) else {
         return;
     };
-    if let Some(look) = with_app(|app| app.look) {
-        let translucent = style_window(window, look);
-        with_app(|app| app.look.translucent = translucent);
+    if let Some((look, host_backdrop)) = with_app(|app| (app.look, app.host_backdrop)) {
+        let (supported, translucent) = style_window(window, look, host_backdrop);
+        with_app(|app| {
+            app.host_backdrop = supported;
+            app.look.translucent = translucent;
+        });
     }
     let size = (area.right - area.left, area.bottom - area.top);
     with_app(|app| app.window_size = size);
@@ -1153,9 +1170,12 @@ fn reload(window: HWND) {
     });
     if changed == Some(true) {
         hide(window);
-        if let Some(look) = with_app(|app| app.look) {
-            let translucent = style_window(window, look);
-            with_app(|app| app.look.translucent = translucent);
+        if let Some((look, host_backdrop)) = with_app(|app| (app.look, app.host_backdrop)) {
+            let (supported, translucent) = style_window(window, look, host_backdrop);
+            with_app(|app| {
+                app.host_backdrop = supported;
+                app.look.translucent = translucent;
+            });
         }
     }
 }

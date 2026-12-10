@@ -106,9 +106,9 @@ une version dans les [Releases](https://github.com/crafter-station/Muelle/releas
 
 ### Prérequis
 
-- Windows 10 (version 1903 ou ultérieure) ou Windows 11. Sous Windows 10, le
-  dock et la barre de menus sont opaques plutôt qu'en verre : Windows 10 n'offre
-  pas de flou d'arrière-plan aux applications de bureau.
+- Windows 10 (version 1903 ou ultérieure) ou Windows 11. Sous Windows 10,
+  Muelle utilise le flou d'arrière-plan du système lorsque les effets de
+  transparence Windows sont activés, et revient à des panneaux opaques sinon.
 - Rust avec la chaîne d'outils MSVC et les Visual Studio C++ Build Tools
 - Node.js et pnpm
 
