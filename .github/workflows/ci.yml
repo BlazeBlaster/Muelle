@@ -41,6 +41,10 @@ jobs:
         shell: pwsh
         run: ./scripts/Test-InstallerPrivacy.ps1
 
+      - name: Check release helper script without network or pushes
+        shell: pwsh
+        run: ./scripts/Test-ReleaseScript.ps1
+
       # The settings app embeds its built front end at compile time.
       - name: Build settings UI
         working-directory: apps/settings
