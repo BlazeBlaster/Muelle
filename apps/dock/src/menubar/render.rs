@@ -717,7 +717,7 @@ impl MenuBar {
                             }
                             IslandStyle::Bubble => {
                                 if let Some(prepared) = &prepared_music {
-                                    draw_bubble_player(
+                                    self.music_bars = draw_bubble_player(
                                         gfx,
                                         &content,
                                         geometry,

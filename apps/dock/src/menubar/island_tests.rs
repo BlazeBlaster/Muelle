@@ -1943,6 +1943,87 @@ fn bubble_layout_aligns_to_right_status_edge_and_stays_compact() {
 }
 
 #[test]
+fn bubble_visualizer_room_fits_in_bubble_and_drops_when_squeezed() {
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let px = |v: f32| (v * scale).round();
+        let side = px(18.0);
+        let room = px(22.0);
+        assert_eq!(
+            island::bubble_visualizer_room(px(BUBBLE_MUSIC_WIDTH), side, scale, 0.0),
+            0.0,
+            "disabled visualizer reserves no room"
+        );
+        assert_eq!(
+            island::bubble_visualizer_room(px(BUBBLE_MUSIC_WIDTH), side, scale, room),
+            room,
+            "normal bubble pill keeps visualizer room at scale {scale}"
+        );
+        assert_eq!(
+            island::bubble_visualizer_room(px(36.0), side, scale, room),
+            0.0,
+            "narrow squeezed pill drops bars before overlapping the cover at scale {scale}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "Native Composition objects only; verifies bubble music visualizer bars"]
+fn native_bubble_player_draws_visualizer_bars_only_when_enabled() -> Result<()> {
+    use windows::Win32::System::WinRT::{
+        CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+        DispatcherQueueOptions,
+    };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    let mut track = Track::default();
+    track.title = "Acoustic Curves".into();
+    track.playing = true;
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let px = |v: f32| (v * scale).round();
+        for enabled in [false, true] {
+            let label =
+                gfx.text_brush_fitted(&track.title, scale, 11.5, true, Ink::Light, px(100.0))?;
+            let prepared = island::BubbleMusic {
+                artwork_size: px(18.0),
+                label,
+                width: px(BUBBLE_MUSIC_WIDTH),
+                visualizer_room: if enabled { px(22.0) } else { 0.0 },
+            };
+            let root = gfx.compositor.CreateContainerVisual()?;
+            let layers = root.Children()?;
+            let geometry = IslandGeometry {
+                left: 0.0,
+                top: 0.0,
+                width: prepared.width,
+                scale,
+                light: false,
+            };
+            let bars = island::draw_bubble_player(
+                &gfx,
+                &layers,
+                geometry,
+                px(22.0),
+                &track,
+                &prepared,
+                None,
+            )?;
+            assert_eq!(bars.len(), if enabled { 4 } else { 0 });
+            if enabled {
+                music_visualizer::paint_levels(&bars, [4, 16, 24, 32])?;
+                assert!((bars[3].Scale()?.Y - 1.0).abs() < 0.0001);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn losing_a_session_closes_its_panel_without_opening_the_other() {
     assert_eq!(
         available_panel(Some(Island::Music), false, true, true),

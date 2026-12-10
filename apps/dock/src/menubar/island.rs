@@ -833,6 +833,9 @@ pub(super) struct BubbleMusic {
     pub(super) artwork_size: f32,
     pub(super) label: LabelBrush,
     pub(super) width: f32,
+    /// Room kept at the right for the equalizer (`Config::menu_bar_music_visualizer`),
+    /// as in the notch; 0 when it is off.
+    pub(super) visualizer_room: f32,
 }
 
 pub(super) fn prepare_bubble_music(gfx: &Gfx, look: &Look, track: &Track) -> Result<BubbleMusic> {
@@ -842,19 +845,45 @@ pub(super) fn prepare_bubble_music(gfx: &Gfx, look: &Look, track: &Track) -> Res
     let left_pad = px(10.0);
     let gap = px(6.0);
     let right_pad = px(8.0);
+    let visualizer_room = if look.widgets.music_visualizer {
+        px(VISUALIZER_ROOM)
+    } else {
+        0.0
+    };
+    // The pill keeps its maximum width: the title gives up the room.
     let max_text =
-        (px(BUBBLE_MUSIC_WIDTH) - left_pad - artwork_size - gap - right_pad).max(px(18.0));
+        (px(BUBBLE_MUSIC_WIDTH) - left_pad - artwork_size - gap - visualizer_room - right_pad)
+            .max(px(18.0));
     let label = gfx.text_brush_fitted(track_title(track), look.scale, 11.5, true, ink, max_text)?;
-    let width = (left_pad + artwork_size + gap + label.width + right_pad)
+    let width = (left_pad + artwork_size + gap + label.width + visualizer_room + right_pad)
         .min(px(BUBBLE_MUSIC_WIDTH))
         .ceil();
     Ok(BubbleMusic {
         artwork_size,
         label,
         width,
+        visualizer_room,
     })
 }
 
+/// Visualizer width kept inside a bubble music pill, or `0.0` when disabled
+/// or when a narrow bar squeezes the pill too tightly for cover + bars.
+pub(super) fn bubble_visualizer_room(
+    width: f32,
+    side: f32,
+    scale: f32,
+    visualizer_room: f32,
+) -> f32 {
+    let px = |v: f32| (v * scale).round();
+    if visualizer_room > 0.0 && width >= px(10.0) + side + visualizer_room + px(8.0) {
+        visualizer_room
+    } else {
+        0.0
+    }
+}
+
+/// Draws the bubble's song and returns the equalizer bars, if any, for the
+/// level events to scale (`MenuBar::music_bars`), exactly as the notch does.
 pub(super) fn draw_bubble_player(
     gfx: &Gfx,
     layers: &VisualCollection,
@@ -863,7 +892,7 @@ pub(super) fn draw_bubble_player(
     track: &Track,
     prepared: &BubbleMusic,
     cover: Option<&CompositionSurfaceBrush>,
-) -> Result<()> {
+) -> Result<Vec<ShapeVisual>> {
     let width = geometry.width;
     let c = &gfx.compositor;
     let px = |v| geometry.px(v);
@@ -872,10 +901,12 @@ pub(super) fn draw_bubble_player(
     let left_pad = px(10.0);
     let gap = px(6.0);
     let right_pad = px(8.0);
+    // A pill squeezed by a narrow bar drops the bars before the cover.
+    let viz_room = bubble_visualizer_room(width, side, geometry.scale, prepared.visualizer_room);
     let text_x = left_pad + side + gap;
-    let max_label_width = width - text_x - right_pad;
-    let show_title = max_label_width >= px(18.0);
-    let note_x = if show_title {
+    let max_label_width = width - text_x - viz_room - right_pad;
+    let show_title = max_label_width > 0.0 && max_label_width >= prepared.label.width.min(px(18.0));
+    let note_x = if show_title || viz_room > 0.0 {
         left_pad
     } else {
         (width - side) / 2.0
@@ -917,5 +948,10 @@ pub(super) fn draw_bubble_player(
             label.height,
         )?;
     }
-    Ok(())
+    if viz_room > 0.0 {
+        let viz_w = px(2.0).max(2.0) * 7.0;
+        let viz_left = width - right_pad - viz_w;
+        return draw_music_visualizer(gfx, layers, geometry, viz_left, height, track.playing);
+    }
+    Ok(Vec::new())
 }
