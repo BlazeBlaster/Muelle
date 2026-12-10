@@ -34,11 +34,16 @@ use windows::{
 };
 
 pub const FLAG: &str = "--guard";
+/// Short-lived relay that spawns the actual watchdog and exits immediately,
+/// breaking the parent-child process tree so Task Manager's "End task" on
+/// Muelle does not kill the watchdog along with the dock (issue #169).
+pub const LAUNCH_FLAG: &str = "--guard-launch";
 
 /// Starts without a console in its own process group so Ctrl+C in the dock's
 /// terminal does not also terminate the watchdog.
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 const HEALTH_INTERVAL_MS: u32 = 5_000;
 const PING_TIMEOUT_MS: u32 = 250;
 const MISSES_BEFORE_RESTORE: u8 = 4;
@@ -189,18 +194,11 @@ pub fn spawn(recovered: bool) -> Result<Channels> {
     // sign-in, while antivirus is still starting, that took 1.6 s on the UI's
     // critical path. The dock does not need the guard to draw: it only hides
     // the Windows taskbar once the guard confirms it is watching (`wait_ready`).
+    let pid = std::process::id();
     std::thread::Builder::new()
         .name("muelle-guard-launch".into())
         .spawn(move || {
-            let mut command = Command::new(exe);
-            command.args([FLAG, &std::process::id().to_string()]);
-            if recovered {
-                command.arg(crate::recovery::RECOVERED_FLAG);
-            }
-            let launched = command
-                .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
-                .spawn();
-            if let Err(error) = launched {
+            if let Err(error) = spawn_detached(&exe, LAUNCH_FLAG, pid, recovered) {
                 muelle_shell::log::line(&format!("no se pudo lanzar el proceso guardián: {error}"));
             }
         })
@@ -209,6 +207,37 @@ pub fn spawn(recovered: bool) -> Result<Channels> {
         _restart: event,
         _ready: ready,
     })
+}
+
+/// Relay entry point (`--guard-launch`): spawns the actual watchdog detached
+/// from the dock's process tree and job object, then exits immediately so the
+/// watchdog survives Task Manager's "End task" on the dock group.
+pub fn launch_detached(pid: u32, recovered: bool) -> Result<()> {
+    let exe = env::current_exe().context("no se pudo localizar muelle.exe")?;
+    spawn_detached(&exe, FLAG, pid, recovered).context("no se pudo lanzar el guardián desacoplado")
+}
+
+fn spawn_detached(
+    exe: &std::path::Path,
+    flag: &str,
+    pid: u32,
+    recovered: bool,
+) -> std::io::Result<()> {
+    spawn_with_breakaway(|flags| {
+        let mut command = Command::new(exe);
+        command.args([flag, &pid.to_string()]);
+        if recovered {
+            command.arg(crate::recovery::RECOVERED_FLAG);
+        }
+        command.creation_flags(flags).spawn().map(|_| ())
+    })
+}
+
+fn spawn_with_breakaway<T>(mut spawn: impl FnMut(u32) -> std::io::Result<T>) -> std::io::Result<T> {
+    let base = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    // Break away from any shell/PCA job object when allowed; fall back cleanly
+    // if the current job forbids breakaway (ERROR_ACCESS_DENIED).
+    spawn(base | CREATE_BREAKAWAY_FROM_JOB).or_else(|_| spawn(base))
 }
 
 /// Whether this dock's guard is running and watching it, waiting at most
@@ -703,6 +732,37 @@ mod tests {
     fn a_running_process_without_a_debugger_is_not_reported_as_debugged() -> Result<()> {
         let child = TestChild::spawn("blocked")?;
         assert!(!debugger_attached(child.handle()));
+        Ok(())
+    }
+
+    #[test]
+    fn detached_guard_launch_tries_job_breakaway_and_falls_back_when_denied() -> Result<()> {
+        let mut seen = Vec::new();
+        spawn_with_breakaway(|flags| {
+            seen.push(flags);
+            if flags & CREATE_BREAKAWAY_FROM_JOB != 0 {
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            } else {
+                Ok(())
+            }
+        })?;
+        assert_eq!(
+            seen,
+            vec![
+                DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB,
+                DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
+            ]
+        );
+
+        let mut single = Vec::new();
+        spawn_with_breakaway(|flags| {
+            single.push(flags);
+            Ok(())
+        })?;
+        assert_eq!(
+            single,
+            vec![DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB]
+        );
         Ok(())
     }
 }

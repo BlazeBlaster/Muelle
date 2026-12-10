@@ -25,8 +25,9 @@ use windows::{
                 FindWindowExW, FindWindowW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor,
                 GetLayeredWindowAttributes, GetWindow, GetWindowLongPtrW, GetWindowRect,
                 GetWindowThreadProcessId, IsWindow, LWA_ALPHA, PostMessageW, SW_HIDE,
-                SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindowAsync, WS_EX_LAYERED,
-                WS_EX_TRANSPARENT,
+                SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+                ShowWindowAsync, WS_EX_LAYERED, WS_EX_TRANSPARENT,
             },
         },
     },
@@ -366,6 +367,22 @@ fn set_ghost(hwnd: HWND, ghost: bool) -> bool {
         } else if style & GHOST_STYLES != 0 {
             let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !GHOST_STYLES);
+            // Clearing WS_EX_LAYERED requires a frame-change notification so
+            // DWM/Win32 flushes the cached layered style and repaints the bar.
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE
+                    | SWP_NOSIZE
+                    | SWP_NOZORDER
+                    | SWP_NOACTIVATE
+                    | SWP_FRAMECHANGED
+                    | SWP_ASYNCWINDOWPOS,
+            );
         }
     }
     if ghost {

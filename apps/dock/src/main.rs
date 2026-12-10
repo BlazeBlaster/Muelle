@@ -99,6 +99,12 @@ fn main() -> Result<()> {
         [guard::FLAG, pid, recovery::RECOVERED_FLAG] => {
             guard::run(pid.parse().context("pid no válido")?, true)
         }
+        [guard::LAUNCH_FLAG, pid] => {
+            guard::launch_detached(pid.parse().context("pid no válido")?, false)
+        }
+        [guard::LAUNCH_FLAG, pid, recovery::RECOVERED_FLAG] => {
+            guard::launch_detached(pid.parse().context("pid no válido")?, true)
+        }
         ["--usage-worker"] => usage::worker_main(),
         [accessories::FLAG] => accessories::worker_main(None),
         [accessories::FLAG, visibility] => accessories::worker_main(Some(visibility)),

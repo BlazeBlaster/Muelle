@@ -380,8 +380,10 @@ pub fn show_desktop() {
     tap(&[VK_LWIN, VK_D]);
 }
 
-/// How long the taskbar takes to put the focus on its notification area.
-const HIDDEN_ICONS_DELAY: Duration = Duration::from_millis(250);
+/// Minimum settle time after Win+B before sending Space so the taskbar's
+/// notification area has keyboard focus even if the taskbar was already
+/// foreground before the click.
+const HIDDEN_ICONS_SETTLE: Duration = Duration::from_millis(50);
 /// How long Win+B may take to give the taskbar the focus at all; past it the
 /// key that opens the flyout is not sent, since it would reach another app.
 const HIDDEN_ICONS_FOCUS_WAIT: Duration = Duration::from_millis(800);
@@ -397,9 +399,17 @@ const HIDDEN_ICONS_INSET: i32 = 12;
 /// How long the flyout stays invisible once it appears. Windows opens it
 /// sliding up from where the taskbar would be, the wrong way under the menu
 /// bar; it slides unseen, already under the arrow.
-const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(200);
+const HIDDEN_ICONS_VEIL: Duration = Duration::from_millis(100);
 /// Then it fades in where it stays, over the end of that slide.
-const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(120);
+const HIDDEN_ICONS_FADE: Duration = Duration::from_millis(70);
+
+fn hidden_icons_timings(animations: bool) -> (Duration, Duration) {
+    if animations {
+        (HIDDEN_ICONS_VEIL, HIDDEN_ICONS_FADE)
+    } else {
+        (Duration::ZERO, Duration::ZERO)
+    }
+}
 /// The notification area's hidden icons, the taskbar's "^" button: Win+B
 /// moves the focus to that button and Space opens it. Not Enter: the button
 /// opens on Enter's key-down, the flyout then puts the focus on its first
@@ -448,18 +458,38 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
     std::thread::spawn(move || {
         // Space goes only to the taskbar: in any other window it would press
         // whatever has the focus there.
-        // SAFETY: Read-only lookup of the foreground window.
-        while !crate::taskbar::is_taskbar(unsafe { GetForegroundWindow() }) {
+        let taskbar = loop {
+            // SAFETY: Read-only lookup of the foreground window.
+            let front = unsafe { GetForegroundWindow() };
+            if crate::taskbar::is_taskbar(front) {
+                break front;
+            }
             if pressed.elapsed() >= HIDDEN_ICONS_FOCUS_WAIT {
                 OPENING_HIDDEN_ICONS.store(false, Ordering::Relaxed);
                 return;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        // Let the taskbar thread finish processing Win+B's focus transition
+        // without waiting a fixed quarter-second when Explorer already answered.
+        // SAFETY: Bounded ping on a live window handle; no pointers cross processes.
+        unsafe {
+            let _ = SendMessageTimeoutW(
+                taskbar,
+                WM_NULL,
+                WPARAM(0),
+                LPARAM(0),
+                SMTO_ABORTIFHUNG,
+                100,
+                None,
+            );
         }
-        std::thread::sleep(HIDDEN_ICONS_DELAY.saturating_sub(pressed.elapsed()));
+        std::thread::sleep(HIDDEN_ICONS_SETTLE.saturating_sub(pressed.elapsed()));
         // The show event identifies the actual instance. A retained, hidden
         // panel from another display must not take ownership of the veil.
         tap(&[VK_SPACE]);
+        let (veil_duration, fade_duration) =
+            hidden_icons_timings(crate::system::animations_enabled());
         let until = Instant::now() + HIDDEN_ICONS_HOLD;
         let mut appeared = None;
         let mut faded = false;
@@ -485,13 +515,17 @@ pub fn toggle_hidden_icons(anchor: (i32, i32)) {
             if !faded
                 && !CLOSING_FLYOUT.load(Ordering::Relaxed)
                 && let Some(at) = appeared
-                && let Some(shown) = at.elapsed().checked_sub(HIDDEN_ICONS_VEIL)
+                && let Some(shown) = at.elapsed().checked_sub(veil_duration)
             {
-                let done = (shown.as_secs_f32() / HIDDEN_ICONS_FADE.as_secs_f32()).min(1.0);
+                let done = if fade_duration.is_zero() {
+                    1.0
+                } else {
+                    (shown.as_secs_f32() / fade_duration.as_secs_f32()).min(1.0)
+                };
                 fade_veiled(done);
                 faded = done >= 1.0;
             }
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(5));
         }
         if !faded {
             unveil();
@@ -1151,6 +1185,18 @@ mod tests {
         for anchor in [(0, 0), (1890, 36), (-1700, 28), (i32::MAX, i32::MIN)] {
             assert_eq!(unpack(pack(anchor)), anchor);
         }
+    }
+
+    #[test]
+    fn hidden_icons_skip_veil_and_fade_when_animations_are_off() {
+        assert_eq!(
+            hidden_icons_timings(false),
+            (Duration::ZERO, Duration::ZERO)
+        );
+        assert_eq!(
+            hidden_icons_timings(true),
+            (HIDDEN_ICONS_VEIL, HIDDEN_ICONS_FADE)
+        );
     }
 
     #[test]
