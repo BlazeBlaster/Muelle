@@ -6,23 +6,66 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
-## [Unreleased]
+## [0.1.35]
 
 ### English
 
-- New option "Click shows the windows" in Settings → Windows. It is on by
-  default, so a click on an app with several windows still shows them to pick
-  from. Turn it off and the click brings the app forward with the window you
-  used last in front, as the macOS Dock does. With the app already in front,
-  each click switches to its next window instead of minimizing it.
+- Added Korean language support across the Dock, menu bar, weather, search, and
+  Settings (#172).
+- New option "Click shows the windows" in Settings → Windows (#173). It is on
+  by default, so a click on an app with several windows still shows them to
+  pick from. Turn it off and the click brings the app forward with the window
+  you used last in front, as the macOS Dock does. With the app already in
+  front, each click switches to its next window instead of minimizing it.
+- Added a macOS icon style option for the menu bar in Settings → Menu bar →
+  Icon style, and simplified icon/menu animations to follow Windows' animation
+  effects setting.
+- Added the music visualizer equalizer bars to the Bubble island style as well
+  as Notch.
+- Updated the menu bar battery icon colors to match Windows 11: green while
+  charging, red when critically low (≤ 6 %, taking priority over energy saver),
+  orange on energy saver, and the bar ink otherwise.
+- Removed the extra divider line below the "AI usage" header in the usage
+  panel.
+- Fixed the hidden system tray icons flyout closing prematurely when
+  right-clicking a tray icon, and roughly halved its opening delay (with
+  instant reveal when Windows animations are off) (#169).
+- Detached the watchdog (`--guard`) from the dock's process tree and job object
+  so ending Muelle from Task Manager still restores the Windows taskbar, and
+  flushed cleared layered window styles on restore (#169).
+- Prevented internal `muelle.exe` helper dialogs (such as Recycle Bin or file
+  operations) from spawning a separate Muelle icon in the Dock (#170).
 
 ### Español
 
-- Nueva opción "El clic muestra las ventanas" en Ajustes → Ventanas. Viene
-  activada, así que un clic en una app con varias ventanas sigue mostrándolas
-  para elegir. Al desactivarla, el clic trae la app al frente con la última
-  ventana que usaste delante, como el Dock de macOS. Con la app ya delante,
-  cada clic pasa a su siguiente ventana en lugar de minimizarla.
+- Se añadió soporte para el idioma coreano en el Dock, la barra superior, el
+  clima, la búsqueda y Ajustes (#172).
+- Nueva opción «El clic muestra las ventanas» en Ajustes → Ventanas (#173).
+  Viene activada, así que un clic en una app con varias ventanas sigue
+  mostrándolas para elegir. Al desactivarla, el clic trae la app al frente con
+  la última ventana que usaste delante, como el Dock de macOS. Con la app ya
+  delante, cada clic pasa a su siguiente ventana en lugar de minimizarla.
+- Se añadió el estilo de icono macOS para la barra superior en Ajustes → Barra
+  superior → Estilo de icono, y las animaciones del icono y su menú ahora
+  siguen directamente los efectos de animación de Windows.
+- El visualizador de música ahora también se muestra en el estilo Burbuja de la
+  isla, además del estilo Notch.
+- Los colores del icono de batería en la barra superior ahora coinciden con
+  Windows 11: verde al cargar, rojo en batería crítica (≤ 6 %, con prioridad
+  sobre el ahorro de energía), naranja con ahorro de energía y el color del
+  tema en uso normal.
+- Se eliminó la línea separadora sobrante debajo del título «Uso de IA» en el
+  panel de uso.
+- Se corrigió el cierre prematuro del panel de iconos ocultos al hacer clic
+  derecho en un icono, y se redujo aproximadamente a la mitad su tiempo de
+  apertura (apertura inmediata si las animaciones de Windows están
+  desactivadas) (#169).
+- El guardián (`--guard`) ahora se lanza desacoplado del árbol de procesos y
+  del Job Object del dock para que finalizar Muelle desde el Administrador de
+  tareas siga restaurando la barra de tareas de Windows, aplicando además
+  `SWP_FRAMECHANGED` al limpiar los estilos de ventana (#169).
+- Los diálogos auxiliares internos de `muelle.exe` (como la Papelera o cuadros
+  de archivos) ya no crean un icono fantasma de Muelle en el Dock (#170).
 
 ## [0.1.34]
 
