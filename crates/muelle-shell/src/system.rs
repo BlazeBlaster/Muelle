@@ -1,16 +1,30 @@
-use std::mem::size_of;
+use core::ffi::c_void;
+use std::{
+    mem::size_of,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU8, Ordering},
+    },
+};
 pub mod displays;
 
 use windows::{
     Win32::{
-        Foundation::{LPARAM, POINT, RECT},
-        Graphics::Gdi::{
-            EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONULL,
-            MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+        Foundation::{HWND, LPARAM, POINT, RECT},
+        Graphics::{
+            Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
+            Gdi::{
+                EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONULL,
+                MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+            },
         },
-        System::Com::CoTaskMemFree,
-        System::Registry::{
-            HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+        System::{
+            Com::CoTaskMemFree,
+            LibraryLoader::{GetModuleHandleW, GetProcAddress},
+            Registry::{
+                HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+                RegGetValueW,
+            },
         },
         UI::{
             HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
@@ -18,8 +32,63 @@ use windows::{
             WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW},
         },
     },
-    core::{BOOL, PCWSTR, w},
+    core::{BOOL, PCWSTR, s, w},
 };
+
+const WIN10_HOST_BACKDROP_MIN_BUILD: u32 = 18362;
+const WCA_ACCENT_POLICY: u32 = 19;
+const ACCENT_ENABLE_HOSTBACKDROP: i32 = 5;
+
+const WIN10_BACKDROP_UNKNOWN: u8 = 0;
+const WIN10_BACKDROP_SUPPORTED: u8 = 1;
+const WIN10_BACKDROP_FAILED: u8 = 2;
+
+static WIN10_BACKDROP_STATE: AtomicU8 = AtomicU8::new(WIN10_BACKDROP_UNKNOWN);
+
+fn next_win10_state(current: u8, ok: bool) -> u8 {
+    if ok {
+        WIN10_BACKDROP_SUPPORTED
+    } else if current == WIN10_BACKDROP_UNKNOWN {
+        WIN10_BACKDROP_FAILED
+    } else {
+        current
+    }
+}
+
+#[repr(C)]
+struct AccentPolicy {
+    state: i32,
+    flags: u32,
+    gradient_color: u32,
+    animation_id: i32,
+}
+
+#[repr(C)]
+struct WindowCompositionAttribData {
+    attrib: u32,
+    data: *mut c_void,
+    size: usize,
+}
+
+type SetWindowCompositionAttributeFn =
+    unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> BOOL;
+
+fn set_window_composition_attribute_fn() -> Option<SetWindowCompositionAttributeFn> {
+    static FN: OnceLock<Option<SetWindowCompositionAttributeFn>> = OnceLock::new();
+    *FN.get_or_init(|| {
+        // SAFETY: `user32.dll` is always loaded in GUI processes; `GetProcAddress`
+        // resolves `SetWindowCompositionAttribute` by exact ASCII export name and
+        // its signature matches `SetWindowCompositionAttributeFn`.
+        unsafe {
+            let module = GetModuleHandleW(w!("user32.dll")).ok()?;
+            let proc_addr = GetProcAddress(module, s!("SetWindowCompositionAttribute"))?;
+            Some(core::mem::transmute::<
+                unsafe extern "system" fn() -> isize,
+                SetWindowCompositionAttributeFn,
+            >(proc_addr))
+        }
+    })
+}
 
 /// Returns `true` if Windows uses the light theme for the taskbar and shell.
 ///
@@ -30,20 +99,101 @@ pub fn uses_light_theme() -> bool {
 }
 
 /// Returns `true` while Windows draws see-through surfaces: "Transparency
-/// effects" is on and energy saver is off (it turns them off). Otherwise the
-/// system backdrop brush stops blurring and shows up black, so glass has to
-/// be drawn solid.
-///
-/// On Windows 10 there is no backdrop brush for desktop windows at all
-/// (`DWMWA_USE_HOSTBACKDROPBRUSH` arrived with Windows 11), so it is always
-/// `false` there.
+/// effects" is on, energy saver is off (it turns them off), and the host OS
+/// supports `CreateHostBackdropBrush`. Otherwise the system backdrop brush
+/// stops blurring and shows up black, so glass has to be drawn solid.
 #[must_use]
 pub fn transparency_enabled() -> bool {
-    if !is_windows_11() {
+    if !host_backdrop_supported() {
         return false;
     }
     // Missing means never changed, and the default is on.
     !energy_saver_on() && personalize(w!("EnableTransparency")) != Some(0)
+}
+
+fn host_backdrop_supported_for(build: Option<u32>, has_wca: bool, win10_failed: bool) -> bool {
+    match build {
+        None | Some(22000..) => true,
+        Some(b) => b >= WIN10_HOST_BACKDROP_MIN_BUILD && has_wca && !win10_failed,
+    }
+}
+
+/// Returns `true` when this Windows version can feed the desktop background into
+/// `CreateHostBackdropBrush` (natively via DWM on Windows 11, or via
+/// `SetWindowCompositionAttribute` on Windows 10 1903+).
+#[must_use]
+pub fn host_backdrop_supported() -> bool {
+    host_backdrop_supported_for(
+        windows_build_cached(),
+        set_window_composition_attribute_fn().is_some(),
+        WIN10_BACKDROP_STATE.load(Ordering::Relaxed) == WIN10_BACKDROP_FAILED,
+    )
+}
+
+/// Enables host backdrop sampling on a top-level composition `HWND`.
+///
+/// Windows 11 uses `DWMWA_USE_HOSTBACKDROPBRUSH`. Windows 10 (1903+) falls back
+/// to `SetWindowCompositionAttribute(WCA_ACCENT_POLICY, ACCENT_ENABLE_HOSTBACKDROP)`
+/// so `CreateHostBackdropBrush` samples and blurs the desktop instead of
+/// rendering black. On Windows 10, call this once when creating the window
+/// (before attaching `DesktopWindowTarget`), not repeatedly on live
+/// composition surfaces; an initial failure marks Win10 host backdrop
+/// unsupported so the caller falls back cleanly to solid materials.
+pub fn enable_host_backdrop(hwnd: isize) -> bool {
+    if hwnd == 0 {
+        return false;
+    }
+    let hwnd = HWND(hwnd as *mut _);
+    if is_windows_11() {
+        let enable = BOOL::from(true);
+        // SAFETY: The caller owns this live HWND and `enable` outlives the call.
+        return unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_HOSTBACKDROPBRUSH,
+                (&raw const enable).cast(),
+                size_of::<BOOL>() as u32,
+            )
+        }
+        .is_ok();
+    }
+    if !host_backdrop_supported() {
+        return false;
+    }
+    let Some(func) = set_window_composition_attribute_fn() else {
+        return false;
+    };
+    let mut accent = AccentPolicy {
+        state: ACCENT_ENABLE_HOSTBACKDROP,
+        flags: 0,
+        gradient_color: 0,
+        animation_id: 0,
+    };
+    let mut data = WindowCompositionAttribData {
+        attrib: WCA_ACCENT_POLICY,
+        data: (&raw mut accent).cast(),
+        size: size_of::<AccentPolicy>(),
+    };
+    // SAFETY: `hwnd` is a live window owned by the caller and `data` points to
+    // `accent` for the duration of the synchronous call.
+    let ok = unsafe { func(hwnd, &raw mut data) }.as_bool();
+    let mut current = WIN10_BACKDROP_STATE.load(Ordering::Relaxed);
+    loop {
+        let next = next_win10_state(current, ok);
+        if next == current {
+            break;
+        }
+        match WIN10_BACKDROP_STATE.compare_exchange_weak(
+            current,
+            next,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        ) {
+            Ok(_) => break,
+            Err(actual) => current = actual,
+        }
+    }
+    ok
 }
 
 /// `true` while energy saver (battery saver on Windows 10) is on.
@@ -93,12 +243,17 @@ pub fn input_language() -> Option<String> {
     }
 }
 
+fn windows_build_cached() -> Option<u32> {
+    static BUILD: OnceLock<Option<u32>> = OnceLock::new();
+    *BUILD.get_or_init(windows_build)
+}
+
 /// `true` on Windows 11 (build 22000 or later), `false` on Windows 10.
 /// Read once: the version does not change while the dock runs.
 #[must_use]
 pub fn is_windows_11() -> bool {
-    static WINDOWS_11: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *WINDOWS_11.get_or_init(|| windows_build().is_none_or(|build| build >= 22000))
+    static WINDOWS_11: OnceLock<bool> = OnceLock::new();
+    *WINDOWS_11.get_or_init(|| windows_build_cached().is_none_or(|build| build >= 22000))
 }
 
 /// The Windows build number, e.g. 26100. Windows reports "10.0" for both
@@ -530,5 +685,50 @@ mod language_tests {
         ] {
             assert_eq!(ui_language_from_id(id), expected, "LANGID {id:04x}");
         }
+    }
+}
+
+#[cfg(test)]
+mod backdrop_tests {
+    use super::{
+        WIN10_BACKDROP_FAILED, WIN10_BACKDROP_SUPPORTED, WIN10_BACKDROP_UNKNOWN,
+        enable_host_backdrop, host_backdrop_supported_for, next_win10_state,
+    };
+
+    #[test]
+    fn windows_11_and_unknown_builds_always_support_host_backdrop() {
+        for build in [None, Some(22000), Some(22621), Some(26100)] {
+            assert!(host_backdrop_supported_for(build, false, true));
+        }
+    }
+
+    #[test]
+    fn windows_10_requires_build_1903_wca_export_and_no_prior_failure() {
+        assert!(host_backdrop_supported_for(Some(18362), true, false));
+        assert!(host_backdrop_supported_for(Some(19045), true, false));
+        assert!(!host_backdrop_supported_for(Some(19045), false, false));
+        assert!(!host_backdrop_supported_for(Some(19045), true, true));
+        assert!(!host_backdrop_supported_for(Some(17763), true, false));
+    }
+
+    #[test]
+    fn transient_failure_after_success_does_not_permanently_disable_win10_glass() {
+        assert_eq!(
+            next_win10_state(WIN10_BACKDROP_UNKNOWN, false),
+            WIN10_BACKDROP_FAILED
+        );
+        assert_eq!(
+            next_win10_state(WIN10_BACKDROP_UNKNOWN, true),
+            WIN10_BACKDROP_SUPPORTED
+        );
+        assert_eq!(
+            next_win10_state(WIN10_BACKDROP_SUPPORTED, false),
+            WIN10_BACKDROP_SUPPORTED
+        );
+    }
+
+    #[test]
+    fn null_hwnd_is_rejected_without_marking_failure() {
+        assert!(!enable_host_backdrop(0));
     }
 }

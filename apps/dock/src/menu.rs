@@ -29,8 +29,8 @@ use windows::{
         Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
             Dwm::{
-                DWMWA_BORDER_COLOR, DWMWA_USE_HOSTBACKDROPBRUSH, DWMWA_WINDOW_CORNER_PREFERENCE,
-                DWMWCP_ROUND, DwmSetWindowAttribute,
+                DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+                DwmSetWindowAttribute,
             },
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint},
         },
@@ -969,14 +969,8 @@ fn create_window(class: PCWSTR, framed: bool) -> Result<HWND> {
         if framed {
             apply_popup_frame(hwnd);
         } else {
-            // Older Windows versions reject it; their menus are opaque.
-            let enable = BOOL::from(true);
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_HOSTBACKDROPBRUSH,
-                (&raw const enable).cast(),
-                size_of_val(&enable) as u32,
-            );
+            // Unsupported systems fall back to opaque menus.
+            let _ = muelle_shell::system::enable_host_backdrop(hwnd.0 as isize);
         }
         Ok(hwnd)
     }
@@ -985,19 +979,13 @@ fn create_window(class: PCWSTR, framed: bool) -> Result<HWND> {
 /// Applies the native frame used by dock popups. Returns whether DWM
 /// accepted the corner preference so callers can provide a fallback.
 pub(crate) fn apply_popup_frame(hwnd: HWND) -> bool {
-    let enable = BOOL::from(true);
     let round = DWMWCP_ROUND;
     // The shared material draws its own rim. Avoid a second fixed DWM border.
     let border = COLORREF(0xffff_fffe); // DWMWA_COLOR_NONE
+    let _ = muelle_shell::system::enable_host_backdrop(hwnd.0 as isize);
     // SAFETY: Attribute values have the expected type and size; hwnd is a
     // live window owned by the caller. Older systems can reject attributes.
     unsafe {
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_USE_HOSTBACKDROPBRUSH,
-            (&raw const enable).cast(),
-            size_of_val(&enable) as u32,
-        );
         let rounded = DwmSetWindowAttribute(
             hwnd,
             DWMWA_WINDOW_CORNER_PREFERENCE,

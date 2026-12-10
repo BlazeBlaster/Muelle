@@ -1,12 +1,9 @@
 //! Wallpaper changes affect the host sample, not layout, icons or input state.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use windows::{
     UI::Composition::{CompositionBackdropBrush, ContainerVisual, SpriteVisual},
-    Win32::{
-        Foundation::HWND,
-        Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
-    },
+    Win32::Foundation::HWND,
     core::Interface,
 };
 
@@ -17,18 +14,13 @@ impl Gfx {
     /// alone cannot repair an opt-in that failed while Windows was starting.
     /// Only owned windows are passed here, on startup recovery/change events.
     pub fn refresh_window_backdrops(&self, hwnd: HWND, root: &ContainerVisual) -> Result<usize> {
-        if muelle_shell::system::is_windows_11() {
-            let enabled = windows::core::BOOL::from(true);
-            // SAFETY: The caller owns this live HWND, and enabled is a BOOL.
-            unsafe {
-                DwmSetWindowAttribute(
-                    hwnd,
-                    DWMWA_USE_HOSTBACKDROPBRUSH,
-                    (&raw const enabled).cast(),
-                    size_of_val(&enabled) as u32,
-                )
-                .context("no se pudo restablecer el cristal de la ventana en DWM")?;
-            }
+        // Re-applying `SetWindowCompositionAttribute` on a live Windows 10
+        // composition HWND can access-violate in `dwmcore.dll`, so only
+        // Windows 11 re-enables the DWM attribute here.
+        if muelle_shell::system::is_windows_11()
+            && !muelle_shell::system::enable_host_backdrop(hwnd.0 as isize)
+        {
+            anyhow::bail!("no se pudo restablecer el cristal de la ventana en DWM");
         }
         self.refresh_backdrops(root)
     }
@@ -116,6 +108,9 @@ mod tests {
         visual.SetOffset(Vector3::new(20.0, 30.0, 0.0))?;
         root.Children()?.InsertAtTop(&visual)?;
         if muelle_shell::system::is_windows_11() {
+            use windows::Win32::Graphics::Dwm::{
+                DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute,
+            };
             let disabled = windows::core::BOOL::from(false);
             unsafe {
                 DwmSetWindowAttribute(

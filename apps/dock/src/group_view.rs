@@ -18,7 +18,6 @@ use windows::{
     },
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
         System::{
             LibraryLoader::GetModuleHandleW,
             Ole::{IDropTarget, RegisterDragDrop, RevokeDragDrop},
@@ -40,7 +39,7 @@ use windows::{
             },
         },
     },
-    core::{BOOL, Interface, w},
+    core::{Interface, w},
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -440,17 +439,8 @@ impl GroupView {
             foreground: tracker::foreground_window(),
         };
         // The grid's panel is glass, as the dock: same backdrop setup. Older
-        // Windows versions reject it; their theme is opaque anyway.
-        let enable = BOOL::from(true);
-        // SAFETY: Our own window and a live value of the declared size.
-        unsafe {
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_HOSTBACKDROPBRUSH,
-                (&raw const enable).cast(),
-                size_of::<BOOL>() as u32,
-            );
-        }
+        // Windows versions fall back to an opaque theme.
+        let _ = muelle_shell::system::enable_host_backdrop(hwnd.0 as isize);
         // SAFETY: This process owns the top-level destination window.
         view.target = Some(unsafe {
             gfx.compositor

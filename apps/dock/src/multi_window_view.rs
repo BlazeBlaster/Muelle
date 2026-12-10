@@ -17,7 +17,6 @@ use windows::{
     },
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
-        Graphics::Dwm::{DWMWA_USE_HOSTBACKDROPBRUSH, DwmSetWindowAttribute},
         System::{LibraryLoader::GetModuleHandleW, WinRT::Composition::ICompositorDesktopInterop},
         UI::{
             Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE},
@@ -31,7 +30,7 @@ use windows::{
             },
         },
     },
-    core::{BOOL, Interface, w},
+    core::{Interface, w},
 };
 use windows_numerics::{Vector2, Vector3};
 
@@ -335,17 +334,9 @@ impl MultiWindowView {
             peek_dwell: peek::Dwell::default(),
             peek: None,
         };
-        // Match the dock's native backdrop setup. Older Windows versions can
-        // reject the attribute; their theme already supplies an opaque tint.
-        let enable = BOOL::from(true);
-        unsafe {
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_HOSTBACKDROPBRUSH,
-                (&raw const enable).cast(),
-                size_of::<BOOL>() as u32,
-            );
-        }
+        // Match the dock's native backdrop setup. Unsupported Windows versions
+        // fall back to an opaque tint.
+        let _ = muelle_shell::system::enable_host_backdrop(hwnd.0 as isize);
         // SAFETY: This process owns the top-level destination window.
         view.target = Some(unsafe {
             gfx.compositor
