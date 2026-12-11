@@ -14,6 +14,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   dock, menu bar, popups and search window, using Windows' host backdrop
   composition when transparency effects are on and falling back cleanly to
   solid panels when off or under Battery Saver.
+- Kept Genie animations stacked below the top menu bar as well as the Dock,
+  ignored repeated clicks on a Dock icon while its animation is still in
+  flight, and waited for stationary strip handover and flushed drawings before
+  releasing the minimize stand-in thumbnail.
 
 ### Español
 
@@ -22,6 +26,10 @@ copia la sección de la versión que se publica a la release de GitHub.
   usando la composición de fondo del sistema cuando los efectos de
   transparencia están activos y volviendo a paneles sólidos cuando se
   desactivan o con el ahorro de batería.
+- La animación Genie ahora se mantiene por debajo de la barra superior además
+  del Dock, ignora clics repetidos en un icono mientras su vuelo sigue en
+  curso y espera la entrega de franjas fijas y el vaciado de dibujo antes de
+  retirar la miniatura de respaldo al minimizar.
 
 ## [0.1.35]
 
