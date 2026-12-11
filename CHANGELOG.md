@@ -6,7 +6,7 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
-## [Unreleased]
+## [0.1.36]
 
 ### English
 
@@ -17,6 +17,25 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Fixed Genie effect capture on HDR and Automatic Color Management (ACM)
   displays by capturing via DXGI Desktop Duplication with per-monitor SDR white
   level tone mapping and falling back to GDI when unavailable.
+  composition when transparency effects are on (#179).
+- Manual themes (Transparent, Dark, Light, Liquid Glass) now stay locked to the
+  chosen style even when Windows transparency effects are turned off or Battery
+  Saver activates; automatic fallback to solid panels now applies only when the
+  theme is set to Auto.
+- Added Shuffle (2-state) and Repeat (Off / All / One) controls to the menu bar
+  media player popup.
+- Added a built-in local music player in the menu bar popup with automatic music
+  folder discovery, a custom folder picker in Settings → Menu bar, deterministic
+  gradient covers when a track has no embedded artwork, and an "Always show
+  local music" toggle.
+- Added a virtualized local music library drawer with a draggable pill
+  scrollbar, live search with full keyboard and mouse text selection
+  (`Ctrl+A/C/X/V`, drag-select, double-click, arrow navigation), reliable
+  playback and progress for long (>1 hour) audio files, and automatic
+  persistence of the last track, playback position, shuffle, and repeat across
+  restarts when "Always show local music" is enabled.
+- Updated the Music visualizer setting in Settings → Menu bar to display the
+  4-bar preview inline beside the toggle with a clearer description.
 
 ### Español
 
@@ -28,6 +47,27 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Se corrigió la captura del efecto Genie en pantallas con HDR y Administración
   automática del color (ACM) usando DXGI Desktop Duplication con mapeo del
   nivel blanco SDR por monitor y respaldo a GDI cuando no está disponible.
+  transparencia están activos (#179).
+- Los temas elegidos manualmente (Transparente, Oscuro, Claro, Liquid Glass) ya
+  no cambian solos al desactivar la transparencia de Windows o activar el
+  ahorro de batería; el cambio automático a panel sólido ahora aplica solo en
+  modo Automático.
+- Se añadieron los controles de Aleatorio (2 estados) y Repetición
+  (Desactivado / Todo / Una) al popup del reproductor multimedia en la barra
+  superior.
+- Se integró un reproductor de música local en la barra superior con detección
+  automática de carpetas de música, selector de carpeta en Ajustes → Barra
+  superior, portadas degradadas cuando una canción no tiene carátula incrustada
+  y la opción «Música local siempre visible».
+- Se añadió la biblioteca musical virtualizada con barra de desplazamiento tipo
+  píldora arrastrable, buscador con selección completa de texto con ratón y
+  teclado (`Ctrl+A/C/X/V`, arrastrar, doble clic y flechas), reproducción y
+  progreso fiables para audios largos (>1 hora), y guardado automático de la
+  última canción, su progreso, aleatorio y repetición entre reinicios cuando
+  «Música local siempre visible» está activo.
+- En Ajustes → Barra superior, la vista previa de 4 barras del visualizador de
+  música ahora aparece alineada junto al interruptor con una descripción más
+  clara.
 
 ## [0.1.35]
 

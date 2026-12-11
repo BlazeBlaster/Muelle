@@ -191,7 +191,10 @@ pub(super) unsafe extern "system" fn bar_proc(
             app::menu_bar_music_key(w.0 as u16, l.0 as usize & (1 << 30) != 0);
             return LRESULT(0);
         }
-        WM_CHAR if w.0 == 0x20 || w.0 == 0x1b => return LRESULT(0),
+        WM_CHAR => {
+            app::menu_bar_music_char(w.0 as u16);
+            return LRESULT(0);
+        }
         WM_ACTIVATE if w.0 & 0xffff == 0 => {
             // Activation messages can arrive inside our own focus changes.
             // Defer the app borrow until SetForegroundWindow has returned.

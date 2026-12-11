@@ -355,6 +355,11 @@ export function App() {
       .then((target) => target && update({ menuBarClockTarget: target }))
       .catch((error) => setFailed(String(error)));
   };
+  const chooseMusicFolder = () => {
+    pickFolder(config.menuBarMusicFolder ?? null)
+      .then((folder) => folder && update({ menuBarMusicFolder: folder }))
+      .catch((error) => setFailed(String(error)));
+  };
   const chooseMenuIcon = () => {
     pickMenuIcon(config.menuBarIconFile ?? null, t.menuBarIconImages)
       .then((file) => {
@@ -873,15 +878,42 @@ export function App() {
                   label={t.musicVisualizer}
                   hint={t.musicVisualizerHint}
                   open={config.menuBar && config.menuBarMusic}
-                  preview={
+                >
+                  <div className="toggle-with-preview">
                     <MusicVisualizerPreview on={config.menuBarMusicVisualizer ?? false} />
-                  }
+                    <Toggle
+                      label={t.musicVisualizer}
+                      checked={config.menuBarMusicVisualizer ?? false}
+                      onChange={(menuBarMusicVisualizer) => update({ menuBarMusicVisualizer })}
+                    />
+                  </div>
+                </SubRow>
+                <SubRow
+                  label={t.menuBarLocalMusic}
+                  hint={t.menuBarLocalMusicHint}
+                  open={config.menuBar && config.menuBarMusic}
                 >
                   <Toggle
-                    label={t.musicVisualizer}
-                    checked={config.menuBarMusicVisualizer ?? false}
-                    onChange={(menuBarMusicVisualizer) => update({ menuBarMusicVisualizer })}
+                    label={t.menuBarLocalMusic}
+                    checked={config.menuBarLocalMusic ?? false}
+                    onChange={(menuBarLocalMusic) => update({ menuBarLocalMusic })}
                   />
+                </SubRow>
+                <SubRow
+                  label={t.menuBarMusicFolder}
+                  hint={config.menuBarMusicFolder ?? t.menuBarMusicFolderDefault}
+                  open={config.menuBar && config.menuBarMusic}
+                >
+                  <div className="push-group">
+                    {config.menuBarMusicFolder ? (
+                      <button type="button" className="push" onClick={() => update({ menuBarMusicFolder: null })}>
+                        {t.menuBarMusicFolderReset}
+                      </button>
+                    ) : null}
+                    <button type="button" className="push" onClick={chooseMusicFolder}>
+                      {t.menuBarMusicFolderChoose}
+                    </button>
+                  </div>
                 </SubRow>
                 <SubRow label={t.clockTarget} hint={config.menuBarClockTarget ?? t.clockTargetDefault} open={config.menuBar}>
                   <div className="push-group">

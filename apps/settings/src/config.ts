@@ -149,8 +149,12 @@ export interface Config {
   menuBarSmartHide?: boolean;
   aiUsage: boolean;
   menuBarMusic: boolean;
-  /** Recent default-output levels beside the track title; opt-in, without PCM capture. */
+  /** Recent default-output levels beside the track title; enabled by default, without PCM capture. */
   menuBarMusicVisualizer?: boolean;
+  /** Always keep the music island visible backed by the PC's local music library. */
+  menuBarLocalMusic?: boolean;
+  /** Optional custom folder for local music; null uses the Windows Music folder. */
+  menuBarMusicFolder?: string | null;
   menuBarIslandStyle: IslandStyle;
   /** Expand the music or AI usage island automatically on pointer hover. */
   menuBarIslandHoverExpand?: boolean;

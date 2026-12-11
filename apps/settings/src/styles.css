@@ -1011,13 +1011,14 @@ input:focus-visible {
 
 /* Only the island's equalizer, at the proportions the dock draws it
    (island.rs: 2px bars, 2px gaps, 12px tall), enlarged. Dim while off. */
-.preview-visualizer { display: flex; align-items: center; justify-content: center; height: 44px; }
-.viz-bars { display: inline-flex; align-items: center; gap: 4px; height: 28px; color: var(--text); opacity: .3; transition: opacity .2s ease, color .2s ease; }
-.viz-bars i { width: 4px; border-radius: 999px; background: currentColor; }
-.viz-bars i:nth-child(1) { height: 10px; }
-.viz-bars i:nth-child(2) { height: 24px; }
-.viz-bars i:nth-child(3) { height: 14px; }
-.viz-bars i:nth-child(4) { height: 20px; }
+.toggle-with-preview { display: inline-flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.preview-visualizer { display: inline-flex; align-items: center; justify-content: center; height: 22px; }
+.viz-bars { display: inline-flex; align-items: center; gap: 3px; height: 18px; color: var(--text); opacity: .35; transition: opacity .2s ease, color .2s ease; }
+.viz-bars i { width: 3px; border-radius: 999px; background: currentColor; }
+.viz-bars i:nth-child(1) { height: 7px; }
+.viz-bars i:nth-child(2) { height: 16px; }
+.viz-bars i:nth-child(3) { height: 10px; }
+.viz-bars i:nth-child(4) { height: 13px; }
 .preview-visualizer[data-on] .viz-bars { opacity: 1; color: var(--accent); }
 
 /* AI usage logos in the bar tile. */

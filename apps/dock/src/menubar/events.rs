@@ -232,6 +232,21 @@ impl MenuBar {
             match action {
                 IslandAction::Toggle(island) => {
                     self.panel = toggle_panel(self.panel, island);
+                    if self.panel == Some(Island::Music)
+                        && self.local_music_enabled
+                        && self
+                            .look
+                            .as_ref()
+                            .and_then(|look| look.track.as_ref())
+                            .is_some_and(|track| {
+                                track.player == media::LOCAL_PLAYER_ID
+                                    && !track.playing
+                                    && track.timeline.is_none()
+                            })
+                    {
+                        self.library_open = true;
+                        self.library_scroll = 0.0;
+                    }
                     if self.panel.is_some() {
                         let mut track = TRACKMOUSEEVENT {
                             cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
@@ -249,6 +264,7 @@ impl MenuBar {
                     }
                 }
                 IslandAction::Media(control) => {
+                    self.library_search_focused = false;
                     if matches!(control, MediaControl::Previous | MediaControl::Next) {
                         self.cancel_progress();
                     }
@@ -261,6 +277,7 @@ impl MenuBar {
                 }
                 IslandAction::Player(id) => {
                     self.cancel_progress();
+                    self.library_search_focused = false;
                     if let Some(media) = &self.media {
                         media.select(id);
                     }
@@ -277,12 +294,60 @@ impl MenuBar {
                     self.scroll_usage(f32::from(direction) * 72.0)?;
                     return Ok(());
                 }
+                IslandAction::ToggleLibrary => {
+                    self.library_open = !self.library_open;
+                    self.library_search_focused = false;
+                    self.library_selected = None;
+                    self.library_scroll = 0.0;
+                    if self.library_open
+                        && let Some(media) = &self.media
+                    {
+                        media.ensure_library();
+                    }
+                }
+                IslandAction::FocusSearch => {
+                    self.library_search_focused = true;
+                }
+                IslandAction::ClearSearch => {
+                    self.library_search.clear();
+                    self.library_selected = None;
+                    self.library_scroll = 0.0;
+                    self.library_search_focused = true;
+                }
+                IslandAction::RefreshLibrary => {
+                    if let Some(media) = &self.media {
+                        media.refresh_library();
+                    }
+                    return Ok(());
+                }
             }
             self.refresh(gfx)?;
-            if matches!(action, IslandAction::Toggle(Island::Music)) && self.mirror.is_none() {
+            if matches!(
+                action,
+                IslandAction::Toggle(Island::Music)
+                    | IslandAction::ToggleLibrary
+                    | IslandAction::FocusSearch
+                    | IslandAction::ClearSearch
+            ) && self.mirror.is_none()
+            {
                 self.focus_music();
             }
             return Ok(());
+        }
+        if let Some(list) = &self.library_list_hit {
+            let (left, top, right, bottom) = list.bounds;
+            if x >= left && x < right && y >= top && y < bottom {
+                let scale = self.look.as_ref().map_or(1.0, |look| look.scale);
+                let index = ((y - top + self.library_scroll * scale) / list.row_stride) as usize;
+                if let Some(&id) = list.song_ids.get(index) {
+                    self.cancel_progress();
+                    self.library_search_focused = false;
+                    if let Some(media) = &self.media {
+                        media.play_local(id);
+                    }
+                    return Ok(());
+                }
+            }
         }
         if y >= (self.bounds.bottom - self.bounds.top) as f32 {
             return Ok(());
@@ -531,6 +596,14 @@ impl MenuBar {
             panel: self.panel,
             usage_refreshing: self.usage.as_ref().is_some_and(UsageMonitor::is_refreshing),
             track,
+            library: self
+                .media
+                .as_ref()
+                .map_or_else(media::LibrarySnapshot::default, media::Watch::library),
+            library_open: self.library_open,
+            library_search: self.library_search.clone(),
+            library_search_focused: self.library_search_focused,
+            library_selected: self.library_selected,
             held: self.held,
             picture: self.picture.as_ref().map(|(file, _)| file.clone()),
         };
@@ -641,14 +714,20 @@ impl MenuBar {
             return self.refresh(gfx);
         };
         let track = self.current_track();
-        let timeline_only = look
-            .track
+        let library = self
+            .media
             .as_ref()
-            .zip(track.as_ref())
-            .is_some_and(|(old, new)| {
-                old.same_content(new) && old.timeline.is_some() == new.timeline.is_some()
-            });
+            .map_or_else(media::LibrarySnapshot::default, media::Watch::library);
+        let timeline_only = look.library == library
+            && look
+                .track
+                .as_ref()
+                .zip(track.as_ref())
+                .is_some_and(|(old, new)| {
+                    old.same_content(new) && old.timeline.is_some() == new.timeline.is_some()
+                });
         look.track = track;
+        look.library = library;
         if timeline_only {
             self.look = Some(look);
             return self.progress_tick(gfx);
@@ -709,12 +788,28 @@ impl MenuBar {
         if look.panel != Some(Island::Usage) {
             self.usage_scroll = 0.0;
         }
+        if look.panel != Some(Island::Music) {
+            self.release_library_scroll(gfx, None)?;
+            self.release_library_search(gfx, None)?;
+            self.library_open = false;
+            self.library_search.clear();
+            self.library_search_focused = false;
+            self.library_selected = None;
+            self.library_scroll = 0.0;
+            self.library_covers = (0, std::array::from_fn(|_| None));
+            look.library_open = false;
+            look.library_search.clear();
+            look.library_search_focused = false;
+            look.library_selected = None;
+        }
         let moved = self
             .look
             .as_ref()
             .is_some_and(|old| old.screen != look.screen || old.scale != look.scale);
         if !matches!(look.panel, Some(Island::Music | Island::Volume)) || moved {
             self.release_volume(None)?;
+            self.release_library_scroll(gfx, None)?;
+            self.release_library_search(gfx, None)?;
         }
         if look.panel != Some(Island::Music)
             || moved

@@ -40,7 +40,12 @@ use super::{
 impl MenuBar {
     /// The pointer reached the top edge or left the bar.
     pub fn hover(&mut self, gfx: &Gfx, inside: bool) -> Result<()> {
-        if (self.volume_drag.is_some() || self.seeking()) && !inside {
+        if (self.volume_drag.is_some()
+            || self.seeking()
+            || self.library_drag.is_some()
+            || self.library_search_drag)
+            && !inside
+        {
             return Ok(());
         }
         if !inside {
@@ -201,8 +206,13 @@ impl MenuBar {
     /// A leave notification can already be queued when the hidden window is
     /// shown. Check the pointer rather than hiding a newly revealed bar on it.
     pub fn check_pointer(&mut self, gfx: &Gfx) -> Result<()> {
-        if self.panel.is_some() {
-            // SAFETY: Read-only Escape state; checked only while a popup is open.
+        if self.panel.is_some()
+            && !self
+                .keyboard
+                .as_ref()
+                .is_some_and(super::keyboard::MusicKeyboard::owns_focus)
+        {
+            // SAFETY: Read-only Escape state; checked only while a popup is open without keyboard focus.
             if unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x1B) } < 0 {
                 return self.dismiss_island(gfx);
             }
@@ -221,6 +231,21 @@ impl MenuBar {
                 self.release_progress(Some(x));
             }
             return self.progress_tick(gfx);
+        }
+        if self.library_search_drag {
+            self.drag_library_search(gfx, x)?;
+            if primary_button_pressed() {
+                return Ok(());
+            }
+            self.release_library_search(gfx, Some(x))?;
+        }
+        if self.library_drag.is_some() {
+            let y = (point.y - self.bounds.top) as f32;
+            self.drag_library_scroll(gfx, y)?;
+            if primary_button_pressed() {
+                return Ok(());
+            }
+            self.release_library_scroll(gfx, Some(y))?;
         }
         if let Some(span) = self.volume_drag {
             let y = (point.y - self.bounds.top) as f32;
@@ -262,6 +287,14 @@ impl MenuBar {
         if self.seeking() {
             self.move_progress(x);
             return self.progress_tick(gfx);
+        }
+        if self.library_search_drag {
+            self.drag_library_search(gfx, x)?;
+            return Ok(());
+        }
+        if self.library_drag.is_some() {
+            self.drag_library_scroll(gfx, y)?;
+            return Ok(());
         }
         if let Some(span) = self.volume_drag {
             self.queue_volume(span, y);
@@ -350,6 +383,8 @@ impl MenuBar {
             || (self.auto_hide && !self.revealed)
             || self.seeking()
             || self.volume_drag.is_some()
+            || self.library_drag.is_some()
+            || self.library_search_drag
             || self.panel == Some(island)
             || self.panel == Some(Island::Volume)
         {
@@ -444,6 +479,8 @@ impl MenuBar {
         self.cancel_island_hover();
         self.cancel_progress();
         self.release_volume(None)?;
+        self.release_library_scroll(gfx, None)?;
+        self.release_library_search(gfx, None)?;
         if self.panel.is_none() {
             return Ok(());
         }
