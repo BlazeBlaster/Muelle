@@ -6,8 +6,7 @@ mod backdrop;
 #[path = "gfx/fitness.rs"]
 pub(crate) mod fitness;
 #[path = "gfx/media.rs"]
-mod media;
-pub use media::cover_palette_index;
+pub(crate) mod media;
 #[cfg(test)]
 #[path = "gfx/startup_tests.rs"]
 mod startup_tests;
@@ -25,6 +24,13 @@ pub enum WeatherGlyph {
     Snow,
     Storm,
     Unknown,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RepeatGlyph {
+    Off,
+    All,
+    One,
 }
 
 use anyhow::{Context, Result};

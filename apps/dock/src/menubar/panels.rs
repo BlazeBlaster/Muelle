@@ -444,7 +444,15 @@ impl MenuBar {
             ),
             (
                 MediaControl::Repeat,
-                gfx.repeat_brush(track.repeat, geometry.scale, ink)?,
+                gfx.repeat_brush(
+                    match track.repeat {
+                        RepeatMode::Off => crate::gfx::RepeatGlyph::Off,
+                        RepeatMode::All => crate::gfx::RepeatGlyph::All,
+                        RepeatMode::One => crate::gfx::RepeatGlyph::One,
+                    },
+                    geometry.scale,
+                    ink,
+                )?,
                 track.repeat_enabled,
                 if !track.repeat_enabled {
                     0.30
@@ -507,7 +515,7 @@ impl MenuBar {
         if self.library_covers.0 != side {
             self.library_covers = (side, std::array::from_fn(|_| None));
         }
-        let palette = crate::gfx::cover_palette_index(title, artist);
+        let palette = crate::gfx::media::cover_palette_index(title, artist);
         if let Some(brush) = &self.library_covers.1[palette] {
             return Ok(brush.clone());
         }

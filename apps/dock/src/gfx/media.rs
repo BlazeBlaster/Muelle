@@ -2,7 +2,6 @@
 //! covers for the music island and popup, rendered with Direct2D at any DPI.
 
 use super::*;
-use crate::media::RepeatMode;
 use windows::Win32::Graphics::Direct2D::{
     Common::{D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN},
     D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID, D2D1_LINE_JOIN_ROUND,
@@ -182,7 +181,7 @@ impl Gfx {
 
     /// Repeat transport icon: loop arrows (All), slashed loop (Off), or loop
     /// with a `"1"` badge (One).
-    pub fn repeat_brush(&self, mode: RepeatMode, scale: f32, ink: Ink) -> Result<LabelBrush> {
+    pub fn repeat_brush(&self, mode: RepeatGlyph, scale: f32, ink: Ink) -> Result<LabelBrush> {
         let side = (18.0 * scale).round().max(1.0);
         let brush = self.draw(side as u32, side as u32, |dc| {
             paint_repeat(dc, side, mode, ink)
@@ -358,7 +357,7 @@ fn paint_shuffle(dc: &ID2D1DeviceContext, side: f32, active: bool, ink: Ink) -> 
     Ok(())
 }
 
-fn paint_repeat(dc: &ID2D1DeviceContext, side: f32, mode: RepeatMode, ink: Ink) -> Result<()> {
+fn paint_repeat(dc: &ID2D1DeviceContext, side: f32, mode: RepeatGlyph, ink: Ink) -> Result<()> {
     let pen = MediaPen::new(dc, side, 20.0, 1.65, ink)?;
     // SAFETY: Path geometry and brushes stay alive through the drawing calls.
     unsafe {
@@ -396,9 +395,9 @@ fn paint_repeat(dc: &ID2D1DeviceContext, side: f32, mode: RepeatMode, ink: Ink) 
         pen.stroke,
     )?;
     match mode {
-        RepeatMode::All => {}
-        RepeatMode::Off => pen.draw_slash((2.8, 2.8), (17.2, 17.2)),
-        RepeatMode::One => {
+        RepeatGlyph::All => {}
+        RepeatGlyph::Off => pen.draw_slash((2.8, 2.8), (17.2, 17.2)),
+        RepeatGlyph::One => {
             let center = pen.pt(14.2, 14.2);
             let cutout = D2D1_ELLIPSE {
                 point: center,
@@ -550,7 +549,7 @@ mod tests {
                     assert!(icon.width > 0.0 && icon.height == icon.width);
                     assert!(icon.brush.Surface().is_ok());
                 }
-                for mode in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+                for mode in [RepeatGlyph::Off, RepeatGlyph::All, RepeatGlyph::One] {
                     let icon = gfx.repeat_brush(mode, scale, ink)?;
                     assert!(icon.width > 0.0 && icon.height == icon.width);
                     assert!(icon.brush.Surface().is_ok());

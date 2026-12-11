@@ -597,7 +597,7 @@ impl MenuBar {
         let (cover, popup_cover) = if let Some(track) = &look.track {
             let trigger_side = px(18.0).max(1.0) as u32;
             let popup_side = px(34.0).max(1.0) as u32;
-            let palette = crate::gfx::cover_palette_index(track_title(track), &track.artist);
+            let palette = crate::gfx::media::cover_palette_index(track_title(track), &track.artist);
             let make_key = |side: u32| match &track.artwork {
                 Some(image) => super::CoverKey::Artwork(Arc::clone(image)),
                 None => super::CoverKey::Gradient { palette, side },
