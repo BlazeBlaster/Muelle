@@ -34,6 +34,8 @@ copia la sección de la versión que se publica a la release de GitHub.
   AI usage) and the music takes the predominant colour of the cover art.
 - AI usage keeps showing the last reading when a quota query is rejected or
   Muelle restarts, until that period resets or you sign out.
+- An AI indicator only appears while it has a percentage to show; without one
+  the island stands alone.
 - New option "Claude notices" in Settings → Island, off by default: while you
   are in another application, the bar shows when Claude Code finishes or needs
   your answer, with a button to open it. Turning it on adds Muelle's hooks to
@@ -68,6 +70,8 @@ copia la sección de la versión que se publica a la release de GitHub.
   música toma el color predominante de la carátula.
 - El uso de IA sigue mostrando la última lectura si se rechaza una consulta o
   si Muelle se reinicia, hasta que el período se renueve o cierres sesión.
+- Cada indicador de IA aparece solo cuando tiene un porcentaje que mostrar;
+  sin él, la isla queda sola.
 - Nueva opción «Avisos de Claude» en Ajustes → Isla, desactivada por defecto:
   si estás en otra aplicación, la barra muestra cuando Claude Code termina o
   necesita tu respuesta, con un botón para abrirlo. Al activarla agrega los
