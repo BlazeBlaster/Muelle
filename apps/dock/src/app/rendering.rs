@@ -593,6 +593,7 @@ impl App {
                 crate::recovery::graphics_error(&error);
                 muelle_shell::log::line(&format!("liberación gráfica del clima: {error:#}"));
             }
+            muelle_shell::screen::release_capture_cache();
             power::trim_memory();
         }
     }

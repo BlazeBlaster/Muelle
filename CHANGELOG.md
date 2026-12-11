@@ -12,6 +12,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - Native glass backdrop blur on Windows 10 (version 1903 and later) for the
   dock, menu bar, popups and search window, using Windows' host backdrop
+  composition when transparency effects are on and falling back cleanly to
+  solid panels when off or under Battery Saver.
+- Fixed Genie effect capture on HDR and Automatic Color Management (ACM)
+  displays by capturing via DXGI Desktop Duplication with per-monitor SDR white
+  level tone mapping and falling back to GDI when unavailable.
   composition when transparency effects are on (#179).
 - Manual themes (Transparent, Dark, Light, Liquid Glass) now stay locked to the
   chosen style even when Windows transparency effects are turned off or Battery
@@ -37,6 +42,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Cristal translúcido nativo en Windows 10 (versión 1903 y posteriores) para el
   dock, la barra superior, los paneles emergentes y la ventana de búsqueda,
   usando la composición de fondo del sistema cuando los efectos de
+  transparencia están activos y volviendo a paneles sólidos cuando se
+  desactivan o con el ahorro de batería.
+- Se corrigió la captura del efecto Genie en pantallas con HDR y Administración
+  automática del color (ACM) usando DXGI Desktop Duplication con mapeo del
+  nivel blanco SDR por monitor y respaldo a GDI cuando no está disponible.
   transparencia están activos (#179).
 - Los temas elegidos manualmente (Transparente, Oscuro, Claro, Liquid Glass) ya
   no cambian solos al desactivar la transparencia de Windows o activar el
