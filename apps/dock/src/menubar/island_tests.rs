@@ -1129,6 +1129,30 @@ fn native_music_artwork_and_volume_fit_both_styles_and_release_drag_state() -> R
                 }
                 assert!(bar.cover.is_some());
                 assert!(bar.progress_controls.is_some());
+                let transport: Vec<_> = bar
+                    .island_hits
+                    .iter()
+                    .filter_map(|hit| match hit.action {
+                        IslandAction::Media(control) => Some((control, hit.bounds)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(
+                    transport
+                        .iter()
+                        .map(|(control, _)| *control)
+                        .collect::<Vec<_>>(),
+                    [
+                        MediaControl::Shuffle,
+                        MediaControl::Previous,
+                        MediaControl::PlayPause,
+                        MediaControl::Next,
+                        MediaControl::Repeat,
+                    ]
+                );
+                for pair in transport.windows(2) {
+                    assert!(pair[0].1.2 < pair[1].1.0);
+                }
                 let capsule = bar
                     .volume_controls
                     .as_ref()

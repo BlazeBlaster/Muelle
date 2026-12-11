@@ -11,7 +11,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     gfx::Gfx,
-    media::{Control as MediaControl, Track},
+    media::{Control as MediaControl, RepeatMode, Track},
     strings,
 };
 
@@ -339,20 +339,67 @@ impl MenuBar {
             .SetOpacity(0.69)?;
         }
         let center = geometry.width / 2.0;
-        for (control, glyph, enabled, offset) in [
-            (MediaControl::Previous, '\u{E892}', track.previous, -44.0),
+        let transport = [
+            (
+                MediaControl::Shuffle,
+                gfx.shuffle_brush(track.shuffle, geometry.scale, ink)?,
+                track.shuffle_enabled,
+                if !track.shuffle_enabled {
+                    0.30
+                } else if track.shuffle {
+                    1.0
+                } else {
+                    0.72
+                },
+                -88.0,
+            ),
+            (
+                MediaControl::Previous,
+                gfx.glyph_brush(&[('\u{E892}', 1.0)], geometry.scale, ink)?,
+                track.previous,
+                if track.previous { 1.0 } else { 0.30 },
+                -44.0,
+            ),
             (
                 MediaControl::PlayPause,
-                if track.playing {
-                    '\u{E769}'
-                } else {
-                    '\u{E768}'
-                },
+                gfx.glyph_brush(
+                    &[(
+                        if track.playing {
+                            '\u{E769}'
+                        } else {
+                            '\u{E768}'
+                        },
+                        1.0,
+                    )],
+                    geometry.scale,
+                    ink,
+                )?,
                 track.toggle,
+                if track.toggle { 1.0 } else { 0.30 },
                 0.0,
             ),
-            (MediaControl::Next, '\u{E893}', track.next, 44.0),
-        ] {
+            (
+                MediaControl::Next,
+                gfx.glyph_brush(&[('\u{E893}', 1.0)], geometry.scale, ink)?,
+                track.next,
+                if track.next { 1.0 } else { 0.30 },
+                44.0,
+            ),
+            (
+                MediaControl::Repeat,
+                gfx.repeat_brush(track.repeat, geometry.scale, ink)?,
+                track.repeat_enabled,
+                if !track.repeat_enabled {
+                    0.30
+                } else if track.repeat != RepeatMode::Off {
+                    1.0
+                } else {
+                    0.72
+                },
+                88.0,
+            ),
+        ];
+        for (control, symbol, enabled, opacity, offset) in transport {
             let size = px(34.0);
             let x = center + px(offset) - size / 2.0;
             let y = px(89.0);
@@ -370,7 +417,6 @@ impl MenuBar {
                     Some(geometry.border()),
                 )?;
             }
-            let symbol = gfx.glyph_brush(&[(glyph, 1.0)], geometry.scale, ink)?;
             add_visual(
                 c,
                 layers,
@@ -380,7 +426,7 @@ impl MenuBar {
                 symbol.width,
                 symbol.height,
             )?
-            .SetOpacity(if enabled { 1.0 } else { 0.30 })?;
+            .SetOpacity(opacity)?;
             if enabled {
                 self.island_hits
                     .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));

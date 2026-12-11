@@ -5,6 +5,8 @@
 mod backdrop;
 #[path = "gfx/fitness.rs"]
 pub(crate) mod fitness;
+#[path = "gfx/media.rs"]
+mod media;
 #[cfg(test)]
 #[path = "gfx/startup_tests.rs"]
 mod startup_tests;

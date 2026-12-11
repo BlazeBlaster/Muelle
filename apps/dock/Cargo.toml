@@ -37,6 +37,7 @@ windows = { workspace = true, features = [
     "Globalization_DateTimeFormatting",
     "Graphics",
     "Graphics_DirectX",
+    "Media",
     "Media_Control",
     "Storage_Streams",
     "System",

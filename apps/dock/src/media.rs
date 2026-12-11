@@ -13,10 +13,13 @@ use std::{
 };
 use windows::{
     Foundation::TypedEventHandler,
-    Media::Control::{
-        GlobalSystemMediaTransportControlsSession as Session,
-        GlobalSystemMediaTransportControlsSessionManager as Manager,
-        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    Media::{
+        Control::{
+            GlobalSystemMediaTransportControlsSession as Session,
+            GlobalSystemMediaTransportControlsSessionManager as Manager,
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+        },
+        MediaPlaybackAutoRepeatMode,
     },
     Storage::Streams::{DataReader, IRandomAccessStreamReference},
     Win32::{
@@ -138,11 +141,49 @@ fn timeline_age(updated: i64, now: SystemTime) -> Duration {
     Duration::from_secs_f64(ticks as f64 / 10_000_000.0)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
+    Shuffle,
     Previous,
     PlayPause,
     Next,
+    Repeat,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+impl RepeatMode {
+    fn from_windows(mode: MediaPlaybackAutoRepeatMode) -> Self {
+        match mode {
+            MediaPlaybackAutoRepeatMode::List => Self::All,
+            MediaPlaybackAutoRepeatMode::Track => Self::One,
+            _ => Self::Off,
+        }
+    }
+
+    fn to_windows(self) -> MediaPlaybackAutoRepeatMode {
+        match self {
+            Self::Off => MediaPlaybackAutoRepeatMode::None,
+            Self::All => MediaPlaybackAutoRepeatMode::List,
+            Self::One => MediaPlaybackAutoRepeatMode::Track,
+        }
+    }
+
+    /// Cycles repeat modes in standard media-player order: Off -> All -> One -> Off.
+    #[must_use]
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -156,6 +197,10 @@ pub struct Track {
     pub previous: bool,
     pub toggle: bool,
     pub next: bool,
+    pub shuffle: bool,
+    pub shuffle_enabled: bool,
+    pub repeat: RepeatMode,
+    pub repeat_enabled: bool,
     pub artwork: Option<Arc<IconImage>>,
     pub timeline: Option<Timeline>,
 }
@@ -192,6 +237,10 @@ impl Track {
             && self.previous == other.previous
             && self.toggle == other.toggle
             && self.next == other.next
+            && self.shuffle == other.shuffle
+            && self.shuffle_enabled == other.shuffle_enabled
+            && self.repeat == other.repeat
+            && self.repeat_enabled == other.repeat_enabled
             && self.seekable() == other.seekable()
             && match (&self.artwork, &other.artwork) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -220,6 +269,10 @@ impl Track {
             previous: true,
             toggle: true,
             next: true,
+            shuffle: false,
+            shuffle_enabled: true,
+            repeat: RepeatMode::Off,
+            repeat_enabled: true,
             timeline: Timeline::new(0, 2_400_000_000, 420_000_000, Duration::ZERO, 1.0).map(
                 |mut timeline| {
                     timeline.seek = SeekRange::new(0, 2_400_000_000, 0, 2_400_000_000);
@@ -634,6 +687,17 @@ impl Current {
                 Some(result)
             })
             .flatten();
+        let shuffle = info
+            .IsShuffleActive()
+            .ok()
+            .and_then(|value| value.Value().ok())
+            .unwrap_or(false);
+        let repeat = info
+            .AutoRepeatMode()
+            .ok()
+            .and_then(|value| value.Value().ok())
+            .map(RepeatMode::from_windows)
+            .unwrap_or(RepeatMode::Off);
         Some(Track {
             generation,
             player: self.choice.id,
@@ -652,11 +716,33 @@ impl Current {
                     controls.IsPlayEnabled()
                 }
                 .unwrap_or(false),
+            shuffle,
+            shuffle_enabled: controls.IsShuffleEnabled().unwrap_or(false),
+            repeat,
+            repeat_enabled: controls.IsRepeatEnabled().unwrap_or(false),
         })
     }
 
     fn command(&self, control: Control) {
         let operation = match control {
+            Control::Shuffle => {
+                let Ok(info) = self.session.GetPlaybackInfo() else {
+                    return;
+                };
+                if !info
+                    .Controls()
+                    .and_then(|controls| controls.IsShuffleEnabled())
+                    .unwrap_or(false)
+                {
+                    return;
+                }
+                let active = info
+                    .IsShuffleActive()
+                    .ok()
+                    .and_then(|value| value.Value().ok())
+                    .unwrap_or(false);
+                self.session.TryChangeShuffleActiveAsync(!active)
+            }
             Control::Previous => self.session.TrySkipPreviousAsync(),
             Control::Next => self.session.TrySkipNextAsync(),
             Control::PlayPause => {
@@ -677,6 +763,26 @@ impl Current {
                 } else {
                     self.session.TryPlayAsync()
                 }
+            }
+            Control::Repeat => {
+                let Ok(info) = self.session.GetPlaybackInfo() else {
+                    return;
+                };
+                if !info
+                    .Controls()
+                    .and_then(|controls| controls.IsRepeatEnabled())
+                    .unwrap_or(false)
+                {
+                    return;
+                }
+                let mode = info
+                    .AutoRepeatMode()
+                    .ok()
+                    .and_then(|value| value.Value().ok())
+                    .map(RepeatMode::from_windows)
+                    .unwrap_or(RepeatMode::Off);
+                self.session
+                    .TryChangeAutoRepeatModeAsync(mode.next().to_windows())
             }
         };
         if let Ok(operation) = operation {
@@ -883,6 +989,12 @@ fn run(
             {
                 active.command(control);
                 navigated |= matches!(control, Control::Previous | Control::Next);
+                if matches!(control, Control::Shuffle | Control::Repeat) {
+                    // Refresh playback state once after a mode change even if a
+                    // player omits a follow-up PlaybackInfoChanged event.
+                    active.dirty.fetch_or(PLAYBACK, Ordering::Release);
+                    events.mark(PLAYBACK);
+                }
             }
         }
         let seek = requests
@@ -1210,6 +1322,58 @@ mod native_probe {
         assert!(old.same_content(&new));
         new.playing = false;
         assert!(!old.same_content(&new));
+    }
+
+    #[test]
+    fn shuffle_and_repeat_cycle_round_trip_and_invalidate_content() -> anyhow::Result<()> {
+        assert_eq!(RepeatMode::Off.next(), RepeatMode::All);
+        assert_eq!(RepeatMode::All.next(), RepeatMode::One);
+        assert_eq!(RepeatMode::One.next(), RepeatMode::Off);
+        for mode in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+            assert_eq!(RepeatMode::from_windows(mode.to_windows()), mode);
+        }
+
+        let base = Track::test_fixture();
+        let mut changed = base.clone();
+        changed.shuffle = true;
+        assert!(!base.same_content(&changed));
+
+        let mut changed = base.clone();
+        changed.shuffle_enabled = false;
+        assert!(!base.same_content(&changed));
+
+        let mut changed = base.clone();
+        changed.repeat = RepeatMode::One;
+        assert!(!base.same_content(&changed));
+
+        let mut changed = base.clone();
+        changed.repeat_enabled = false;
+        assert!(!base.same_content(&changed));
+
+        let mut watch = Watch::test_snapshot(base.clone());
+        let (commands, requests) = mpsc::sync_channel(4);
+        watch.commands = commands;
+        let serial = watch.seek(&base, 0.5).context("queued seek")?;
+        watch.send(&base, Control::Shuffle);
+        watch.send(&base, Control::Repeat);
+        assert_eq!(
+            requests.try_recv().ok(),
+            Some((base.generation, Control::Shuffle))
+        );
+        assert_eq!(
+            requests.try_recv().ok(),
+            Some((base.generation, Control::Repeat))
+        );
+        assert!(
+            watch
+                .seek
+                .lock()
+                .map_err(|_| anyhow::anyhow!("mailbox poisoned"))?
+                .pending
+                .is_some_and(|request| request.serial == serial),
+            "toggling shuffle or repeat must not discard a queued seek"
+        );
+        Ok(())
     }
 
     #[test]
