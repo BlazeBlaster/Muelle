@@ -16,13 +16,13 @@ mod history;
 mod hotkey;
 mod icons;
 mod index;
-mod input;
+pub mod input;
 mod render;
 mod search;
 mod shell;
 mod strings;
 mod surface;
-mod textfield;
+pub mod textfield;
 
 pub use app::run;
 

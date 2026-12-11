@@ -36,10 +36,10 @@ use windows::{
                 EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
                 EVENT_SYSTEM_MOVESIZEEND, FindWindowW, GetMessageW, IDC_ARROW, KillTimer,
                 LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW,
-                RegisterShellHookWindow, RegisterWindowMessageW, SetTimer, WINDOW_EX_STYLE,
-                WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_QUIT, WNDCLASSW,
-                WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-                WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+                RegisterShellHookWindow, RegisterWindowMessageW, SetTimer, TranslateMessage,
+                WINDOW_EX_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_QUIT,
+                WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
             },
         },
     },
@@ -127,6 +127,7 @@ pub(super) fn message_loop() {
                     if msg.message == WM_QUIT {
                         return;
                     }
+                    let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
                 with_app_then("animación", App::tick);
@@ -140,6 +141,7 @@ pub(super) fn message_loop() {
                     }
                     return;
                 }
+                let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
         }
@@ -450,6 +452,7 @@ pub fn run() -> Result<()> {
         startup.elapsed().as_millis()
     ));
     message_loop();
+    muelle_shell::screen::release_capture_cache();
     // The taskbar's overlay calls go back to Explorer.
     crate::overlays::stop();
     // SAFETY: The drop target was registered on this window in this thread.

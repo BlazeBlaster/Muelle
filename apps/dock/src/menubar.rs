@@ -310,6 +310,11 @@ struct Look {
     panel: Option<Island>,
     usage_refreshing: bool,
     track: Option<Track>,
+    library: media::LibrarySnapshot,
+    library_open: bool,
+    library_search: muelle_search::textfield::TextField,
+    library_search_focused: bool,
+    library_selected: Option<usize>,
     /// The button whose panel is open: it shows pressed.
     held: Option<Action>,
     /// The file of the user's picture, while one is loaded.
@@ -378,6 +383,7 @@ impl Look {
     }
     fn panel_content_height(&self) -> f32 {
         match self.panel {
+            Some(Island::Music) if self.library_open => 428.0,
             Some(Island::Music | Island::Volume) => 180.0,
             Some(Island::Usage) => {
                 74.0 + Provider::ALL
@@ -473,6 +479,44 @@ enum IslandAction {
     Mute,
     Refresh,
     ScrollUsage(i8),
+    ToggleLibrary,
+    FocusSearch,
+    ClearSearch,
+    RefreshLibrary,
+}
+
+/// Identifies a cached cover brush (either real embedded/SMTC artwork or one
+/// of the 12 deterministic gradient covers at a given pixel size).
+#[derive(Clone)]
+enum CoverKey {
+    Artwork(Arc<muelle_shell::icons::IconImage>),
+    Gradient { palette: usize, side: u32 },
+}
+
+impl CoverKey {
+    fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Artwork(a), Self::Artwork(b)) => Arc::ptr_eq(a, b),
+            (
+                Self::Gradient {
+                    palette: p1,
+                    side: s1,
+                },
+                Self::Gradient {
+                    palette: p2,
+                    side: s2,
+                },
+            ) => p1 == p2 && s1 == s2,
+            _ => false,
+        }
+    }
+}
+
+/// Viewport hit geometry for the scrolled local song list.
+struct LibraryListHit {
+    bounds: (f32, f32, f32, f32),
+    row_stride: f32,
+    song_ids: Vec<u64>,
 }
 
 #[derive(Clone, Copy)]
@@ -490,6 +534,41 @@ struct UsageViewport {
     bounds: (f32, f32, f32, f32),
     up: SpriteVisual,
     down: SpriteVisual,
+}
+
+/// Virtualized song list viewport + macOS-style pill scrollbar.
+/// Wheel and thumb drag move `content` and `thumb` on the GPU via `SetOffset`;
+/// only crossing the sliding window boundary rebuilds the small row window.
+struct LibraryViewport {
+    content: ContainerVisual,
+    thumb: ShapeVisual,
+    maximum: f32,
+    scale: f32,
+    bounds: (f32, f32, f32, f32),
+    track_bounds: (f32, f32, f32, f32),
+    thumb_x: f32,
+    track_top: f32,
+    track_height: f32,
+    thumb_height: f32,
+    window_track_top: f32,
+    viewport_logical: f32,
+    row_logical: f32,
+    window_start: usize,
+    window_end: usize,
+    total_rows: usize,
+}
+
+#[derive(Clone, Copy)]
+struct LibraryDrag {
+    grab_offset: f32,
+}
+
+#[derive(Clone, Copy)]
+struct LibrarySearchHit {
+    bounds: (f32, f32, f32, f32),
+    text_left: f32,
+    scroll_x: f32,
+    scale: f32,
 }
 
 impl IslandHit {
@@ -700,10 +779,26 @@ pub struct MenuBar {
     music_bars: Vec<ShapeVisual>,
     music_meter: Option<muelle_shell::audio_meter::Watch>,
     media_enabled: bool,
-    cover: Option<(
-        Option<Arc<muelle_shell::icons::IconImage>>,
-        CompositionSurfaceBrush,
-    )>,
+    local_music_enabled: bool,
+    local_music_folder: Option<String>,
+    library_open: bool,
+    library_search: muelle_search::textfield::TextField,
+    library_typing: muelle_search::input::Typing,
+    library_search_focused: bool,
+    library_search_hit: Option<LibrarySearchHit>,
+    library_search_drag: bool,
+    suppress_search_release: bool,
+    last_search_click: Option<(Instant, f32)>,
+    library_selected: Option<usize>,
+    library_scroll: f32,
+    library_viewport: Option<LibraryViewport>,
+    library_drag: Option<LibraryDrag>,
+    suppress_library_release: bool,
+    library_list_hit: Option<LibraryListHit>,
+    /// Lazy cache of up to 12 gradient mini-covers for library rows at one pixel size.
+    library_covers: (u32, [Option<CompositionSurfaceBrush>; 12]),
+    cover: Option<(CoverKey, CompositionSurfaceBrush)>,
+    popup_cover: Option<(CoverKey, CompositionSurfaceBrush)>,
     volume_drag: Option<VolumeTrack>,
     seek_gesture: Option<SeekGesture>,
     suppress_seek_release: bool,

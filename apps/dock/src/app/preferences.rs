@@ -207,6 +207,7 @@ impl App {
         if !config.genie {
             self.restore_transitions();
             self.snapshots.clear();
+            muelle_shell::screen::release_capture_cache();
         }
         let hiding_changed = config.auto_hide != self.config.auto_hide
             || config.smart_hide != self.config.smart_hide;
@@ -397,6 +398,13 @@ impl App {
                 .and_then(|()| bar.set_smart_hide(self.config.menu_bar_smart_hide))
                 .and_then(|()| bar.set_usage_enabled(&self.gfx, self.config.ai_usage))
                 .and_then(|()| bar.set_media_enabled(&self.gfx, self.config.menu_bar_music))
+                .and_then(|()| {
+                    bar.set_local_music(
+                        &self.gfx,
+                        self.config.menu_bar_local_music,
+                        self.config.menu_bar_music_folder.as_deref(),
+                    )
+                })
                 .and_then(|()| bar.set_widgets(&self.gfx, widgets))
                 .and_then(|()| {
                     let picture = self

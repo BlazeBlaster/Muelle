@@ -11,13 +11,15 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     gfx::Gfx,
-    media::{Control as MediaControl, Track},
+    media::{Control as MediaControl, RepeatMode, Track},
     strings,
 };
 
 use super::{
-    Island, IslandAction, Look, MenuBar, ProgressControls, Span, UsageViewport, VolumeControls,
-    VolumeTrack, glyph,
+    Island, IslandAction, LibraryListHit, LibrarySearchHit, LibraryViewport, Look, MenuBar,
+    ProgressControls, Span, UsageViewport, VolumeControls, VolumeTrack,
+    controls::virtual_window,
+    glyph,
     island::{IslandGeometry, IslandProvider, track_title},
     paint::{
         add_panel_text, add_rounded_box, add_visual, draw_usage_row, retained_rounded_box, rgba,
@@ -198,11 +200,17 @@ impl MenuBar {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The music popup shares layout geometry, theme look, track state and cover brush"
+    )]
     pub(super) fn draw_player(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
+        island_height: f32,
+        look: &Look,
         track: &Track,
         cover: Option<&CompositionSurfaceBrush>,
     ) -> Result<()> {
@@ -227,13 +235,19 @@ impl MenuBar {
             }
         });
         let multiple = track.players.len() > 1;
+        let lib_btn_w = px(28.0);
+        let reserved_px = if multiple {
+            px(182.0)
+        } else {
+            px(82.0) + lib_btn_w
+        };
         let label = gfx.text_brush_fitted(
             source.as_deref().unwrap_or(strings::text().media_title),
             geometry.scale,
             12.5,
             true,
             ink,
-            geometry.width - px(if multiple { 156.0 } else { 78.0 }),
+            (geometry.width - reserved_px).max(px(40.0)),
         )?;
         add_visual(
             c,
@@ -245,7 +259,7 @@ impl MenuBar {
             label.height,
         )?
         .SetOpacity(0.88)?;
-        for (direction, glyph, right) in [(-1, '\u{E76B}', 114.0), (1, '\u{E76C}', 82.0)] {
+        for (direction, glyph, right) in [(-1, '\u{E76B}', 140.0), (1, '\u{E76C}', 108.0)] {
             if let Some(id) = track.adjacent_player(direction) {
                 let x = geometry.width - px(right);
                 let size = px(28.0);
@@ -278,6 +292,49 @@ impl MenuBar {
                     IslandAction::Player(id),
                 ));
             }
+        }
+        {
+            let btn_h = px(28.0);
+            let x = geometry.width - px(46.0) - lib_btn_w;
+            let fill = if look.library_open {
+                if geometry.light {
+                    rgba(0, 0, 0, 34)
+                } else {
+                    rgba(255, 255, 255, 48)
+                }
+            } else {
+                geometry.control_fill()
+            };
+            add_rounded_box(
+                c,
+                layers,
+                x,
+                px(9.0),
+                lib_btn_w,
+                btn_h,
+                px(7.0),
+                fill,
+                Some(geometry.border()),
+            )?;
+            let symbol = gfx.glyph_brush(&[('\u{E8FD}', 1.0)], geometry.scale * 0.9, ink)?;
+            let opacity = if look.library_open { 1.0 } else { 0.88 };
+            add_visual(
+                c,
+                layers,
+                &symbol.brush.cast()?,
+                x + (lib_btn_w - symbol.width) / 2.0,
+                px(9.0) + (btn_h - symbol.height) / 2.0,
+                symbol.width,
+                symbol.height,
+            )?
+            .SetOpacity(opacity)?;
+            self.island_hits.push(geometry.hit(
+                x,
+                px(9.0),
+                lib_btn_w,
+                btn_h,
+                IslandAction::ToggleLibrary,
+            ));
         }
         let chevron = gfx.glyph_brush(&[('', 0.72)], geometry.scale, ink)?;
         let x = geometry.width - px(22.0) - chevron.width;
@@ -339,20 +396,75 @@ impl MenuBar {
             .SetOpacity(0.69)?;
         }
         let center = geometry.width / 2.0;
-        for (control, glyph, enabled, offset) in [
-            (MediaControl::Previous, '\u{E892}', track.previous, -44.0),
+        let transport = [
+            (
+                MediaControl::Shuffle,
+                gfx.shuffle_brush(track.shuffle, geometry.scale, ink)?,
+                track.shuffle_enabled,
+                if !track.shuffle_enabled {
+                    0.30
+                } else if track.shuffle {
+                    1.0
+                } else {
+                    0.72
+                },
+                -88.0,
+            ),
+            (
+                MediaControl::Previous,
+                gfx.glyph_brush(&[('\u{E892}', 1.0)], geometry.scale, ink)?,
+                track.previous,
+                if track.previous { 1.0 } else { 0.30 },
+                -44.0,
+            ),
             (
                 MediaControl::PlayPause,
-                if track.playing {
-                    '\u{E769}'
-                } else {
-                    '\u{E768}'
-                },
+                gfx.glyph_brush(
+                    &[(
+                        if track.playing {
+                            '\u{E769}'
+                        } else {
+                            '\u{E768}'
+                        },
+                        1.0,
+                    )],
+                    geometry.scale,
+                    ink,
+                )?,
                 track.toggle,
+                if track.toggle { 1.0 } else { 0.30 },
                 0.0,
             ),
-            (MediaControl::Next, '\u{E893}', track.next, 44.0),
-        ] {
+            (
+                MediaControl::Next,
+                gfx.glyph_brush(&[('\u{E893}', 1.0)], geometry.scale, ink)?,
+                track.next,
+                if track.next { 1.0 } else { 0.30 },
+                44.0,
+            ),
+            (
+                MediaControl::Repeat,
+                gfx.repeat_brush(
+                    match track.repeat {
+                        RepeatMode::Off => crate::gfx::RepeatGlyph::Off,
+                        RepeatMode::All => crate::gfx::RepeatGlyph::All,
+                        RepeatMode::One => crate::gfx::RepeatGlyph::One,
+                    },
+                    geometry.scale,
+                    ink,
+                )?,
+                track.repeat_enabled,
+                if !track.repeat_enabled {
+                    0.30
+                } else if track.repeat != RepeatMode::Off {
+                    1.0
+                } else {
+                    0.72
+                },
+                88.0,
+            ),
+        ];
+        for (control, symbol, enabled, opacity, offset) in transport {
             let size = px(34.0);
             let x = center + px(offset) - size / 2.0;
             let y = px(89.0);
@@ -370,7 +482,6 @@ impl MenuBar {
                     Some(geometry.border()),
                 )?;
             }
-            let symbol = gfx.glyph_brush(&[(glyph, 1.0)], geometry.scale, ink)?;
             add_visual(
                 c,
                 layers,
@@ -380,13 +491,539 @@ impl MenuBar {
                 symbol.width,
                 symbol.height,
             )?
-            .SetOpacity(if enabled { 1.0 } else { 0.30 })?;
+            .SetOpacity(opacity)?;
             if enabled {
                 self.island_hits
                     .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));
             }
         }
         self.draw_progress(gfx, layers, geometry, track)?;
+        if look.library_open {
+            self.draw_library(gfx, layers, geometry, island_height, look, track)?;
+        }
+        Ok(())
+    }
+
+    fn library_cover_brush(
+        &mut self,
+        gfx: &Gfx,
+        title: &str,
+        artist: &str,
+        side: u32,
+        radius: f32,
+    ) -> Result<CompositionSurfaceBrush> {
+        if self.library_covers.0 != side {
+            self.library_covers = (side, std::array::from_fn(|_| None));
+        }
+        let palette = crate::gfx::media::cover_palette_index(title, artist);
+        if let Some(brush) = &self.library_covers.1[palette] {
+            return Ok(brush.clone());
+        }
+        let brush = gfx.gradient_cover_brush(title, artist, side, radius)?;
+        self.library_covers.1[palette] = Some(brush.clone());
+        Ok(brush)
+    }
+
+    fn draw_library(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        island_height: f32,
+        look: &Look,
+        track: &Track,
+    ) -> Result<()> {
+        let c = &gfx.compositor;
+        let px = |v| geometry.px(v);
+        let scale = geometry.scale;
+        let ink = geometry.ink();
+        let text = strings::text();
+        let inset = px(22.0);
+
+        // Subtle divider separating the player controls from the library drawer.
+        add_visual(
+            c,
+            layers,
+            &c.CreateColorBrushWithColor(geometry.border())?.cast()?,
+            inset,
+            px(176.0),
+            (geometry.width - 2.0 * inset).max(1.0),
+            1.0,
+        )?;
+
+        // Search input row + refresh folder button.
+        let search_top = px(185.0);
+        let search_height = px(30.0);
+        let refresh_size = px(30.0);
+        let refresh_x = geometry.width - inset - refresh_size;
+        let search_width = (refresh_x - inset - px(8.0)).max(px(80.0));
+        let search_border = if look.library_search_focused {
+            if geometry.light {
+                rgba(20, 96, 210, 150)
+            } else {
+                rgba(110, 175, 255, 165)
+            }
+        } else {
+            geometry.border()
+        };
+        add_rounded_box(
+            c,
+            layers,
+            inset,
+            search_top,
+            search_width,
+            search_height,
+            px(9.0),
+            geometry.control_fill(),
+            Some(search_border),
+        )?;
+        let search_icon = gfx.glyph_brush(&[(glyph::SEARCH, 0.72)], scale * 0.85, ink)?;
+        add_visual(
+            c,
+            layers,
+            &search_icon.brush.cast()?,
+            inset + px(8.0),
+            search_top + (search_height - search_icon.height) / 2.0,
+            search_icon.width,
+            search_icon.height,
+        )?;
+        let query_left = inset + px(28.0);
+        let query_text = look.library_search.text();
+        let has_query = !query_text.is_empty();
+        let query_right_pad = if has_query { px(26.0) } else { px(10.0) };
+        let query_max = (search_width - px(28.0) - query_right_pad).max(px(24.0));
+        let caret_color = if geometry.light {
+            rgba(0, 0, 0, 230)
+        } else {
+            rgba(255, 255, 255, 240)
+        };
+        let mut scroll_x = 0.0f32;
+        if has_query {
+            let ed = gfx.editable_text_brush(
+                &query_text,
+                scale,
+                11.5,
+                ink,
+                look.library_search.caret_utf16(),
+                look.library_search.selection_utf16(),
+            )?;
+            if ed.caret_x > query_max {
+                scroll_x = (ed.caret_x - query_max + px(2.0)).max(0.0);
+            }
+            let text_clip = c.CreateContainerVisual()?;
+            text_clip.SetOffset(Vector3::new(query_left, search_top, 0.0))?;
+            text_clip.SetSize(Vector2::new(query_max, search_height))?;
+            text_clip.SetClip(&c.CreateInsetClip()?)?;
+            layers.InsertAtTop(&text_clip)?;
+            let clip_children = text_clip.Children()?;
+            let text_y = (search_height - ed.height) / 2.0;
+
+            if look.library_search_focused
+                && let Some((sel_start, sel_end)) = ed.selection
+            {
+                let sel_fill = if geometry.light {
+                    rgba(0, 103, 192, 78)
+                } else {
+                    rgba(64, 156, 255, 118)
+                };
+                add_rounded_box(
+                    c,
+                    &clip_children,
+                    sel_start - scroll_x,
+                    (text_y - px(1.0)).max(px(2.0)),
+                    (sel_end - sel_start).max(px(2.0)),
+                    (ed.height + px(2.0)).min(search_height - px(4.0)),
+                    px(3.0),
+                    sel_fill,
+                    None,
+                )?;
+            }
+            add_visual(
+                c,
+                &clip_children,
+                &ed.brush.cast()?,
+                -scroll_x,
+                text_y,
+                ed.width,
+                ed.height,
+            )?
+            .SetOpacity(0.95)?;
+            if look.library_search_focused && ed.selection.is_none() {
+                let caret_w = px(1.5).max(1.0);
+                let caret_h = ed.height.clamp(px(13.0), search_height - px(8.0));
+                let caret_x = (ed.caret_x - scroll_x).clamp(0.0, (query_max - caret_w).max(0.0));
+                add_visual(
+                    c,
+                    &clip_children,
+                    &c.CreateColorBrushWithColor(caret_color)?.cast()?,
+                    caret_x,
+                    (search_height - caret_h) / 2.0,
+                    caret_w,
+                    caret_h,
+                )?;
+            }
+        } else {
+            let placeholder =
+                gfx.text_brush_fitted(text.media_search, scale, 11.5, false, ink, query_max)?;
+            add_visual(
+                c,
+                layers,
+                &placeholder.brush.cast()?,
+                query_left,
+                search_top + (search_height - placeholder.height) / 2.0,
+                placeholder.width,
+                placeholder.height,
+            )?
+            .SetOpacity(0.48)?;
+            if look.library_search_focused {
+                let caret_w = px(1.5).max(1.0);
+                let caret_h = px(15.0).min(search_height - px(8.0));
+                add_visual(
+                    c,
+                    layers,
+                    &c.CreateColorBrushWithColor(caret_color)?.cast()?,
+                    query_left,
+                    search_top + (search_height - caret_h) / 2.0,
+                    caret_w,
+                    caret_h,
+                )?;
+            }
+        }
+        if has_query {
+            let clear_w = px(22.0);
+            let clear_x = inset + search_width - clear_w - px(2.0);
+            let clear_icon = gfx.glyph_brush(&[('\u{E711}', 0.75)], scale * 0.72, ink)?;
+            add_visual(
+                c,
+                layers,
+                &clear_icon.brush.cast()?,
+                clear_x + (clear_w - clear_icon.width) / 2.0,
+                search_top + (search_height - clear_icon.height) / 2.0,
+                clear_icon.width,
+                clear_icon.height,
+            )?;
+            self.island_hits.push(geometry.hit(
+                clear_x,
+                search_top,
+                clear_w,
+                search_height,
+                IslandAction::ClearSearch,
+            ));
+        }
+        let search_hit_w = if has_query {
+            (search_width - px(24.0)).max(1.0)
+        } else {
+            search_width
+        };
+        self.library_search_hit = Some(LibrarySearchHit {
+            bounds: (
+                geometry.left + inset,
+                geometry.top + search_top,
+                geometry.left + inset + search_hit_w,
+                geometry.top + search_top + search_height,
+            ),
+            text_left: geometry.left + query_left,
+            scroll_x,
+            scale,
+        });
+        self.island_hits.push(geometry.hit(
+            inset,
+            search_top,
+            search_hit_w,
+            search_height,
+            IslandAction::FocusSearch,
+        ));
+
+        // Refresh library folder button.
+        add_rounded_box(
+            c,
+            layers,
+            refresh_x,
+            search_top,
+            refresh_size,
+            refresh_size,
+            px(9.0),
+            geometry.control_fill(),
+            Some(geometry.border()),
+        )?;
+        let refresh_icon = gfx.glyph_brush(&[('\u{E72C}', 0.85)], scale * 0.82, ink)?;
+        add_visual(
+            c,
+            layers,
+            &refresh_icon.brush.cast()?,
+            refresh_x + (refresh_size - refresh_icon.width) / 2.0,
+            search_top + (refresh_size - refresh_icon.height) / 2.0,
+            refresh_icon.width,
+            refresh_icon.height,
+        )?
+        .SetOpacity(if look.library.scanning { 0.4 } else { 0.9 })?;
+        if !look.library.scanning {
+            self.island_hits.push(geometry.hit(
+                refresh_x,
+                search_top,
+                refresh_size,
+                refresh_size,
+                IslandAction::RefreshLibrary,
+            ));
+        }
+
+        // Scrollable virtualized song list viewport (uses full bottom area).
+        let body_top = px(221.0);
+        let bottom_pad = px(12.0);
+        let body_height = (island_height - body_top - bottom_pad).max(0.0);
+        let filtered = crate::media::filter_songs(&look.library.songs, &query_text);
+        let total_rows = filtered.len();
+
+        if look.library.scanning && look.library.songs.is_empty() {
+            let msg = gfx.text_brush_fitted(
+                text.media_scanning,
+                scale,
+                11.5,
+                false,
+                ink,
+                geometry.width - 2.0 * inset,
+            )?;
+            add_visual(
+                c,
+                layers,
+                &msg.brush.cast()?,
+                (geometry.width - msg.width) / 2.0,
+                body_top + (body_height - msg.height) / 2.0,
+                msg.width,
+                msg.height,
+            )?
+            .SetOpacity(0.58)?;
+        } else if filtered.is_empty() {
+            let empty_text = if look.library.songs.is_empty() {
+                text.media_empty
+            } else {
+                text.media_no_matches
+            };
+            let msg = gfx.text_brush_fitted(
+                empty_text,
+                scale,
+                11.5,
+                false,
+                ink,
+                geometry.width - 2.0 * inset,
+            )?;
+            add_visual(
+                c,
+                layers,
+                &msg.brush.cast()?,
+                (geometry.width - msg.width) / 2.0,
+                body_top + (body_height - msg.height) / 2.0,
+                msg.width,
+                msg.height,
+            )?
+            .SetOpacity(0.58)?;
+        } else {
+            let row_logical = 42.0;
+            let row_stride = px(row_logical);
+            let row_h = px(38.0);
+            let content_height = row_stride * total_rows as f32;
+            let maximum = ((content_height - body_height) / scale).max(0.0);
+            self.library_scroll = self.library_scroll.clamp(0.0, maximum);
+            let viewport_logical = (body_height / scale).max(row_logical);
+            let (window_start, window_end) = virtual_window(
+                self.library_scroll,
+                viewport_logical,
+                row_logical,
+                total_rows,
+                6,
+            );
+
+            let viewport = c.CreateContainerVisual()?;
+            viewport.SetOffset(Vector3::new(0.0, body_top, 0.0))?;
+            viewport.SetSize(Vector2::new(geometry.width, body_height))?;
+            viewport.SetClip(&c.CreateInsetClip()?)?;
+            let body = c.CreateContainerVisual()?;
+            body.SetSize(Vector2::new(geometry.width, content_height))?;
+            body.SetOffset(Vector3::new(0.0, -px(self.library_scroll), 0.0))?;
+            viewport.Children()?.InsertAtTop(&body)?;
+            layers.InsertAtTop(&viewport)?;
+            let rows = body.Children()?;
+
+            let row_right_inset = if maximum > 0.0 { px(22.0) } else { inset };
+            let row_width = (geometry.width - inset - row_right_inset).max(px(80.0));
+            let thumb_side = px(28.0).max(1.0) as u32;
+            let thumb_radius = px(7.0);
+            let song_ids: Vec<u64> = filtered.iter().map(|song| song.id).collect();
+
+            for (offset, song) in filtered[window_start..window_end].iter().enumerate() {
+                let index = window_start + offset;
+                let row_y = index as f32 * row_stride;
+                let is_active = Some(song.id) == look.library.active_id
+                    && track.player == crate::media::LOCAL_PLAYER_ID;
+                let is_selected = look.library_selected == Some(index);
+                if is_active {
+                    add_rounded_box(
+                        c,
+                        &rows,
+                        inset,
+                        row_y,
+                        row_width,
+                        row_h,
+                        px(9.0),
+                        geometry.control_fill(),
+                        Some(geometry.border()),
+                    )?;
+                } else if is_selected {
+                    let hover_fill = if geometry.light {
+                        rgba(0, 0, 0, 16)
+                    } else {
+                        rgba(255, 255, 255, 22)
+                    };
+                    add_rounded_box(
+                        c,
+                        &rows,
+                        inset,
+                        row_y,
+                        row_width,
+                        row_h,
+                        px(9.0),
+                        hover_fill,
+                        None,
+                    )?;
+                }
+                let thumb = self.library_cover_brush(
+                    gfx,
+                    &song.title,
+                    &song.artist,
+                    thumb_side,
+                    thumb_radius,
+                )?;
+                add_visual(
+                    c,
+                    &rows,
+                    &thumb.cast()?,
+                    inset + px(6.0),
+                    row_y + (row_h - thumb_side as f32) / 2.0,
+                    thumb_side as f32,
+                    thumb_side as f32,
+                )?;
+                let text_x = inset + px(42.0);
+                let active_badge_w = if is_active { px(22.0) } else { px(8.0) };
+                let text_max = (row_width - px(42.0) - active_badge_w).max(px(24.0));
+                let title_brush =
+                    gfx.text_brush_fitted(&song.title, scale, 11.5, is_active, ink, text_max)?;
+                let title_y = if song.artist.is_empty() {
+                    row_y + (row_h - title_brush.height) / 2.0
+                } else {
+                    row_y + px(4.0)
+                };
+                add_visual(
+                    c,
+                    &rows,
+                    &title_brush.brush.cast()?,
+                    text_x,
+                    title_y,
+                    title_brush.width,
+                    title_brush.height,
+                )?
+                .SetOpacity(if is_active { 1.0 } else { 0.90 })?;
+                if !song.artist.is_empty() {
+                    let artist_brush =
+                        gfx.text_brush_fitted(&song.artist, scale, 10.0, false, ink, text_max)?;
+                    add_visual(
+                        c,
+                        &rows,
+                        &artist_brush.brush.cast()?,
+                        text_x,
+                        row_y + px(20.0),
+                        artist_brush.width,
+                        artist_brush.height,
+                    )?
+                    .SetOpacity(0.58)?;
+                }
+                if is_active {
+                    let badge_glyph = if track.playing {
+                        '\u{E767}'
+                    } else {
+                        '\u{E768}'
+                    };
+                    let badge = gfx.glyph_brush(&[(badge_glyph, 0.9)], scale * 0.75, ink)?;
+                    add_visual(
+                        c,
+                        &rows,
+                        &badge.brush.cast()?,
+                        inset + row_width - badge.width - px(8.0),
+                        row_y + (row_h - badge.height) / 2.0,
+                        badge.width,
+                        badge.height,
+                    )?;
+                }
+            }
+
+            let list_bounds = (
+                geometry.left + inset,
+                geometry.top + body_top,
+                geometry.left + inset + row_width,
+                geometry.top + body_top + body_height,
+            );
+            self.library_list_hit = Some(LibraryListHit {
+                bounds: list_bounds,
+                row_stride,
+                song_ids,
+            });
+
+            if maximum > 0.0 {
+                let bounds = (
+                    geometry.left,
+                    geometry.top + body_top,
+                    geometry.left + geometry.width,
+                    geometry.top + body_top + body_height,
+                );
+                let thumb_w = px(4.0).max(3.0);
+                let thumb_x = geometry.width - px(10.0) - thumb_w;
+                let track_top = body_top + px(4.0);
+                let track_height = (body_height - px(8.0)).max(px(24.0));
+                let thumb_height = (track_height * (body_height / content_height))
+                    .clamp(px(26.0).min(track_height), track_height)
+                    .round();
+                let thumb_fill = if geometry.light {
+                    rgba(0, 0, 0, 105)
+                } else {
+                    rgba(255, 255, 255, 115)
+                };
+                let (thumb, _) = retained_rounded_box(
+                    c,
+                    layers,
+                    thumb_x,
+                    track_top,
+                    thumb_w,
+                    thumb_height,
+                    thumb_w / 2.0,
+                    thumb_fill,
+                    None,
+                )?;
+                let track_bounds = (
+                    geometry.left + geometry.width - px(20.0),
+                    geometry.top + body_top,
+                    geometry.left + geometry.width - px(2.0),
+                    geometry.top + body_top + body_height,
+                );
+                self.library_viewport = Some(LibraryViewport {
+                    content: body,
+                    thumb,
+                    maximum,
+                    scale,
+                    bounds,
+                    track_bounds,
+                    thumb_x,
+                    track_top,
+                    track_height,
+                    thumb_height,
+                    window_track_top: geometry.top + track_top,
+                    viewport_logical,
+                    row_logical,
+                    window_start,
+                    window_end,
+                    total_rows,
+                });
+                self.position_library_body()?;
+            }
+        }
         Ok(())
     }
 

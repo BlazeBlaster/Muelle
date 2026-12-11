@@ -250,22 +250,29 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
             match event {
                 MirrorEvent::Context(x, y) => bar.tray_context(x, y),
                 MirrorEvent::Press(x, y) => {
-                    if !bar.press_progress(&gfx, x, y)? {
+                    if !bar.press_progress(&gfx, x, y)?
+                        && !bar.press_library_search(&gfx, x, y)?
+                        && !bar.press_library_scroll(&gfx, x, y)?
+                    {
                         bar.press_volume(&gfx, x, y)?;
                     }
                 }
                 MirrorEvent::Release(x, y) => {
                     let seek = bar.release_progress(Some(x));
+                    let search = bar.release_library_search(&gfx, Some(x))?;
+                    let library = bar.release_library_scroll(&gfx, Some(y))?;
                     let volume = bar.release_volume(Some(y))?;
                     if seek {
                         bar.progress_tick(&gfx)?;
                     }
-                    if !seek && !volume {
+                    if !seek && !search && !library && !volume {
                         click = Some((x, y));
                     }
                 }
                 MirrorEvent::CaptureLost => {
                     bar.release_progress(None);
+                    bar.release_library_search(&gfx, None)?;
+                    bar.release_library_scroll(&gfx, None)?;
                     bar.release_volume(None)?;
                 }
                 MirrorEvent::PointerMoved(x, y) => bar.pointer_moved(&gfx, x, y)?,
@@ -275,7 +282,9 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                 MirrorEvent::IslandHover => {}
                 MirrorEvent::FinishHide(epoch) => bar.finish_hide(&gfx, epoch)?,
                 MirrorEvent::FinishPanelClose(epoch) => bar.finish_panel_close(&gfx, epoch)?,
-                MirrorEvent::Scroll(point, delta) => used = bar.scroll_usage_at(point, delta)?,
+                MirrorEvent::Scroll(point, delta) => {
+                    used = bar.scroll_usage_at(&gfx, point, delta)?
+                }
                 MirrorEvent::VolumeFlush => bar.flush_volume()?,
                 MirrorEvent::ProgressTick => bar.progress_tick(&gfx)?,
                 MirrorEvent::Dismiss => bar.dismiss_island(&gfx)?,
@@ -294,6 +303,8 @@ pub fn menu_bar_slider_press(x: f32, y: f32) {
     with_app("volumen", |app| {
         if let Some(bar) = &mut app.menubar
             && !bar.press_progress(&app.gfx, x, y)?
+            && !bar.press_library_search(&app.gfx, x, y)?
+            && !bar.press_library_scroll(&app.gfx, x, y)?
         {
             bar.press_volume(&app.gfx, x, y)?;
         }
@@ -303,7 +314,7 @@ pub fn menu_bar_slider_press(x: f32, y: f32) {
 
 pub fn menu_bar_scrolled(point: POINT, delta: i16) -> bool {
     with_app_value("desplazar uso de IA", |app| match &mut app.menubar {
-        Some(bar) => bar.scroll_usage_at(point, delta),
+        Some(bar) => bar.scroll_usage_at(&app.gfx, point, delta),
         None => Ok(false),
     })
 }
@@ -312,11 +323,13 @@ pub fn menu_bar_slider_release(point: Option<(f32, f32)>) -> bool {
     with_app_value("control multimedia", |app| match &mut app.menubar {
         Some(bar) => {
             let seek = bar.release_progress(point.map(|point| point.0));
+            let search = bar.release_library_search(&app.gfx, point.map(|point| point.0))?;
+            let library = bar.release_library_scroll(&app.gfx, point.map(|point| point.1))?;
             let volume = bar.release_volume(point.map(|point| point.1))?;
             if seek {
                 bar.progress_tick(&app.gfx)?;
             }
-            Ok(seek || volume)
+            Ok(seek || search || library || volume)
         }
         None => Ok(false),
     })
@@ -332,6 +345,12 @@ pub fn menu_bar_volume_flush() {
 pub fn menu_bar_music_key(key: u16, repeated: bool) {
     with_app("teclado multimedia", |app| match &mut app.menubar {
         Some(bar) => bar.music_key(&app.gfx, key, repeated),
+        None => Ok(()),
+    });
+}
+pub fn menu_bar_music_char(unit: u16) {
+    with_app("búsqueda multimedia", |app| match &mut app.menubar {
+        Some(bar) => bar.music_char(&app.gfx, unit),
         None => Ok(()),
     });
 }
@@ -845,6 +864,9 @@ pub(super) unsafe extern "system" fn wndproc(
             with_app("pausar mascota", |app| {
                 app.companion_locked(true);
                 app.weather_locked(true);
+                if let Some(bar) = &app.menubar {
+                    bar.pause_local_music();
+                }
                 Ok(())
             });
         }
@@ -920,6 +942,9 @@ pub(super) unsafe extern "system" fn wndproc(
             // PBT_APMSUSPEND
             with_app("suspender clima", |app| {
                 app.weather_suspended(true);
+                if let Some(bar) = &app.menubar {
+                    bar.pause_local_music();
+                }
                 Ok(())
             });
         }
@@ -928,6 +953,9 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.taskbar_attempts = 0;
                 app.weather_suspended(false);
                 app.weather_resumed()?;
+                if let Some(bar) = &app.menubar {
+                    bar.resume_local_music();
+                }
                 // Asleep was a pause; awake may be the first time today.
                 app.suspend_companion();
                 app.sync_companion();
@@ -969,7 +997,32 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         // A folder's submenu in the shortcuts folder's menu is about to open.
         WM_INITMENUPOPUP if folder_menu::init_popup(HMENU(w.0 as *mut _)) => {}
+        // WM_QUERYENDSESSION: proactively save local playback progress and allow shutdown immediately.
+        0x0011 => {
+            with_app("guardado previo al apagado", |app| {
+                if let Some(bar) = &app.menubar {
+                    bar.save_local_music();
+                }
+                Ok(())
+            });
+            return LRESULT(1);
+        }
+        // WM_ENDSESSION: Windows is shutting down or logging off; flush state and release local audio.
+        0x0016 if w.0 != 0 => {
+            with_app("apagado de sesión", |app| {
+                if let Some(bar) = &app.menubar {
+                    bar.stop_local_music();
+                }
+                Ok(())
+            });
+        }
         WM_DESTROY => {
+            with_app("cierre del dock", |app| {
+                if let Some(bar) = &app.menubar {
+                    bar.stop_local_music();
+                }
+                Ok(())
+            });
             unsafe { PostQuitMessage(0) };
         }
         _ if SHELL_HOOK.get() == Some(&msg) => match w.0 {
