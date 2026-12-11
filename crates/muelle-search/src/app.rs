@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use muelle_config::{Appearance, Config, Hotkey, SearchConfig, SearchMonitor, SearchTheme};
+use muelle_config::{Appearance, Config, Glass, Hotkey, SearchConfig, SearchMonitor, SearchTheme};
 use muelle_shell::power;
 use muelle_shell::search_link;
 use muelle_shell::system::{accent_color, transparency_enabled, uses_light_theme};
@@ -366,7 +366,11 @@ fn install(window: HWND, config: Config, config_path: PathBuf) -> Result<()> {
         typing: Typing::default(),
     };
     app.rebuild_index(true);
-    app.look.translucent = app.host_backdrop && app.look.translucent;
+    app.look.glass = effective_glass(
+        app.look.glass,
+        app.host_backdrop,
+        is_auto_theme(app.config.theme, app.appearance),
+    );
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     rest_later(window);
     Ok(())
@@ -376,26 +380,49 @@ fn modified(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-/// How the window looks: the theme chosen for it or else the dock's, and the
-/// user's accent colour for the selection, as the dock's menus use it.
-/// `translucent` says whether glass is asked for until `style_window` reports
-/// what Windows allows.
-fn look(config: &SearchConfig, appearance: Appearance) -> Look {
-    let system_light = uses_light_theme();
-    let chosen = match config.theme {
+fn chosen_appearance(theme: SearchTheme, appearance: Appearance) -> Appearance {
+    match theme {
         SearchTheme::Dock => appearance,
         SearchTheme::Windows => Appearance::Auto,
         SearchTheme::Light => Appearance::Light,
         SearchTheme::Dark => Appearance::Dark,
-    };
+    }
+}
+
+fn is_auto_theme(theme: SearchTheme, appearance: Appearance) -> bool {
+    chosen_appearance(theme, appearance) == Appearance::Auto
+}
+
+/// Drops the DWM host backdrop when the OS rejects it, falling back to solid
+/// only for `Appearance::Auto` and keeping translucent fill for explicit themes.
+fn effective_glass(glass: Glass, host_backdrop: bool, auto_theme: bool) -> Glass {
+    if host_backdrop || glass != Glass::Blurred {
+        glass
+    } else if auto_theme {
+        Glass::Solid
+    } else {
+        Glass::Translucent
+    }
+}
+
+/// How the window looks: the theme chosen for it or else the dock's, and the
+/// user's accent colour for the selection, as the dock's menus use it.
+fn look(config: &SearchConfig, appearance: Appearance) -> Look {
+    let system_light = uses_light_theme();
+    let chosen = chosen_appearance(config.theme, appearance);
     let theme = muelle_config::resolve(chosen, system_light, transparency_enabled());
+    let glass = if config.glass {
+        theme.glass
+    } else {
+        Glass::Solid
+    };
     Look {
         width: config.width as f32,
         compact: config.compact,
         headers: config.headers,
         dark: !theme.light,
         material: theme.material,
-        translucent: theme.glass && config.glass,
+        glass,
         // The default density is the material's own (see `render::Look`).
         opacity: config.opacity as f32 / SearchConfig::default().opacity as f32,
         corners: config.corners as f32,
@@ -435,13 +462,16 @@ fn init_window_style(window: HWND) -> bool {
 /// Refreshes window backdrop opt-in on Windows 11 when showing or restyling
 /// the search window; on Windows 10 it reuses the initial `host_backdrop`
 /// state instead of re-invoking `SetWindowCompositionAttribute` on a live HWND.
-fn style_window(window: HWND, look: Look, host_backdrop: bool) -> (bool, bool) {
+fn style_window(window: HWND, look: Look, host_backdrop: bool, auto_theme: bool) -> (bool, Glass) {
     let supported = if muelle_shell::system::is_windows_11() {
         init_window_style(window)
     } else {
         host_backdrop
     };
-    (supported, supported && look.translucent)
+    (
+        supported,
+        effective_glass(look.glass, supported, auto_theme),
+    )
 }
 
 impl App {
@@ -1051,11 +1081,17 @@ fn show(window: HWND) {
     let Some(area) = with_app(App::prepare_show) else {
         return;
     };
-    if let Some((look, host_backdrop)) = with_app(|app| (app.look, app.host_backdrop)) {
-        let (supported, translucent) = style_window(window, look, host_backdrop);
+    if let Some((look, host_backdrop, auto_theme)) = with_app(|app| {
+        (
+            app.look,
+            app.host_backdrop,
+            is_auto_theme(app.config.theme, app.appearance),
+        )
+    }) {
+        let (supported, glass) = style_window(window, look, host_backdrop, auto_theme);
         with_app(|app| {
             app.host_backdrop = supported;
-            app.look.translucent = translucent;
+            app.look.glass = glass;
         });
     }
     let size = (area.right - area.left, area.bottom - area.top);
@@ -1170,11 +1206,17 @@ fn reload(window: HWND) {
     });
     if changed == Some(true) {
         hide(window);
-        if let Some((look, host_backdrop)) = with_app(|app| (app.look, app.host_backdrop)) {
-            let (supported, translucent) = style_window(window, look, host_backdrop);
+        if let Some((look, host_backdrop, auto_theme)) = with_app(|app| {
+            (
+                app.look,
+                app.host_backdrop,
+                is_auto_theme(app.config.theme, app.appearance),
+            )
+        }) {
+            let (supported, glass) = style_window(window, look, host_backdrop, auto_theme);
             with_app(|app| {
                 app.host_backdrop = supported;
-                app.look.translucent = translucent;
+                app.look.glass = glass;
             });
         }
     }
@@ -1413,4 +1455,34 @@ unsafe extern "system" fn window_procedure(
     }
     // SAFETY: Windows calls this with the arguments of our own window.
     handled.unwrap_or_else(|| unsafe { DefWindowProcW(window, message, wparam, lparam) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effective_glass_only_turns_solid_for_auto_when_host_backdrop_fails() {
+        assert_eq!(effective_glass(Glass::Blurred, true, true), Glass::Blurred);
+        assert_eq!(effective_glass(Glass::Blurred, true, false), Glass::Blurred);
+        assert_eq!(effective_glass(Glass::Blurred, false, true), Glass::Solid);
+        assert_eq!(
+            effective_glass(Glass::Blurred, false, false),
+            Glass::Translucent
+        );
+        assert_eq!(
+            effective_glass(Glass::Translucent, false, false),
+            Glass::Translucent
+        );
+        assert_eq!(effective_glass(Glass::Solid, true, false), Glass::Solid);
+    }
+
+    #[test]
+    fn auto_theme_detection_matches_search_and_dock_selection() {
+        assert!(is_auto_theme(SearchTheme::Windows, Appearance::Dark));
+        assert!(is_auto_theme(SearchTheme::Dock, Appearance::Auto));
+        assert!(!is_auto_theme(SearchTheme::Dock, Appearance::Clear));
+        assert!(!is_auto_theme(SearchTheme::Light, Appearance::Auto));
+        assert!(!is_auto_theme(SearchTheme::Dark, Appearance::Auto));
+    }
 }

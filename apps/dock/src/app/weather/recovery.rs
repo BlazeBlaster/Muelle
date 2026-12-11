@@ -134,7 +134,7 @@ mod tests {
         let look = Look {
             material: Material::Frosted,
             light: false,
-            glass: false,
+            glass: crate::appearance::Glass::Solid,
         };
         app.weather.card = Some(Card::new(
             &app.gfx,

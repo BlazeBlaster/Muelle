@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use muelle_config::Appearance;
-pub use muelle_config::{Look, Material, resolve};
+pub use muelle_config::{Glass, Look, Material, resolve};
 use muelle_shell::system::{transparency_enabled, uses_light_theme};
 
 static CHOICE: AtomicU8 = AtomicU8::new(Appearance::Auto as u8);
@@ -99,41 +99,60 @@ mod tests {
     }
 
     #[test]
-    fn temporary_solid_fallback_preserves_the_choice_and_restores_the_original_look() {
+    fn only_auto_falls_back_to_solid_while_explicit_themes_stay_translucent() {
         for choice in CHOICES {
             for system_light in [true, false] {
                 let original = resolve(choice, system_light, true);
-                let fallback = resolve(choice, system_light, false);
-                assert_eq!(fallback.material, original.material);
-                assert_eq!(fallback.light, original.light);
-                assert!(!fallback.glass);
+                let without_backdrop = resolve(choice, system_light, false);
+                assert_eq!(original.glass, Glass::Blurred);
+                assert_eq!(without_backdrop.material, original.material);
+                assert_eq!(without_backdrop.light, original.light);
+                assert!(!without_backdrop.glass.has_backdrop());
+                if choice == Appearance::Auto {
+                    assert_eq!(without_backdrop.glass, Glass::Solid);
+                    assert!(!without_backdrop.glass.is_translucent());
+                } else {
+                    assert_eq!(without_backdrop.glass, Glass::Translucent);
+                    assert!(without_backdrop.glass.is_translucent());
+                }
                 assert_eq!(resolve(choice, system_light, true), original);
             }
         }
     }
 
     #[test]
-    fn frosted_follows_windows_palette_and_preserves_the_transparency_policy() {
+    fn frosted_follows_windows_palette_and_keeps_translucency_without_backdrop() {
         for light in [false, true] {
-            for glass in [false, true] {
-                let look = resolve(Appearance::Frosted, light, glass);
+            for host_backdrop in [false, true] {
+                let look = resolve(Appearance::Frosted, light, host_backdrop);
                 assert_eq!(look.material, Material::Frosted);
                 assert_eq!(look.light, light);
-                assert_eq!(look.glass, glass);
+                assert_eq!(
+                    look.glass,
+                    if host_backdrop {
+                        Glass::Blurred
+                    } else {
+                        Glass::Translucent
+                    }
+                );
             }
         }
     }
 
     #[test]
-    fn liquid_glass_follows_windows_and_its_transparency_policy() {
+    fn liquid_glass_follows_windows_palette_and_keeps_translucency_without_backdrop() {
         for light in [false, true] {
-            for glass in [false, true] {
+            for host_backdrop in [false, true] {
                 assert_eq!(
-                    resolve(Appearance::LiquidGlass, light, glass),
+                    resolve(Appearance::LiquidGlass, light, host_backdrop),
                     Look {
                         material: Material::LiquidGlass,
                         light,
-                        glass,
+                        glass: if host_backdrop {
+                            Glass::Blurred
+                        } else {
+                            Glass::Translucent
+                        },
                     }
                 );
             }

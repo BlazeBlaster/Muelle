@@ -182,7 +182,7 @@ mod tests {
                     look: Look {
                         material: Material::Standard,
                         light,
-                        glass: true,
+                        glass: crate::appearance::Glass::Blurred,
                     },
                     scale,
                     revision: 0,

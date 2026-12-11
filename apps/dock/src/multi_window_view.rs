@@ -1054,15 +1054,15 @@ mod tests {
         let themes = crate::appearance::Material::ALL
             .into_iter()
             .flat_map(|material| {
-                [(false, false), (false, true), (true, false), (true, true)].map(
-                    |(light, glass)| {
+                [false, true].into_iter().flat_map(move |light| {
+                    crate::appearance::Glass::ALL.into_iter().map(move |glass| {
                         Theme::new(crate::appearance::Look {
                             material,
                             light,
                             glass,
                         })
-                    },
-                )
+                    })
+                })
             });
         for theme in themes {
             let mut view = MultiWindowView::show(

@@ -28,7 +28,7 @@ use windows::{
 use windows_numerics::{Vector2, Vector3};
 
 use crate::{
-    appearance::{Look, Material},
+    appearance::{Glass, Look, Material},
     gfx::{Gfx, LabelBrush},
 };
 use muelle_shell::{
@@ -40,8 +40,8 @@ use muelle_shell::{
 #[derive(Clone, Copy, PartialEq)]
 pub struct Theme {
     pub light: bool,
-    /// Blur what is behind the dock; without it the tint is drawn opaque.
-    glass: bool,
+    /// Native DWM blur, translucent alpha without a host backdrop, or opaque.
+    glass: Glass,
     tint: Color,
     /// A neutral, static optical coating; no capture, shader or animation loop.
     lens: bool,
@@ -90,15 +90,18 @@ impl Theme {
             },
         }
     }
-    /// Without `look.glass` (Windows transparency off, or energy saver on)
-    /// every material is solid, as macOS draws it with "Reduce transparency".
+    /// With `Glass::Solid` (`Appearance::Auto` while Windows transparency is
+    /// off or energy saver is on) the material is opaque. With
+    /// `Glass::Translucent` (explicit themes without DWM host backdrop) it
+    /// keeps its translucent finish without attaching a host backdrop brush.
     pub fn new(look: Look) -> Self {
         let Look {
             material,
             light,
             glass,
         } = look;
-        let pick = |clear: Color, solid: Color| if glass { clear } else { solid };
+        let translucent = glass.is_translucent();
+        let pick = |clear: Color, solid: Color| if translucent { clear } else { solid };
         let tint = match (material, light) {
             (Material::Standard, true) => pick(rgba(255, 255, 255, 46), rgba(226, 226, 228, 255)),
             (Material::Standard, false) => pick(rgba(28, 28, 30, 82), rgba(44, 44, 46, 255)),
@@ -116,7 +119,7 @@ impl Theme {
             (Material::Frosted, false) => (30, [115, 35, 28, 90]),
             // All the light is on the edge, like a lens.
             (Material::Clear, _) => (56, [235, 80, 60, 190]),
-            (Material::LiquidGlass, _) if !glass => (0, [100, 30, 25, 70]),
+            (Material::LiquidGlass, _) if !translucent => (0, [100, 30, 25, 70]),
             (Material::LiquidGlass, true) => (76, [245, 95, 25, 220]),
             (Material::LiquidGlass, false) => (60, [220, 70, 20, 185]),
         };
@@ -135,7 +138,7 @@ impl Theme {
             light,
             glass,
             tint,
-            lens: material == Material::LiquidGlass && glass,
+            lens: material == Material::LiquidGlass && translucent,
             panel_tint,
             sheen,
             rim,
@@ -160,7 +163,13 @@ impl Theme {
     /// The menu bar: the same material, a little denser so that the clock
     /// and the status items stay readable over any wallpaper.
     pub(crate) fn for_bar(look: Look) -> Self {
-        let pick = |clear: Color, solid: Color| if look.glass { clear } else { solid };
+        let pick = |clear: Color, solid: Color| {
+            if look.glass.is_translucent() {
+                clear
+            } else {
+                solid
+            }
+        };
         let tint = match (look.material, look.light) {
             (Material::Standard, true) => pick(rgba(255, 255, 255, 110), rgba(236, 236, 238, 255)),
             (Material::Standard, false) => pick(rgba(24, 24, 26, 120), rgba(36, 36, 38, 255)),
@@ -189,7 +198,7 @@ impl Theme {
         // Leave room for GlassSurface's sheen too, so building it never grows
         // the buffer after adding the optional coating.
         let mut fills = Vec::with_capacity(4);
-        if self.glass {
+        if self.glass.has_backdrop() {
             fills.push(c.CreateHostBackdropBrush()?.cast()?);
         }
         fills.push(c.CreateColorBrushWithColor(self.tint)?.cast()?);
@@ -659,7 +668,7 @@ mod attention_tests {
                 theme: Theme::new(Look {
                     material: crate::appearance::Material::Standard,
                     light: true,
-                    glass: true,
+                    glass: Glass::Blurred,
                 }),
                 scale,
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
@@ -745,7 +754,7 @@ mod attention_tests {
                 theme: Theme::new(Look {
                     material: crate::appearance::Material::Standard,
                     light: true,
-                    glass: true,
+                    glass: Glass::Blurred,
                 }),
                 scale,
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
@@ -930,7 +939,7 @@ mod attention_tests {
                 theme: Theme::new(Look {
                     material: crate::appearance::Material::Standard,
                     light: true,
-                    glass: true,
+                    glass: Glass::Blurred,
                 }),
                 scale,
                 frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),
@@ -1042,7 +1051,7 @@ mod attention_tests {
                         theme: Theme::new(Look {
                             material,
                             light,
-                            glass: true,
+                            glass: Glass::Blurred,
                         }),
                         scale,
                         frame: DockFrame::new(DockEdge::Bottom, (0.0, 0.0), layout.height),

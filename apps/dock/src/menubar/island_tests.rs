@@ -1091,9 +1091,11 @@ fn native_music_artwork_and_volume_fit_both_styles_and_release_drag_state() -> R
         for scale in [1.0, 1.25, 1.5, 2.0] {
             look.scale = scale;
             for (material, light, glass) in Material::ALL.into_iter().flat_map(|material| {
-                [(true, true), (false, true), (true, false), (false, false)]
-                    .into_iter()
-                    .map(move |(light, glass)| (material, light, glass))
+                [true, false].into_iter().flat_map(move |light| {
+                    Glass::ALL
+                        .into_iter()
+                        .map(move |glass| (material, light, glass))
+                })
             }) {
                 look.material = material;
                 look.light = light;
@@ -1399,7 +1401,10 @@ fn opencode_only_measured_go_appears_in_both_island_styles() -> Result<()> {
         look.widgets.island_style = style;
         for scale in [1.0, 1.25, 1.5, 2.0] {
             look.scale = scale;
-            for (light, glass) in [(true, true), (false, true), (true, false), (false, false)] {
+            for (light, glass) in [true, false]
+                .into_iter()
+                .flat_map(|light| Glass::ALL.into_iter().map(move |glass| (light, glass)))
+            {
                 look.light = light;
                 look.glass = glass;
                 look.panel = Some(Island::Usage);
@@ -1544,7 +1549,7 @@ fn accessory_indicators_render_without_controls_or_popups() -> Result<()> {
     look.track = None;
     for (scale, material) in [1.0, 1.25, 1.5, 2.0].into_iter().zip(Material::ALL) {
         for light in [true, false] {
-            for glass in [true, false] {
+            for glass in Glass::ALL {
                 look.scale = scale;
                 look.material = material;
                 look.light = light;
@@ -2061,7 +2066,10 @@ fn popup_surface_builds_in_both_themes_with_and_without_transparency() -> Result
         })?
     };
     let gfx = Gfx::new()?;
-    for (light, glass) in [(true, true), (false, true), (true, false), (false, false)] {
+    for (light, glass) in [true, false]
+        .into_iter()
+        .flat_map(|light| Glass::ALL.into_iter().map(move |glass| (light, glass)))
+    {
         let root = gfx.compositor.CreateContainerVisual()?;
         let theme = Theme::for_popup_look(appearance::Look {
             material: Material::Standard,

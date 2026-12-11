@@ -587,7 +587,7 @@ fn native_weather_hover_keeps_the_dock_open_and_disabling_releases_it() -> Resul
         look: Look {
             material: Material::Standard,
             light: false,
-            glass: false,
+            glass: crate::appearance::Glass::Solid,
         },
         scale: 1.0,
         revision: 0,
@@ -694,7 +694,7 @@ fn native_forecast_popup_holds_autohide_ignores_foreign_events_and_closes() -> R
         look: Look {
             material: Material::Frosted,
             light: false,
-            glass: false,
+            glass: crate::appearance::Glass::Solid,
         },
         language: muelle_config::Language::Es,
         temperature_unit: Default::default(),

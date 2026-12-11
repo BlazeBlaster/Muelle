@@ -65,7 +65,7 @@ use windows_numerics::{Vector2, Vector3};
 
 use crate::{
     accessories,
-    appearance::{self, Material},
+    appearance::{self, Glass, Material},
     bluetooth,
     gfx::Gfx,
     mascot,
@@ -292,8 +292,8 @@ struct Look {
     /// (see `appearance::Look`).
     material: Material,
     light: bool,
-    /// See `system::transparency_enabled`.
-    glass: bool,
+    /// See `appearance::Look::glass`.
+    glass: Glass,
     app_name: String,
     /// The app in front is on another display: its name shows dimmed here,
     /// as macOS does on the menu bars of the other displays.

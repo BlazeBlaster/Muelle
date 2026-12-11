@@ -33,7 +33,7 @@ pub struct Surface {
     drawing: CompositionDrawingSurface,
     size: (i32, i32),
     corner_radius: f32,
-    translucent: bool,
+    backdrop_visible: bool,
 }
 
 impl Surface {
@@ -95,18 +95,21 @@ impl Surface {
             drawing,
             size: (1, 1),
             corner_radius: -1.0,
-            translucent: true,
+            backdrop_visible: true,
         })
     }
 
     /// Sizes the window's shape, then draws it with `paint`, which works in
-    /// device independent pixels. `radius` is in those too.
+    /// device independent pixels. `radius` is in those too. `backdrop` toggles
+    /// the DWM host backdrop sprite independently of the D2D fill alpha so
+    /// translucent themes never render a solid black host backdrop when DWM
+    /// disables blur.
     pub fn draw(
         &mut self,
         (width, height): (i32, i32),
         scale: f32,
         radius: f32,
-        translucent: bool,
+        backdrop: bool,
         paint: impl FnOnce(&ID2D1RenderTarget) -> Result<()>,
     ) -> Result<()> {
         if (width, height) != self.size {
@@ -121,9 +124,9 @@ impl Surface {
             self.outline.SetSize(size)?;
             self.size = (width, height);
         }
-        if translucent != self.translucent {
-            self.backdrop.SetIsVisible(translucent)?;
-            self.translucent = translucent;
+        if backdrop != self.backdrop_visible {
+            self.backdrop.SetIsVisible(backdrop)?;
+            self.backdrop_visible = backdrop;
         }
         let corner_radius = radius * scale;
         if (corner_radius - self.corner_radius).abs() > f32::EPSILON {

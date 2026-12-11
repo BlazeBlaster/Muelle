@@ -662,7 +662,7 @@ mod tests {
         for scale in [1.0, 1.25, 1.5, 2.0] {
             for material in Material::ALL {
                 for light in [false, true] {
-                    for glass in [false, true] {
+                    for glass in crate::appearance::Glass::ALL {
                         for compact in [false, true] {
                             let width = if compact { 48.0 } else { 220.8 };
                             let height = if compact { 105.6 } else { 48.0 };
@@ -798,7 +798,7 @@ mod tests {
             look: Look {
                 material: Material::Standard,
                 light: false,
-                glass: true,
+                glass: crate::appearance::Glass::Blurred,
             },
             scale: 1.0,
             revision: 123,

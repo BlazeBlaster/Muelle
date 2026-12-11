@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(data.days.len(), 5);
         for material in Material::ALL {
             for light in [false, true] {
-                for glass in [false, true] {
+                for glass in crate::appearance::Glass::ALL {
                     for scale in [1.0, 1.5] {
                         let context = Context {
                             anchor: RECT {
@@ -497,7 +497,10 @@ mod tests {
                         };
                         let mut popup = Popup::new(&gfx, context, &data)?;
                         let hwnd = popup.hwnd();
-                        assert_eq!(backdrops(&popup.view.root)?, usize::from(glass));
+                        assert_eq!(
+                            backdrops(&popup.view.root)?,
+                            usize::from(glass.has_backdrop())
+                        );
                         assert_ne!(unsafe { GetForegroundWindow() }, hwnd);
                         assert_ne!(unsafe { GetCapture() }, hwnd);
                         assert!(popup.action(9999).is_none());
@@ -582,16 +585,24 @@ mod tests {
                             popup.target.Root()? == root,
                             "moving preserves text and art"
                         );
+                        let toggled = if glass.has_backdrop() {
+                            crate::appearance::Glass::Translucent
+                        } else {
+                            crate::appearance::Glass::Blurred
+                        };
                         let changed = Context {
                             look: Look {
-                                glass: !glass,
+                                glass: toggled,
                                 ..context.look
                             },
                             ..context
                         };
                         assert!(popup.needs_data(changed));
                         popup.update(&gfx, changed, Some(&data))?;
-                        assert_eq!(backdrops(&popup.view.root)?, usize::from(!glass));
+                        assert_eq!(
+                            backdrops(&popup.view.root)?,
+                            usize::from(toggled.has_backdrop())
+                        );
                         assert_eq!(popup.hwnd(), hwnd);
                         assert!(matches!(popup.action(CLOSE), Some(Action::Close)));
                         drop(popup);

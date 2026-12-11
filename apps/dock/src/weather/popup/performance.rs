@@ -153,7 +153,7 @@ fn measure_weather_retained_ui_in_release() -> Result<()> {
         look: Look {
             material: Material::Frosted,
             light: false,
-            glass: true,
+            glass: crate::appearance::Glass::Blurred,
         },
         language: Language::Es,
         temperature_unit: Default::default(),

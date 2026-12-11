@@ -6,7 +6,7 @@ fn popup_panels_keep_one_translucent_tint_in_each_palette() {
         let standard = Theme::for_popup_look(Look {
             material: Material::Standard,
             light,
-            glass: true,
+            glass: Glass::Blurred,
         });
         // Settings uses rgba(246,246,248,.55) / rgba(40,40,44,.5).
         let sidebar = if light {
@@ -16,17 +16,19 @@ fn popup_panels_keep_one_translucent_tint_in_each_palette() {
         };
         assert_eq!(standard.panel_tint, sidebar);
         for material in Material::ALL {
-            let look = Look {
-                material,
-                light,
-                glass: true,
-            };
-            let owner = Theme::new(look);
-            let popup = Theme::for_popup_look(look);
-            assert_eq!(popup.panel_tint, owner.panel_tint);
-            assert_eq!(popup.tint, owner.panel_tint);
-            // The foreground coating leaves the native blur visible.
-            assert!((112..=160).contains(&popup.panel_tint.A));
+            for glass in [Glass::Blurred, Glass::Translucent] {
+                let look = Look {
+                    material,
+                    light,
+                    glass,
+                };
+                let owner = Theme::new(look);
+                let popup = Theme::for_popup_look(look);
+                assert_eq!(popup.panel_tint, owner.panel_tint);
+                assert_eq!(popup.tint, owner.panel_tint);
+                // The foreground coating leaves the backdrop or wallpaper visible.
+                assert!((112..=160).contains(&popup.panel_tint.A));
+            }
         }
     }
 }
@@ -35,7 +37,7 @@ fn popup_panels_keep_one_translucent_tint_in_each_palette() {
 fn bar_popups_preserve_explicit_materials_and_readable_solid_fallbacks() {
     for material in Material::ALL {
         for light in [false, true] {
-            for glass in [false, true] {
+            for glass in Glass::ALL {
                 let look = Look {
                     material,
                     light,
@@ -48,20 +50,21 @@ fn bar_popups_preserve_explicit_materials_and_readable_solid_fallbacks() {
                 assert_eq!(popup.panel_tint, expected.panel_tint);
                 assert_eq!(popup.rim, expected.rim);
                 assert_eq!(popup.sheen, expected.sheen);
-                assert_eq!(popup.lens, material == Material::LiquidGlass && glass);
-                if !glass {
-                    assert_eq!(popup.panel_tint.A, 255);
-                }
+                assert_eq!(
+                    popup.lens,
+                    material == Material::LiquidGlass && glass.is_translucent()
+                );
+                assert_eq!(popup.panel_tint.A == 255, !glass.is_translucent());
             }
         }
     }
 }
 
 #[test]
-fn group_tiles_use_the_dock_material_and_stay_opaque_without_transparency() {
+fn group_tiles_use_the_dock_material_and_stay_opaque_only_in_solid_fallback() {
     for material in Material::ALL {
         for light in [false, true] {
-            for glass in [false, true] {
+            for glass in Glass::ALL {
                 let theme = Theme::new(Look {
                     material,
                     light,
@@ -71,7 +74,7 @@ fn group_tiles_use_the_dock_material_and_stay_opaque_without_transparency() {
                 assert_eq!(group.fill, theme.tint);
                 assert_eq!(group.sheen.A, theme.sheen);
                 assert_eq!(group.rim_top.A, theme.rim[0]);
-                assert_eq!(group.fill.A == 255, !glass);
+                assert_eq!(group.fill.A == 255, !glass.is_translucent());
                 assert_eq!(group.ink.R < 100, light);
             }
         }
@@ -80,7 +83,7 @@ fn group_tiles_use_the_dock_material_and_stay_opaque_without_transparency() {
         Theme::new(Look {
             material,
             light: false,
-            glass: true,
+            glass: Glass::Blurred,
         })
         .group_style()
     };
@@ -110,7 +113,7 @@ fn native_group_tiles_draw_themed_icons_loading_cells_and_overflow_at_each_scale
     };
     for material in Material::ALL {
         for light in [false, true] {
-            for glass in [false, true] {
+            for glass in Glass::ALL {
                 let style = Theme::new(Look {
                     material,
                     light,
@@ -139,7 +142,7 @@ fn frosted_keeps_the_backdrop_visible_and_its_text_panels_denser() {
         let look = Look {
             material: Material::Frosted,
             light,
-            glass: true,
+            glass: Glass::Blurred,
         };
         let dock = Theme::new(look);
         let bar = Theme::for_bar(look);
@@ -153,32 +156,56 @@ fn frosted_keeps_the_backdrop_visible_and_its_text_panels_denser() {
     let light = Theme::new(Look {
         material: Material::Frosted,
         light: true,
-        glass: true,
+        glass: Glass::Blurred,
     });
     let dark = Theme::new(Look {
         material: Material::Frosted,
         light: false,
-        glass: true,
+        glass: Glass::Blurred,
     });
     assert!(light.tint.R > dark.tint.R && light.tint.G > dark.tint.G && light.tint.B > dark.tint.B);
 }
 
 #[test]
-fn disabling_transparency_keeps_every_palette_opaque_including_clear() {
+fn solid_fallback_is_opaque_while_translucent_preserves_explicit_themes_without_backdrop() {
     for material in Material::ALL {
         for light in [false, true] {
-            let look = Look {
+            let solid = Look {
                 material,
                 light,
-                glass: false,
+                glass: Glass::Solid,
             };
-            let dock = Theme::new(look);
-            let bar = Theme::for_bar(look);
-            assert!(!dock.glass && !bar.glass);
+            let dock = Theme::new(solid);
+            let bar = Theme::for_bar(solid);
+            assert!(!dock.glass.has_backdrop() && !dock.glass.is_translucent());
+            assert!(!bar.glass.has_backdrop() && !bar.glass.is_translucent());
             assert_eq!(dock.tint.A, 255);
             assert_eq!(dock.panel_tint.A, 255);
             assert_eq!(bar.tint.A, 255);
             assert!(!dock.lens && !bar.lens);
+
+            let blurred = Look {
+                glass: Glass::Blurred,
+                ..solid
+            };
+            let translucent = Look {
+                glass: Glass::Translucent,
+                ..solid
+            };
+            let dock_blur = Theme::new(blurred);
+            let dock_alpha = Theme::new(translucent);
+            let bar_blur = Theme::for_bar(blurred);
+            let bar_alpha = Theme::for_bar(translucent);
+            assert!(!dock_alpha.glass.has_backdrop() && dock_alpha.glass.is_translucent());
+            assert_eq!(dock_alpha.tint, dock_blur.tint);
+            assert_eq!(dock_alpha.panel_tint, dock_blur.panel_tint);
+            assert_eq!(dock_alpha.sheen, dock_blur.sheen);
+            assert_eq!(dock_alpha.rim, dock_blur.rim);
+            assert_eq!(dock_alpha.lens, dock_blur.lens);
+            assert_eq!(bar_alpha.tint, bar_blur.tint);
+            assert!(dock_alpha.tint.A < 255);
+            assert!(dock_alpha.panel_tint.A < 255);
+            assert!(bar_alpha.tint.A < 255);
         }
     }
 }
@@ -217,12 +244,14 @@ fn glass_materials_build_bounded_backdrop_layers_only_when_windows_allows_them()
     }
     for material in Material::ALL {
         for light in [false, true] {
-            for glass in [false, true] {
+            for glass in Glass::ALL {
                 let look = Look {
                     material,
                     light,
                     glass,
                 };
+                let backdrop = glass.has_backdrop();
+                let translucent = glass.is_translucent();
                 for theme in [
                     Theme::new(look),
                     Theme::for_bar(look),
@@ -233,16 +262,18 @@ fn glass_materials_build_bounded_backdrop_layers_only_when_windows_allows_them()
                         .iter()
                         .filter(|brush| brush.cast::<CompositionBackdropBrush>().is_ok())
                         .count();
-                    assert_eq!(backdrops, usize::from(glass));
-                    let tint = fills[usize::from(glass)]
+                    assert_eq!(backdrops, usize::from(backdrop));
+                    let tint = fills[usize::from(backdrop)]
                         .cast::<CompositionColorBrush>()?
                         .Color()?;
                     assert_eq!(tint, theme.tint);
-                    assert_eq!(tint.A == 255, !glass);
-                    let lens = material == Material::LiquidGlass && glass;
-                    assert_eq!(fills.len(), 1 + usize::from(glass) + usize::from(lens));
+                    assert_eq!(tint.A == 255, !translucent);
+                    let lens = material == Material::LiquidGlass && translucent;
+                    assert_eq!(fills.len(), 1 + usize::from(backdrop) + usize::from(lens));
                     if lens {
-                        let coating = fills[2].cast::<CompositionLinearGradientBrush>()?;
+                        let coating_index = 1 + usize::from(backdrop);
+                        let coating =
+                            fills[coating_index].cast::<CompositionLinearGradientBrush>()?;
                         assert_eq!(coating.ColorStops()?.Size()? as usize, LENS_COATING.len());
                         assert_eq!(coating.EndPoint()?, v2(0.0, 1.0));
                         for (edge, start, end) in [
@@ -250,7 +281,8 @@ fn glass_materials_build_bounded_backdrop_layers_only_when_windows_allows_them()
                             (DockEdge::Right, v2(0.0, 0.0), v2(1.0, 0.0)),
                         ] {
                             let fills = theme.fills_on(&gfx, edge)?;
-                            let coating = fills[2].cast::<CompositionLinearGradientBrush>()?;
+                            let coating =
+                                fills[coating_index].cast::<CompositionLinearGradientBrush>()?;
                             assert_eq!((coating.StartPoint()?, coating.EndPoint()?), (start, end));
                         }
                     }
@@ -265,8 +297,8 @@ fn glass_materials_build_bounded_backdrop_layers_only_when_windows_allows_them()
                             .iter()
                             .filter(|b| b.cast::<CompositionBackdropBrush>().is_ok())
                             .count(),
-                        usize::from(glass),
-                        "real panels must use the native backdrop directly"
+                        usize::from(backdrop),
+                        "real panels must use the native backdrop only when Windows allows it"
                     );
                     let tints: Vec<_> = brushes
                         .iter()
@@ -276,7 +308,7 @@ fn glass_materials_build_bounded_backdrop_layers_only_when_windows_allows_them()
                     assert_eq!(tints[0].Color()?, theme.panel_tint);
                     assert_eq!(
                         brushes.len(),
-                        usize::from(glass) + 1 + 2 * usize::from(lens)
+                        usize::from(backdrop) + 1 + 2 * usize::from(lens)
                     );
                 }
             }
@@ -291,7 +323,7 @@ fn liquid_glass_has_a_quieter_centre_and_readable_panels_in_both_palettes() {
         let look = Look {
             material: Material::LiquidGlass,
             light,
-            glass: true,
+            glass: Glass::Blurred,
         };
         let liquid = Theme::new(look);
         let frosted = Theme::new(Look {

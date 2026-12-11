@@ -182,7 +182,11 @@ fn main() -> anyhow::Result<()> {
             appearance::Look {
                 material: appearance::Material::Standard,
                 light: !dark,
-                glass: muelle_shell::system::transparency_enabled(),
+                glass: if muelle_shell::system::transparency_enabled() {
+                    appearance::Glass::Blurred
+                } else {
+                    appearance::Glass::Solid
+                },
             },
             menu::Placement::Above,
         );

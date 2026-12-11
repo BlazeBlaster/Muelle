@@ -1280,7 +1280,7 @@ mod tests {
         let gfx = Gfx::new()?;
         for material in Material::ALL {
             for light in [false, true] {
-                for glass in [false, true] {
+                for glass in crate::appearance::Glass::ALL {
                     for scale in [1.0, 1.5, 2.0] {
                         let root = gfx.compositor.CreateContainerVisual()?;
                         let look = Look {
@@ -1298,13 +1298,15 @@ mod tests {
                         )?;
                         assert_eq!(root.Children()?.Count()?, 1);
                         let (backdrops, gradients, colors) = inspect(&root)?;
-                        assert_eq!(backdrops, usize::from(glass));
+                        assert_eq!(backdrops, usize::from(glass.has_backdrop()));
                         assert_eq!(
                             gradients,
-                            2 * usize::from(material == Material::LiquidGlass && glass)
+                            2 * usize::from(
+                                material == Material::LiquidGlass && glass.is_translucent()
+                            )
                         );
                         assert_eq!(colors.len(), 1);
-                        assert_eq!(colors[0].A == 255, !glass);
+                        assert_eq!(colors[0].A == 255, !glass.is_translucent());
                         let expected = Theme::for_popup_look(look)
                             .fills(&gfx)?
                             .into_iter()
@@ -1391,7 +1393,7 @@ mod tests {
                 Look {
                     material: crate::appearance::Material::Standard,
                     light: false,
-                    glass: true,
+                    glass: crate::appearance::Glass::Blurred,
                 },
                 Placement::Below,
                 None,

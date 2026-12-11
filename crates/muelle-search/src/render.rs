@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use muelle_config::Material;
+use muelle_config::{Glass, Material};
 use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -68,8 +68,9 @@ pub struct Look {
     pub dark: bool,
     /// The theme's glass, as the dock's panels are made of it.
     pub material: Material,
-    /// Whether the blurred system backdrop shows through the background.
-    pub translucent: bool,
+    /// Whether the window blurs the desktop behind it, stays translucent
+    /// without DWM backdrop blur, or draws an opaque solid background.
+    pub glass: Glass,
     /// How solid the glass is, relative to the material's own tint: 1 at the
     /// default setting, less to see more of the desktop.
     pub opacity: f32,
@@ -229,7 +230,7 @@ fn tint(material: Material, dark: bool) -> ((u8, u8, u8), f32) {
 
 fn background(look: &Look) -> D2D1_COLOR_F {
     let ((r, g, b), cover) = tint(look.material, look.dark);
-    let alpha = if look.translucent {
+    let alpha = if look.glass.is_translucent() {
         (cover * look.opacity).clamp(0.12, 0.97)
     } else {
         1.0
@@ -243,10 +244,11 @@ impl Palette {
         let accent = color(r, g, b, 1.0);
         let on_accent = color(255, 255, 255, 1.0);
         let background = background(look);
+        let translucent = look.glass.is_translucent();
         if look.dark {
             Self {
                 background,
-                rim: color(255, 255, 255, if look.translucent { 0.2 } else { 0.12 }),
+                rim: color(255, 255, 255, if translucent { 0.2 } else { 0.12 }),
                 highlight: color(r, g, b, 0.36),
                 text: color(242, 242, 245, 1.0),
                 // Bright enough over a light wallpaper seen through the glass.
@@ -261,7 +263,7 @@ impl Palette {
         } else {
             Self {
                 background,
-                rim: if look.translucent {
+                rim: if translucent {
                     color(255, 255, 255, 0.65)
                 } else {
                     color(0, 0, 0, 0.12)
@@ -556,7 +558,7 @@ impl Renderer {
             size,
             scale,
             view.look.corners,
-            view.look.translucent,
+            view.look.glass.has_backdrop(),
             |context| {
                 // SAFETY: A brush of the context being drawn on.
                 let brush = unsafe { context.CreateSolidColorBrush(&color(0, 0, 0, 1.0), None)? };
@@ -1050,5 +1052,37 @@ impl Painter<'_> {
             );
         }
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_look(glass: Glass) -> Look {
+        Look {
+            width: 640.0,
+            compact: false,
+            headers: true,
+            dark: true,
+            material: Material::Clear,
+            glass,
+            opacity: 1.0,
+            corners: 16.0,
+            accent: (10, 132, 255),
+        }
+    }
+
+    #[test]
+    fn translucent_keeps_glass_alpha_and_rim_while_solid_is_opaque() {
+        let blurred = Palette::new(&sample_look(Glass::Blurred));
+        let translucent = Palette::new(&sample_look(Glass::Translucent));
+        let solid = Palette::new(&sample_look(Glass::Solid));
+
+        assert_eq!(translucent.background.a, blurred.background.a);
+        assert!(translucent.background.a < 1.0);
+        assert_eq!(translucent.rim.a, blurred.rim.a);
+        assert_eq!(solid.background.a, 1.0);
+        assert!(solid.rim.a < translucent.rim.a);
     }
 }
