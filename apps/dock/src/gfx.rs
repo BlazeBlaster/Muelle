@@ -7,6 +7,7 @@ mod backdrop;
 pub(crate) mod fitness;
 #[path = "gfx/media.rs"]
 mod media;
+pub use media::cover_palette_index;
 #[cfg(test)]
 #[path = "gfx/startup_tests.rs"]
 mod startup_tests;
@@ -65,17 +66,18 @@ use windows::{
             DirectWrite::{
                 DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_WEIGHT_MEDIUM, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD,
-                DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
-                DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_CENTER,
-                DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS, DWRITE_TRIMMING,
-                DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
-                DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout,
+                DWRITE_HIT_TEST_METRICS, DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT,
+                DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+                DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER,
+                DWRITE_WORD_WRAPPING_NO_WRAP, DWriteCreateFactory, IDWriteFactory,
+                IDWriteTextFormat, IDWriteTextLayout,
             },
             Dxgi::{Common::DXGI_FORMAT_B8G8R8A8_UNORM, IDXGIDevice},
         },
         System::WinRT::Composition::{ICompositionDrawingSurfaceInterop, ICompositorInterop},
     },
-    core::{Interface, w},
+    core::{BOOL, Interface, w},
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
@@ -145,6 +147,14 @@ pub struct LabelBrush {
     pub brush: CompositionSurfaceBrush,
     pub width: f32,
     pub height: f32,
+}
+
+pub struct EditableTextBrush {
+    pub brush: CompositionSurfaceBrush,
+    pub width: f32,
+    pub height: f32,
+    pub caret_x: f32,
+    pub selection: Option<(f32, f32)>,
 }
 
 #[derive(Clone)]
@@ -1311,6 +1321,122 @@ impl Gfx {
         max_width: f32,
     ) -> Result<LabelBrush> {
         self.draw_text_brush(text, scale, font_size, bold, ink, Some(max_width))
+    }
+
+    fn single_line_layout(
+        &self,
+        text: &str,
+        scale: f32,
+        font_size: f32,
+    ) -> Result<(IDWriteTextLayout, DWRITE_TEXT_METRICS, usize)> {
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        // SAFETY: Strings and structures passed to each DirectWrite call live for its duration.
+        let (layout, metrics) = unsafe {
+            let format = self.dwrite.CreateTextFormat(
+                text_font(),
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                font_size * scale,
+                w!(""),
+            )?;
+            set_text_direction(&format, text)?;
+            let layout = self
+                .dwrite
+                .CreateTextLayout(&utf16, &format, 4096.0, 256.0)?;
+            layout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            layout.GetMetrics(&mut metrics)?;
+            (layout, metrics)
+        };
+        Ok((layout, metrics, utf16.len()))
+    }
+
+    /// Renders a single-line editable text run and measures exact DirectWrite caret
+    /// and selection coordinates in physical pixels.
+    pub fn editable_text_brush(
+        &self,
+        text: &str,
+        scale: f32,
+        font_size: f32,
+        ink: Ink,
+        caret_utf16: u32,
+        selection_utf16: Option<(u32, u32)>,
+    ) -> Result<EditableTextBrush> {
+        let (layout, metrics, len) = self.single_line_layout(text, scale, font_size)?;
+        let x_of = |pos: u32| -> f32 {
+            if len == 0 {
+                return 0.0;
+            }
+            if pos as usize >= len {
+                return metrics.widthIncludingTrailingWhitespace;
+            }
+            let (mut x, mut y) = (0.0f32, 0.0f32);
+            let mut hit = DWRITE_HIT_TEST_METRICS::default();
+            // SAFETY: `layout` is live and `x`, `y`, `hit` are valid output references.
+            unsafe {
+                if layout
+                    .HitTestTextPosition(pos, false, &mut x, &mut y, &mut hit)
+                    .is_ok()
+                {
+                    x
+                } else {
+                    metrics.widthIncludingTrailingWhitespace
+                }
+            }
+        };
+        let caret_x = x_of(caret_utf16);
+        let selection = selection_utf16.map(|(start, end)| {
+            let a = x_of(start);
+            let b = x_of(end);
+            (a.min(b), a.max(b))
+        });
+        let width = metrics.widthIncludingTrailingWhitespace.ceil().max(1.0);
+        let height = metrics.height.ceil().max(1.0);
+        let brush = self.draw(width as u32, height as u32, |dc| {
+            // SAFETY: The brush and layout live for the drawing call.
+            unsafe {
+                let ink = dc.CreateSolidColorBrush(&ink.color(), None)?;
+                dc.DrawTextLayout(
+                    Vector2 { X: 0.0, Y: 0.0 },
+                    &layout,
+                    &ink,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                );
+            }
+            Ok(())
+        })?;
+        Ok(EditableTextBrush {
+            brush,
+            width,
+            height,
+            caret_x,
+            selection,
+        })
+    }
+
+    /// Maps a horizontal pixel offset inside an editable text run to the nearest
+    /// UTF-16 caret position using DirectWrite hit testing.
+    pub fn hit_test_text_utf16(
+        &self,
+        text: &str,
+        scale: f32,
+        font_size: f32,
+        x: f32,
+    ) -> Result<u32> {
+        if text.is_empty() {
+            return Ok(0);
+        }
+        let (layout, _, _) = self.single_line_layout(text, scale, font_size)?;
+        let mut is_trailing = BOOL(0);
+        let mut is_inside = BOOL(0);
+        let mut hit = DWRITE_HIT_TEST_METRICS::default();
+        // SAFETY: `layout` is live and all output pointers are valid.
+        unsafe {
+            layout.HitTestPoint(x.max(0.0), 0.0, &mut is_trailing, &mut is_inside, &mut hit)?;
+        }
+        Ok(hit.textPosition + if is_trailing.as_bool() { hit.length } else { 0 })
     }
 
     fn draw_text_brush(

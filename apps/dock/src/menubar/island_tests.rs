@@ -1220,12 +1220,10 @@ fn native_music_artwork_and_volume_fit_both_styles_and_release_drag_state() -> R
     });
     look.track.as_mut().context("track")?.artwork = Some(image.clone());
     bar.build(&gfx, &look)?;
-    assert!(
-        bar.cover
-            .as_ref()
-            .and_then(|(source, _)| source.as_ref())
-            .is_some_and(|source| Arc::ptr_eq(source, &image))
-    );
+    assert!(bar.cover.as_ref().is_some_and(|(source, _)| match source {
+        CoverKey::Artwork(source) => Arc::ptr_eq(source, &image),
+        CoverKey::Gradient { .. } => false,
+    }));
     // Compare the old full redraw path with retained updates without ever
     // writing the real audio endpoint. Tree identity is the regression
     // assertion; timings are informational, not a flaky speed threshold.

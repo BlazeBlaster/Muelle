@@ -3,8 +3,9 @@
 
 use muelle_shell::{icons::IconImage, imagery};
 use std::{
+    path::PathBuf,
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU64, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
@@ -31,13 +32,17 @@ use windows::{
 };
 use windows_future::IAsyncOperation;
 
+mod local;
 mod selection;
+use local::LocalPlayer;
+pub use local::{LOCAL_PLAYER_ID, LibrarySnapshot, LocalSong, filter_songs};
 use selection::{Candidate, Selection};
 
 const SESSION: u8 = 1;
 const TRACK: u8 = 2;
 const PLAYBACK: u8 = 4;
 const TIMELINE: u8 = 8;
+const LOCAL: u8 = 16;
 const TIMEOUT: Duration = Duration::from_secs(3);
 
 /// A local monotonic anchor, advanced without querying the player on each tick.
@@ -241,6 +246,7 @@ impl Track {
             && self.shuffle_enabled == other.shuffle_enabled
             && self.repeat == other.repeat
             && self.repeat_enabled == other.repeat_enabled
+            && self.timeline.is_some() == other.timeline.is_some()
             && self.seekable() == other.seekable()
             && match (&self.artwork, &other.artwork) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
@@ -285,8 +291,9 @@ impl Track {
 }
 
 /// The supplied fallback is bundled, so it works offline and after installation.
+#[cfg(test)]
 pub fn artwork(track: &Track) -> Option<&IconImage> {
-    static FALLBACK: OnceLock<Option<IconImage>> = OnceLock::new();
+    static FALLBACK: std::sync::OnceLock<Option<IconImage>> = std::sync::OnceLock::new();
     track.artwork.as_deref().or_else(|| {
         FALLBACK
             .get_or_init(|| {
@@ -338,11 +345,26 @@ impl Events {
     }
 }
 
+enum LocalCommand {
+    Configure {
+        always_visible: bool,
+        folder: Option<String>,
+    },
+    EnsureLoaded,
+    Refresh,
+    PlaySong(u64),
+    Pause,
+    Save,
+    Stop(Option<SyncSender<()>>),
+}
+
 pub struct Watch {
     window: Arc<AtomicIsize>,
     state: Arc<Mutex<Option<Track>>>,
+    library: Arc<Mutex<LibrarySnapshot>>,
     events: Events,
     commands: SyncSender<(u64, Control)>,
+    local_commands: SyncSender<LocalCommand>,
     seek: Arc<Mutex<SeekMailbox>>,
     progress: Arc<AtomicBool>,
     selection: Arc<Mutex<Option<(u64, u64)>>>,
@@ -362,6 +384,7 @@ struct SeekMailbox {
 }
 struct Requests {
     buttons: Receiver<(u64, Control)>,
+    local: Receiver<LocalCommand>,
     seek: Arc<Mutex<SeekMailbox>>,
     selection: Arc<Mutex<Option<(u64, u64)>>>,
 }
@@ -371,15 +394,18 @@ impl Watch {
     pub fn test_snapshot(track: Track) -> Self {
         let (wake, _inbox) = mpsc::sync_channel(1);
         let (commands, _requests) = mpsc::sync_channel(4);
+        let (local_commands, _local_rx) = mpsc::sync_channel(8);
         Self {
             window: Arc::new(AtomicIsize::new(0)),
             state: Arc::new(Mutex::new(Some(track))),
+            library: Arc::new(Mutex::new(LibrarySnapshot::default())),
             events: Events {
                 wake,
                 dirty: Arc::new(AtomicU8::new(0)),
                 order: Arc::new(AtomicU64::new(0)),
             },
             commands,
+            local_commands,
             seek: Arc::new(Mutex::new(SeekMailbox::default())),
             progress: Arc::new(AtomicBool::new(false)),
             selection: Arc::new(Mutex::new(None)),
@@ -389,13 +415,16 @@ impl Watch {
     pub fn start(hwnd: HWND, message: u32) -> Option<Self> {
         let window = Arc::new(AtomicIsize::new(hwnd.0 as isize));
         let state = Arc::new(Mutex::new(None));
+        let library = Arc::new(Mutex::new(LibrarySnapshot::default()));
         let progress = Arc::new(AtomicBool::new(false));
         let (wake, inbox) = mpsc::sync_channel(1);
         let (commands, requests) = mpsc::sync_channel(4);
+        let (local_commands, local_rx) = mpsc::sync_channel(8);
         let seek = Arc::new(Mutex::new(SeekMailbox::default()));
         let selection = Arc::new(Mutex::new(None));
         let requests = Requests {
             buttons: requests,
+            local: local_rx,
             seek: seek.clone(),
             selection: selection.clone(),
         };
@@ -405,7 +434,12 @@ impl Watch {
             order: Arc::new(AtomicU64::new(0)),
         };
         {
-            let (window, state, events) = (window.clone(), state.clone(), events.clone());
+            let (window, state, library, events) = (
+                window.clone(),
+                state.clone(),
+                library.clone(),
+                events.clone(),
+            );
             let progress = progress.clone();
             thread::Builder::new()
                 .name("muelle-media".into())
@@ -414,7 +448,8 @@ impl Watch {
                     // until all of the worker's WinRT objects have been dropped.
                     if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok() {
                         run(
-                            &window, message, &state, &events, &inbox, &requests, &progress,
+                            &window, message, &state, &library, &events, &inbox, &requests,
+                            &progress,
                         );
                         unsafe { RoUninitialize() };
                     }
@@ -424,8 +459,10 @@ impl Watch {
         Some(Self {
             window,
             state,
+            library,
             events,
             commands,
+            local_commands,
             seek,
             progress,
             selection,
@@ -434,6 +471,82 @@ impl Watch {
 
     pub fn snapshot(&self) -> Option<Track> {
         self.state.lock().ok().and_then(|state| state.clone())
+    }
+
+    pub fn library(&self) -> LibrarySnapshot {
+        self.library
+            .lock()
+            .map(|lib| lib.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_local_music(&self, always_visible: bool, folder: Option<String>) {
+        if self
+            .local_commands
+            .try_send(LocalCommand::Configure {
+                always_visible,
+                folder,
+            })
+            .is_ok()
+        {
+            self.events.mark(LOCAL);
+        }
+    }
+
+    pub fn ensure_library(&self) {
+        if self
+            .local_commands
+            .try_send(LocalCommand::EnsureLoaded)
+            .is_ok()
+        {
+            self.events.mark(LOCAL);
+        }
+    }
+
+    pub fn refresh_library(&self) {
+        if self.local_commands.try_send(LocalCommand::Refresh).is_ok() {
+            self.events.mark(LOCAL);
+        }
+    }
+
+    pub fn play_local(&self, id: u64) {
+        if self
+            .local_commands
+            .try_send(LocalCommand::PlaySong(id))
+            .is_ok()
+        {
+            if let Ok(mut mailbox) = self.seek.lock() {
+                mailbox.pending = None;
+            }
+            self.events.mark(LOCAL);
+        }
+    }
+
+    pub fn pause_local(&self) {
+        if self.local_commands.try_send(LocalCommand::Pause).is_ok() {
+            self.events.mark(LOCAL);
+        }
+    }
+
+    /// Saves the active track & live playback position without pausing (e.g. `WM_QUERYENDSESSION`).
+    pub fn save_local(&self) {
+        if self.local_commands.try_send(LocalCommand::Save).is_ok() {
+            self.events.mark(LOCAL);
+        }
+    }
+
+    /// Stops `MediaPlayer` and flushes the latest playback position to disk synchronously
+    /// (bounded to 350 ms so Windows shutdown never terminates mid-save).
+    pub fn stop_local(&self) {
+        let (done_tx, done_rx) = mpsc::sync_channel(1);
+        if self
+            .local_commands
+            .try_send(LocalCommand::Stop(Some(done_tx)))
+            .is_ok()
+        {
+            self.events.mark(LOCAL);
+            let _ = done_rx.recv_timeout(Duration::from_millis(350));
+        }
     }
 
     pub fn select(&self, player: u64) {
@@ -841,41 +954,202 @@ fn session_is_live(manager: &Manager, session: &Session) -> bool {
         .is_ok_and(|sessions| sessions.into_iter().any(|candidate| &candidate == session))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Dedicated media worker loop owns SMTC and local library state"
+)]
 fn run(
     window: &AtomicIsize,
     message: u32,
     state: &Mutex<Option<Track>>,
+    library: &Mutex<LibrarySnapshot>,
     events: &Events,
     inbox: &Receiver<()>,
     requests: &Requests,
     progress: &AtomicBool,
 ) {
-    let Some(manager) = Manager::RequestAsync().ok().and_then(complete) else {
-        return;
-    };
-    let sessions = events.clone();
-    let current_session = events.clone();
-    let sessions_event = manager
-        .SessionsChanged(&TypedEventHandler::new(move |_, _| {
-            sessions.mark(SESSION);
-            Ok(())
-        }))
-        .ok();
-    let current_event = manager
-        .CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
-            current_session.mark(SESSION);
-            Ok(())
-        }))
-        .ok();
+    let manager = Manager::RequestAsync().ok().and_then(complete);
+    let sessions_event = manager.as_ref().and_then(|manager| {
+        let sessions = events.clone();
+        manager
+            .SessionsChanged(&TypedEventHandler::new(move |_, _| {
+                sessions.mark(SESSION);
+                Ok(())
+            }))
+            .ok()
+    });
+    let current_event = manager.as_ref().and_then(|manager| {
+        let current_session = events.clone();
+        manager
+            .CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
+                current_session.mark(SESSION);
+                Ok(())
+            }))
+            .ok()
+    });
     let mut players: Vec<Current> = Vec::new();
     let mut selection = Selection::default();
     let mut next_id = 0;
     let mut initialized = false;
     let mut generation: u64 = 0;
+
+    let mut local_always_visible = false;
+    let mut local_scanned = false;
+    let mut local_folder_override: Option<String> = None;
+    let mut local = LocalPlayer::new();
+    let mut local_candidate = Candidate {
+        id: LOCAL_PLAYER_ID,
+        ..Default::default()
+    };
+    let mut scan_serial: u64 = 0;
+    let (scan_tx, scan_rx) = mpsc::channel::<(u64, Option<PathBuf>, Vec<LocalSong>)>();
+
+    let trigger_scan = |scan_serial: &mut u64,
+                        local_scanned: &mut bool,
+                        retry_on_empty: bool,
+                        folder_override: Option<&str>,
+                        local: &mut LocalPlayer,
+                        events: &Events| {
+        *scan_serial = scan_serial.wrapping_add(1);
+        *local_scanned = true;
+        let id = *scan_serial;
+        let override_owned = folder_override.map(str::to_owned);
+        local.set_scanning(local::resolve_music_folder(folder_override));
+        let tx = scan_tx.clone();
+        let wake = events.clone();
+        let _ = thread::Builder::new()
+            .name("muelle-music-scan".into())
+            .spawn(move || {
+                let (mut folder, mut songs) = local::discover_library(override_owned.as_deref());
+                // At cold Windows boot, OneDrive or secondary drives may finish
+                // mounting a few seconds after login: do one bounded retry if empty.
+                if songs.is_empty() && retry_on_empty {
+                    let _ = tx.send((id, folder.clone(), Vec::new()));
+                    wake.mark(LOCAL);
+                    thread::sleep(Duration::from_secs(4));
+                    let retry = local::discover_library(override_owned.as_deref());
+                    if !retry.1.is_empty() {
+                        folder = retry.0;
+                        songs = retry.1;
+                    }
+                }
+                let _ = tx.send((id, folder, songs));
+                wake.mark(LOCAL);
+            });
+    };
+
+    let make_local_wake = || {
+        let wake = events.clone();
+        move || wake.mark(LOCAL)
+    };
+
     events.mark(SESSION);
     while inbox.recv().is_ok() && window.load(Ordering::Acquire) != 0 {
         let dirty = events.dirty.swap(0, Ordering::AcqRel);
+        let mut local_requested_focus = false;
+
+        // 1. Drain completed background library scans.
+        while let Ok((id, folder, songs)) = scan_rx.try_recv() {
+            if id == scan_serial {
+                local.apply_library(folder, songs);
+            }
+        }
+
+        // 2. Drain local music configuration / playback commands.
+        for cmd in requests.local.try_iter() {
+            match cmd {
+                LocalCommand::Configure {
+                    always_visible,
+                    folder,
+                } => {
+                    let folder_changed = local_folder_override != folder;
+                    local_always_visible = always_visible;
+                    local_folder_override = folder;
+                    local.set_persist_enabled(always_visible);
+                    if (folder_changed && (local_always_visible || local_scanned))
+                        || (local_always_visible && !local_scanned)
+                    {
+                        let initial_boot_scan = !local_scanned && local_always_visible;
+                        trigger_scan(
+                            &mut scan_serial,
+                            &mut local_scanned,
+                            initial_boot_scan,
+                            local_folder_override.as_deref(),
+                            &mut local,
+                            events,
+                        );
+                    }
+                }
+                LocalCommand::EnsureLoaded => {
+                    if !local_scanned {
+                        trigger_scan(
+                            &mut scan_serial,
+                            &mut local_scanned,
+                            false,
+                            local_folder_override.as_deref(),
+                            &mut local,
+                            events,
+                        );
+                    }
+                }
+                LocalCommand::Refresh => {
+                    trigger_scan(
+                        &mut scan_serial,
+                        &mut local_scanned,
+                        false,
+                        local_folder_override.as_deref(),
+                        &mut local,
+                        events,
+                    );
+                }
+                LocalCommand::PlaySong(id) => {
+                    if local.play_song_by_id(id, make_local_wake()) {
+                        let order = events.order.fetch_add(1, Ordering::AcqRel) + 1;
+                        local_candidate.observe(true, local.is_playing(), order);
+                        local_requested_focus = true;
+                    }
+                }
+                LocalCommand::Pause => {
+                    if local.is_playing() {
+                        local.pause();
+                        local_candidate.observe(
+                            local_always_visible || local.has_loaded_song(),
+                            false,
+                            local_candidate.started,
+                        );
+                    }
+                }
+                LocalCommand::Save => {
+                    local.save_state();
+                }
+                LocalCommand::Stop(ack) => {
+                    local.stop_and_release();
+                    local_candidate.observe(local_always_visible, false, local_candidate.started);
+                    if let Some(done) = ack {
+                        let _ = done.try_send(());
+                    }
+                }
+            }
+        }
+
+        let local_visible = local_always_visible || local.is_playing() || local.has_loaded_song();
+        if local_visible {
+            if local.poll_events(make_local_wake()) {
+                let order = if local.is_playing() {
+                    events.order.fetch_add(1, Ordering::AcqRel) + 1
+                } else {
+                    local_candidate.started
+                };
+                local_candidate.observe(true, local.is_playing(), order);
+            } else {
+                local_candidate.observe(true, local.is_playing(), local_candidate.started);
+            }
+        } else {
+            local_candidate.observe(false, false, 0);
+        }
+
         if dirty & SESSION != 0
+            && let Some(manager) = &manager
             && let Ok(sessions) = manager.GetSessions()
         {
             let sessions: Vec<_> = sessions.into_iter().collect();
@@ -897,33 +1171,56 @@ fn run(
             }
             initialized = true;
         }
+        let mut external_started_playing = false;
         for player in &mut players {
             let changed = player.dirty.swap(0, Ordering::AcqRel);
             player.needs_track |= changed & TRACK != 0;
             if changed & PLAYBACK != 0 {
+                let was_playing = player.choice.playing;
                 let status = player
                     .session
                     .GetPlaybackInfo()
                     .and_then(|info| info.PlaybackStatus())
                     .ok();
+                let now_playing = status == Some(Status::Playing);
+                if now_playing && !was_playing {
+                    external_started_playing = true;
+                }
                 player.choice.observe(
                     matches!(
                         status,
                         Some(Status::Playing | Status::Paused | Status::Changing)
                     ),
-                    status == Some(Status::Playing),
+                    now_playing,
                     player.playback_order.load(Ordering::Acquire),
                 );
             }
         }
-        let candidates: Vec<_> = players.iter().map(|player| player.choice).collect();
-        let system = manager.GetCurrentSession().ok().and_then(|session| {
-            players
-                .iter()
-                .find(|player| player.session == session)
-                .map(|player| player.choice.id)
-        });
-        if let Some((id, order)) = requests
+        if external_started_playing && local.is_playing() {
+            local.pause();
+            local_candidate.observe(local_visible, false, local_candidate.started);
+        }
+
+        let mut candidates: Vec<_> = players.iter().map(|player| player.choice).collect();
+        if local_visible {
+            candidates.push(local_candidate);
+        }
+        let system = manager
+            .as_ref()
+            .and_then(|manager| manager.GetCurrentSession().ok())
+            .and_then(|session| {
+                players
+                    .iter()
+                    .find(|player| player.session == session)
+                    .map(|player| player.choice.id)
+            });
+        if local_requested_focus {
+            selection.select(
+                LOCAL_PLAYER_ID,
+                events.order.load(Ordering::Acquire),
+                &candidates,
+            );
+        } else if let Some((id, order)) = requests
             .selection
             .lock()
             .ok()
@@ -938,7 +1235,7 @@ fn run(
         for player in &mut players {
             player.watch_timeline(progress && Some(player.choice.id) == selected, events);
         }
-        let available: Vec<_> = players
+        let mut available: Vec<_> = players
             .iter()
             .filter(|player| player.choice.available)
             .map(|player| Player {
@@ -947,6 +1244,14 @@ fn run(
                 playing: player.choice.playing,
             })
             .collect();
+        if local_visible {
+            available.push(Player {
+                id: LOCAL_PLAYER_ID,
+                name: crate::strings::text().media_title.to_owned(),
+                playing: local.is_playing(),
+            });
+        }
+
         let mut current = players
             .iter_mut()
             .find(|player| Some(player.choice.id) == selected);
@@ -957,18 +1262,35 @@ fn run(
             active.update_track();
             active.needs_track = false;
         }
-        let latest = current
-            .as_ref()
-            .and_then(|active| active.snapshot(generation, progress))
-            .map(|mut track| {
-                track.players = available;
-                track
-            });
+        let latest = if selected == Some(LOCAL_PLAYER_ID) && local_visible {
+            let mut track = local.snapshot(progress);
+            track.players = available;
+            Some(track)
+        } else {
+            current
+                .as_ref()
+                .and_then(|active| active.snapshot(generation, progress))
+                .map(|mut track| {
+                    track.players = available;
+                    track
+                })
+        };
+
+        let mut notify_ui = false;
+        let latest_library = local.library_snapshot();
+        if let Ok(mut lib) = library.lock()
+            && *lib != latest_library
+        {
+            *lib = latest_library;
+            notify_ui = true;
+        }
         if let Ok(mut snapshot) = state.lock()
             && *snapshot != latest
         {
             *snapshot = latest;
-            drop(snapshot);
+            notify_ui = true;
+        }
+        if notify_ui {
             let hwnd = window.load(Ordering::Acquire);
             if hwnd != 0 {
                 // SAFETY: The worker only posts a value to the live owner.
@@ -977,15 +1299,29 @@ fn run(
                 }
             }
         }
+
         let mut navigated = false;
         for (target, control) in requests.buttons.try_iter().take(4) {
             if window.load(Ordering::Acquire) == 0 {
                 break;
             }
-            if target == generation
+            if selected == Some(LOCAL_PLAYER_ID) && local_visible {
+                if target == local.generation {
+                    local.command(control, make_local_wake());
+                    navigated |= matches!(control, Control::Previous | Control::Next);
+                    let order = if local.is_playing() {
+                        events.order.fetch_add(1, Ordering::AcqRel) + 1
+                    } else {
+                        local_candidate.started
+                    };
+                    local_candidate.observe(true, local.is_playing(), order);
+                    events.mark(LOCAL);
+                }
+            } else if target == generation
                 && events.dirty.load(Ordering::Acquire) & (SESSION | TRACK | PLAYBACK) == 0
+                && let Some(manager) = &manager
                 && let Some(active) = &current
-                && session_is_live(&manager, &active.session)
+                && session_is_live(manager, &active.session)
             {
                 active.command(control);
                 navigated |= matches!(control, Control::Previous | Control::Next);
@@ -1003,14 +1339,19 @@ fn run(
             .ok()
             .and_then(|mut mailbox| mailbox.pending.take());
         if let Some(seek) = seek {
-            let accepted = if window.load(Ordering::Acquire) != 0
-                && !navigated
-                && seek.generation == generation
-                && events.dirty.load(Ordering::Acquire) & (SESSION | TRACK | PLAYBACK) == 0
-                && let Some(active) = &current
-                && session_is_live(&manager, &active.session)
-            {
-                active.seek(seek.fraction)
+            let accepted = if window.load(Ordering::Acquire) != 0 && !navigated {
+                if selected == Some(LOCAL_PLAYER_ID) && local_visible {
+                    seek.generation == local.generation && local.seek(seek.fraction)
+                } else if seek.generation == generation
+                    && events.dirty.load(Ordering::Acquire) & (SESSION | TRACK | PLAYBACK) == 0
+                    && let Some(manager) = &manager
+                    && let Some(active) = &current
+                    && session_is_live(manager, &active.session)
+                {
+                    active.seek(seek.fraction)
+                } else {
+                    false
+                }
             } else {
                 false
             };
@@ -1019,14 +1360,20 @@ fn run(
             }
             // Read once after this user action, including rejection or a player
             // that omits the timeline event. Never add a polling timer.
-            events.mark(TIMELINE);
+            events.mark(if selected == Some(LOCAL_PLAYER_ID) {
+                LOCAL
+            } else {
+                TIMELINE
+            });
         }
     }
-    if let Some(token) = sessions_event {
-        let _ = manager.RemoveSessionsChanged(token);
-    }
-    if let Some(token) = current_event {
-        let _ = manager.RemoveCurrentSessionChanged(token);
+    if let Some(manager) = &manager {
+        if let Some(token) = sessions_event {
+            let _ = manager.RemoveSessionsChanged(token);
+        }
+        if let Some(token) = current_event {
+            let _ = manager.RemoveCurrentSessionChanged(token);
+        }
     }
 }
 
@@ -1286,15 +1633,18 @@ mod native_probe {
     fn progress_visibility_wakes_the_worker_only_when_it_changes() {
         let (wake, inbox) = mpsc::sync_channel(1);
         let (commands, _requests) = mpsc::sync_channel(4);
+        let (local_commands, _local_rx) = mpsc::sync_channel(8);
         let watch = Watch {
             window: Arc::new(AtomicIsize::new(0)),
             state: Arc::new(Mutex::new(None)),
+            library: Arc::new(Mutex::new(LibrarySnapshot::default())),
             events: Events {
                 wake,
                 dirty: Arc::new(AtomicU8::new(0)),
                 order: Arc::new(AtomicU64::new(0)),
             },
             commands,
+            local_commands,
             seek: Arc::new(Mutex::new(SeekMailbox::default())),
             progress: Arc::new(AtomicBool::new(false)),
             selection: Arc::new(Mutex::new(None)),

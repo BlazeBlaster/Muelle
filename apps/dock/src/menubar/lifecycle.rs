@@ -182,9 +182,27 @@ impl MenuBar {
                 .then(|| media::Watch::start(hwnd, MEDIA_CHANGED))
                 .flatten(),
             media_enabled,
+            local_music_enabled: false,
+            local_music_folder: None,
+            library_open: false,
+            library_search: muelle_search::textfield::TextField::default(),
+            library_typing: muelle_search::input::Typing::default(),
+            library_search_focused: false,
+            library_search_hit: None,
+            library_search_drag: false,
+            suppress_search_release: false,
+            last_search_click: None,
+            library_selected: None,
+            library_scroll: 0.0,
+            library_viewport: None,
+            library_drag: None,
+            suppress_library_release: false,
+            library_list_hit: None,
+            library_covers: (0, std::array::from_fn(|_| None)),
             music_bars: Vec::new(),
             music_meter: None,
             cover: None,
+            popup_cover: None,
             volume_drag: None,
             seek_gesture: None,
             suppress_seek_release: false,
@@ -591,7 +609,12 @@ impl MenuBar {
                 && point.x < self.bounds.right
                 && point.y >= self.bounds.top
                 && point.y < self.bounds.bottom;
-            if on_bar || self.panel.is_some() || self.volume_drag.is_some() {
+            if on_bar
+                || self.panel.is_some()
+                || self.volume_drag.is_some()
+                || self.library_drag.is_some()
+                || self.library_search_drag
+            {
                 // In use: it goes once the pointer leaves, as usual.
                 return self.place();
             }
@@ -636,7 +659,66 @@ impl MenuBar {
         self.media = enabled
             .then(|| media::Watch::start(self.hwnd, MEDIA_CHANGED))
             .flatten();
+        if let Some(media) = &self.media
+            && (self.local_music_enabled || self.local_music_folder.is_some())
+        {
+            media.set_local_music(self.local_music_enabled, self.local_music_folder.clone());
+        }
+        if !enabled {
+            self.library_open = false;
+            self.library_search.clear();
+            self.library_search_focused = false;
+        }
         self.refresh(gfx)
+    }
+
+    pub fn set_local_music(
+        &mut self,
+        gfx: &Gfx,
+        enabled: bool,
+        folder: Option<&str>,
+    ) -> Result<()> {
+        let folder = folder.map(str::to_owned);
+        if self.local_music_enabled == enabled && self.local_music_folder == folder {
+            return Ok(());
+        }
+        self.local_music_enabled = enabled;
+        self.local_music_folder = folder.clone();
+        if let Some(media) = &self.media {
+            media.set_local_music(enabled, folder);
+        }
+        self.refresh(gfx)
+    }
+
+    /// Pauses local audio cleanly before system sleep or session lock.
+    pub fn pause_local_music(&self) {
+        if let Some(media) = &self.media {
+            media.pause_local();
+        }
+    }
+
+    /// Flushes the current local track & playback position without pausing (`WM_QUERYENDSESSION`).
+    pub fn save_local_music(&self) {
+        if let Some(media) = &self.media {
+            media.save_local();
+        }
+    }
+
+    /// Releases the native `MediaPlayer` and saves final position on shutdown/logoff.
+    pub fn stop_local_music(&self) {
+        if let Some(media) = &self.media {
+            media.stop_local();
+        }
+    }
+
+    /// Re-scans an empty local library after waking from sleep (e.g. remounted drive).
+    pub fn resume_local_music(&self) {
+        if self.local_music_enabled
+            && let Some(media) = &self.media
+            && media.library().songs.is_empty()
+        {
+            media.refresh_library();
+        }
     }
 
     pub fn set_accessories_enabled(&mut self, gfx: &Gfx, enabled: bool) -> Result<()> {

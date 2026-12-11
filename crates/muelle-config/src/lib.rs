@@ -125,7 +125,15 @@ pub struct Config {
     /// `ai_usage` off there is no island at all (issue #28).
     pub menu_bar_music: bool,
     /// Animated audio equalizer bars next to the track title in the menu bar island.
+    /// On by default; can be disabled in settings.
     pub menu_bar_music_visualizer: bool,
+    /// Always show the music island in the menu bar backed by the PC's local
+    /// music library (playback + searchable list), even when no external media
+    /// session is active.
+    pub menu_bar_local_music: bool,
+    /// Optional override folder for the local music library. `None` scans the
+    /// user's Windows Music library (`FOLDERID_Music`).
+    pub menu_bar_music_folder: Option<String>,
     /// Visual style and placement of the music and AI usage island in the menu bar.
     pub menu_bar_island_style: IslandStyle,
     /// Expand the music or AI usage island automatically on pointer hover.
@@ -634,6 +642,10 @@ impl Config {
             .menu_bar_clock_target
             .map(|target| target.trim().to_owned())
             .filter(|target| !target.is_empty());
+        self.menu_bar_music_folder = self
+            .menu_bar_music_folder
+            .map(|folder| folder.trim().to_owned())
+            .filter(|folder| !folder.is_empty());
         self.menu_bar_icon_file = self
             .menu_bar_icon_file
             .map(|file| file.trim().to_owned())
@@ -698,7 +710,9 @@ impl Default for Config {
             menu_bar_smart_hide: false,
             ai_usage: true,
             menu_bar_music: true,
-            menu_bar_music_visualizer: false,
+            menu_bar_music_visualizer: true,
+            menu_bar_local_music: false,
+            menu_bar_music_folder: None,
             menu_bar_island_style: IslandStyle::Notch,
             menu_bar_island_hover_expand: false,
             menu_bar_notifications: false,
@@ -1639,6 +1653,17 @@ mod tests {
         assert!(!older.menu_bar_system_monitor);
         let chosen: Config = serde_json::from_str(r#"{"menuBarSystemMonitor":true}"#)?;
         assert!(chosen.menu_bar_system_monitor);
+        Ok(())
+    }
+
+    #[test]
+    fn the_music_visualizer_is_on_by_default_and_preserves_saved_choice()
+    -> Result<(), serde_json::Error> {
+        assert!(Config::default().menu_bar_music_visualizer);
+        let older: Config = serde_json::from_str("{}")?;
+        assert!(older.menu_bar_music_visualizer);
+        let chosen: Config = serde_json::from_str(r#"{"menuBarMusicVisualizer":false}"#)?;
+        assert!(!chosen.menu_bar_music_visualizer);
         Ok(())
     }
 

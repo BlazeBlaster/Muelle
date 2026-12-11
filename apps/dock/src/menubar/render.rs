@@ -16,7 +16,6 @@ use windows_numerics::{Vector2, Vector3};
 use crate::{
     appearance,
     gfx::{Gfx, Ink, LabelBrush},
-    media,
     scene::Theme,
 };
 
@@ -30,7 +29,7 @@ use super::{
         IslandGeometry, bubble_panel_span, bubble_surface, bubble_trigger_layout,
         draw_bubble_player, draw_bubble_usage, draw_compact_player, draw_compact_usage,
         island_providers, island_surface, panel_span, popup_surface, prepare_bubble_music,
-        prepare_notch_music_width, trigger_layout_sized,
+        prepare_notch_music_width, track_title, trigger_layout_sized,
     },
     paint::{add_rounded_box, add_visual, retained_rounded_box, rgba},
     pressed_fill,
@@ -457,6 +456,9 @@ impl MenuBar {
         self.volume_controls = None;
         self.progress_controls = None;
         self.usage_viewport = None;
+        self.library_viewport = None;
+        self.library_list_hit = None;
+        self.library_search_hit = None;
         self.panel_visual = None;
         self.triggers_span = Span::default();
         self.panel_span = Span::default();
@@ -592,30 +594,62 @@ impl MenuBar {
     ) -> Result<()> {
         let px = |logical: f32| (logical * look.scale).round();
         let style = look.widgets.island_style;
-        let cover = if let Some(track) = &look.track {
-            let cached =
-                self.cover
-                    .as_ref()
-                    .is_some_and(|(source, _)| match (source, &track.artwork) {
-                        (Some(old), Some(new)) => Arc::ptr_eq(old, new),
-                        (None, None) => true,
-                        _ => false,
-                    });
-            if !cached {
-                self.cover = media::artwork(track)
-                    .map(|image| {
+        let (cover, popup_cover) = if let Some(track) = &look.track {
+            let trigger_side = px(18.0).max(1.0) as u32;
+            let popup_side = px(34.0).max(1.0) as u32;
+            let palette = crate::gfx::cover_palette_index(track_title(track), &track.artist);
+            let make_key = |side: u32| match &track.artwork {
+                Some(image) => super::CoverKey::Artwork(Arc::clone(image)),
+                None => super::CoverKey::Gradient { palette, side },
+            };
+            let trigger_key = make_key(trigger_side);
+            if !self
+                .cover
+                .as_ref()
+                .is_some_and(|(cached, _)| cached.matches(&trigger_key))
+            {
+                let brush = match &track.artwork {
+                    Some(image) => {
                         let surface = gfx.image_surface(image)?;
-                        Ok::<_, anyhow::Error>((
-                            track.artwork.clone(),
-                            gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?,
-                        ))
-                    })
-                    .transpose()?;
+                        gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?
+                    }
+                    None => gfx.gradient_cover_brush(
+                        track_title(track),
+                        &track.artist,
+                        trigger_side,
+                        trigger_side as f32 / 2.0,
+                    )?,
+                };
+                self.cover = Some((trigger_key, brush));
             }
-            self.cover.as_ref().map(|(_, brush)| brush.clone())
+            let popup_key = make_key(popup_side);
+            if !self
+                .popup_cover
+                .as_ref()
+                .is_some_and(|(cached, _)| cached.matches(&popup_key))
+            {
+                let brush = match &track.artwork {
+                    Some(image) => {
+                        let surface = gfx.image_surface(image)?;
+                        gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?
+                    }
+                    None => gfx.gradient_cover_brush(
+                        track_title(track),
+                        &track.artist,
+                        popup_side,
+                        px(8.0),
+                    )?,
+                };
+                self.popup_cover = Some((popup_key, brush));
+            }
+            (
+                self.cover.as_ref().map(|(_, brush)| brush.clone()),
+                self.popup_cover.as_ref().map(|(_, brush)| brush.clone()),
+            )
         } else {
             self.cover = None;
-            None
+            self.popup_cover = None;
+            (None, None)
         };
         let prepared_music = if style == IslandStyle::Bubble
             && let Some(track) = &look.track
@@ -790,16 +824,25 @@ impl MenuBar {
             match kind {
                 Island::Music => {
                     if let Some(track) = &look.track {
-                        self.draw_player(gfx, &content, geometry, track, cover.as_ref())?;
+                        self.draw_player(
+                            gfx,
+                            &content,
+                            geometry,
+                            height,
+                            look,
+                            track,
+                            popup_cover.as_ref(),
+                        )?;
                     }
                     if let Some(span) = volume_span {
                         let volume_geometry = IslandGeometry::new(span, geometry.top, look);
+                        let volume_height = px(180.0).min(height);
                         let volume_content = popup_surface(
                             gfx,
                             theme,
                             &panel_layers,
                             volume_geometry,
-                            height,
+                            volume_height,
                             span.width() / 2.0,
                         )?;
                         self.draw_volume_capsule(gfx, &volume_content, volume_geometry)?;
