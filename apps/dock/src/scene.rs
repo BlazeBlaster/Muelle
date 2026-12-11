@@ -187,6 +187,16 @@ impl Theme {
         }
     }
 
+    /// The bar in exactly the colour of the window under it: opaque and
+    /// without coating, so the wallpaper cannot shade it unevenly.
+    pub(crate) fn tinted(self, [r, g, b]: [u8; 3]) -> Self {
+        Self {
+            tint: rgba(r, g, b, 255),
+            lens: false,
+            ..self
+        }
+    }
+
     /// Brushes that fill a surface of this theme, bottom first: what is
     /// behind it (with glass), the tint, and an optional lens coating.
     pub(crate) fn fills(&self, gfx: &Gfx) -> Result<Vec<CompositionBrush>> {

@@ -603,6 +603,13 @@ pub fn menu_bar_island_hover_tick() {
     });
 }
 
+pub fn menu_bar_claude_changed() {
+    with_app("avisos de Claude Code", |app| match &mut app.menubar {
+        Some(bar) => bar.claude_changed(&app.gfx),
+        None => Ok(()),
+    });
+}
+
 pub fn menu_bar_dismiss_island() {
     with_app("barra superior", |app| match &mut app.menubar {
         Some(bar) => bar.dismiss_island(&app.gfx),
@@ -707,6 +714,7 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_MOUSEMOVE => with_app("movimiento del ratón", App::on_mouse_move),
         WM_MOUSELEAVE => with_app("salida del ratón", App::on_tracked_mouse_leave),
         MENU_BAR_START => with_app("barra superior", App::start_menu_bar),
+        crate::claude::CHANGED => menu_bar_claude_changed(),
         DOCK_MOVED => with_app("cambio de pantalla", |app| {
             app.set_moving(false);
             Ok(())
@@ -837,6 +845,13 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_TIMER if w.0 == FULLSCREEN_TIMER => {
             with_app("pantalla completa", App::update_fullscreen);
+        }
+        WM_TIMER if w.0 == super::tint::TIMER => {
+            // SAFETY: `hwnd` is this live window on its owning UI thread.
+            unsafe {
+                let _ = KillTimer(Some(hwnd), super::tint::TIMER);
+            }
+            with_app("color de la barra superior", App::update_bar_tint);
         }
         WM_TIMER if w.0 == SPRING_TIMER => {
             with_app_then("arrastre sobre una app", App::spring_open);
@@ -1034,7 +1049,15 @@ pub(super) unsafe extern "system" fn wndproc(
             // Terminals and browsers retitle their windows many times a minute.
             // The dock shows no titles, so only a window it does not list yet
             // (an app that declares its identity late) needs a new look.
-            HSHELL_REDRAW if is_tracked(l.0) => {}
+            // A new title in front may be another tab, with another colour.
+            HSHELL_REDRAW if is_tracked(l.0) => {
+                if l.0 == tracker::foreground_window() {
+                    with_app("color de la barra superior", |app| {
+                        app.schedule_bar_tint();
+                        Ok(())
+                    });
+                }
+            }
             // The input language indicator of the menu bar.
             HSHELL_LANGUAGE => menu_bar_refresh(),
             code => {

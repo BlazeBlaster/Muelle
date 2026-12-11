@@ -10,14 +10,15 @@ use windows::{
 use windows_numerics::{Vector2, Vector3};
 
 use crate::{
-    gfx::Gfx,
+    gfx::{Gfx, Ink},
     media::{Control as MediaControl, RepeatMode, Track},
     strings,
 };
 
 use super::{
     Island, IslandAction, LibraryListHit, LibrarySearchHit, LibraryViewport, Look, MenuBar,
-    ProgressControls, Span, UsageViewport, VolumeControls, VolumeTrack,
+    PLAYER_CARD_HEIGHT, PLAYER_SOURCE_HEIGHT, ProgressControls, Span, UsageViewport,
+    VolumeControls, VolumeTrack,
     controls::virtual_window,
     glyph,
     island::{IslandGeometry, IslandProvider, track_title},
@@ -26,6 +27,12 @@ use super::{
         usage_row_height,
     },
 };
+
+const PLAYER_CARD_RADIUS: f32 = 22.0;
+
+/// How far from the sides of the card the source arrows sit: in line with the
+/// title.
+const SOURCE_ARROW_INSET: f32 = 78.0;
 
 impl MenuBar {
     pub(super) fn draw_usage_panel(
@@ -96,7 +103,7 @@ impl MenuBar {
         }
         let body_top = px(42.0);
         let body_height = (island_height - body_top - px(26.0)).max(0.0);
-        let content_height = px((look.panel_content_height() - 68.0).max(0.0));
+        let content_height = px((look.usage_content_height() - 68.0).max(0.0));
         let maximum = ((content_height - body_height) / scale).max(0.0);
         self.usage_scroll = self.usage_scroll.clamp(0.0, maximum);
         let viewport = c.CreateContainerVisual()?;
@@ -1023,6 +1030,289 @@ impl MenuBar {
                 });
                 self.position_library_body()?;
             }
+        }
+        Ok(())
+    }
+
+    /// The player as a compact card: round artwork, title, progress and
+    /// controls in one row, plus a player switcher when there are several.
+    pub(super) fn draw_player_card(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        track: &Track,
+        cover: Option<&CompositionSurfaceBrush>,
+        framed: bool,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let ink = geometry.ink();
+        let height = px(PLAYER_CARD_HEIGHT);
+        let several = track.players.len() > 1;
+        let full = height
+            + if several {
+                px(PLAYER_SOURCE_HEIGHT)
+            } else {
+                0.0
+            };
+        let accent = rgba(37, 99, 235, 255);
+        // Inside the grown notch the card is the notch itself.
+        if framed && !geometry.light {
+            add_rounded_box(
+                c,
+                layers,
+                0.0,
+                0.0,
+                geometry.width,
+                full,
+                px(PLAYER_CARD_RADIUS),
+                rgba(13, 27, 52, 215),
+                Some(rgba(255, 255, 255, 36)),
+            )?;
+        }
+        let art = px(46.0);
+        let (art_x, art_y) = (px(18.0), (height - art) / 2.0);
+        add_rounded_box(c, layers, art_x, art_y, art, art, art / 2.0, accent, None)?;
+        if let Some(cover) = cover {
+            let image = add_visual(c, layers, &cover.cast()?, art_x, art_y, art, art)?;
+            let circle = c.CreateRoundedRectangleGeometry()?;
+            circle.SetSize(Vector2::new(art, art))?;
+            circle.SetCornerRadius(Vector2::new(art / 2.0, art / 2.0))?;
+            image.SetClip(&c.CreateGeometricClipWithGeometry(&circle)?)?;
+        } else {
+            let note = gfx.glyph_brush(&[('\u{E8D6}', 1.2)], geometry.scale, Ink::Light)?;
+            add_visual(
+                c,
+                layers,
+                &note.brush.cast()?,
+                art_x + (art - note.width) / 2.0,
+                art_y + (art - note.height) / 2.0,
+                note.width,
+                note.height,
+            )?;
+        }
+        if several {
+            self.draw_card_sources(gfx, layers, geometry, track, height)?;
+        }
+
+        // Controls from the right edge: next, play (filled), previous.
+        let small = px(30.0);
+        let large = px(36.0);
+        let next_x = geometry.width - px(16.0) - small;
+        let play_x = next_x - px(6.0) - large;
+        let previous_x = play_x - px(6.0) - small;
+        for (control, symbol, enabled, x, size) in [
+            (
+                MediaControl::Previous,
+                '\u{E892}',
+                track.previous,
+                previous_x,
+                small,
+            ),
+            (
+                MediaControl::PlayPause,
+                if track.playing {
+                    '\u{E769}'
+                } else {
+                    '\u{E768}'
+                },
+                track.toggle,
+                play_x,
+                large,
+            ),
+            (MediaControl::Next, '\u{E893}', track.next, next_x, small),
+        ] {
+            let y = (height - size) / 2.0;
+            let main = matches!(control, MediaControl::PlayPause);
+            if main {
+                add_rounded_box(c, layers, x, y, size, size, size / 2.0, accent, None)?;
+            }
+            let ink = if main { Ink::Light } else { ink };
+            let label = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, ink)?;
+            add_visual(
+                c,
+                layers,
+                &label.brush.cast()?,
+                x + (size - label.width) / 2.0,
+                y + (size - label.height) / 2.0,
+                label.width,
+                label.height,
+            )?
+            .SetOpacity(if enabled { 1.0 } else { 0.30 })?;
+            if enabled {
+                self.island_hits
+                    .push(geometry.hit(x, y, size, size, IslandAction::Media(control)));
+            }
+        }
+
+        let text_x = art_x + art + px(14.0);
+        let width = (previous_x - px(10.0) - text_x).max(px(1.0));
+        let title =
+            gfx.text_brush_fitted(track_title(track), geometry.scale, 13.0, true, ink, width)?;
+        add_visual(
+            c,
+            layers,
+            &title.brush.cast()?,
+            text_x,
+            px(17.0),
+            title.width,
+            title.height,
+        )?;
+        if !track.artist.trim().is_empty() {
+            let artist =
+                gfx.text_brush_fitted(&track.artist, geometry.scale, 11.0, false, ink, width)?;
+            add_visual(
+                c,
+                layers,
+                &artist.brush.cast()?,
+                text_x,
+                px(36.0),
+                artist.width,
+                artist.height,
+            )?
+            .SetOpacity(0.65)?;
+        }
+
+        let Some(timeline) = track.timeline else {
+            return Ok(());
+        };
+        let top = px(61.0);
+        if track.seekable() {
+            self.island_hits.push(geometry.hit(
+                text_x,
+                top - px(8.0),
+                width,
+                px(20.0),
+                IslandAction::Seek(Span {
+                    left: geometry.left + text_x,
+                    right: geometry.left + text_x + width,
+                }),
+            ));
+        }
+        add_rounded_box(
+            c,
+            layers,
+            text_x,
+            top,
+            width,
+            px(4.0),
+            px(2.0),
+            geometry.control_fill(),
+            None,
+        )?;
+        let (_, fill) = retained_rounded_box(
+            c,
+            layers,
+            text_x,
+            top,
+            width,
+            px(4.0),
+            px(2.0),
+            rgba(56, 189, 248, 255),
+            None,
+        )?;
+        // The card shows no times: the labels the controls update stay unseen.
+        let blank = c.CreateSpriteVisual()?;
+        blank.SetOpacity(0.0)?;
+        let total = c.CreateSpriteVisual()?;
+        total.SetOpacity(0.0)?;
+        layers.InsertAtTop(&blank)?;
+        layers.InsertAtTop(&total)?;
+        let mut controls = ProgressControls {
+            fill,
+            elapsed: blank,
+            total,
+            geometry,
+            width,
+            elapsed_seconds: None,
+            total_seconds: None,
+        };
+        controls.paint(gfx, timeline, Instant::now())?;
+        self.progress_controls = Some(controls);
+        Ok(())
+    }
+
+    /// `‹ name · 1/2 ›` under the card: which player it shows, and the arrows
+    /// that change it.
+    fn draw_card_sources(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        track: &Track,
+        top: f32,
+    ) -> Result<()> {
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let ink = geometry.ink();
+        let Some(index) = track
+            .players
+            .iter()
+            .position(|player| player.id == track.player)
+        else {
+            return Ok(());
+        };
+        let name = match track.players[index].name.as_str() {
+            "" => strings::text().media_title,
+            name => name,
+        };
+        let label = gfx.text_brush_fitted(
+            &format!("{name} · {}/{}", index + 1, track.players.len()),
+            geometry.scale,
+            11.0,
+            true,
+            ink,
+            // Between the two arrows, which stay put whatever the name.
+            geometry.width - (px(SOURCE_ARROW_INSET) + px(22.0) + px(10.0)) * 2.0,
+        )?;
+        let size = px(22.0);
+        let y = top - px(2.0);
+        let left = (geometry.width - label.width) / 2.0;
+        add_visual(
+            c,
+            layers,
+            &label.brush.cast()?,
+            left,
+            y + (size - label.height) / 2.0,
+            label.width,
+            label.height,
+        )?
+        .SetOpacity(0.8)?;
+        for (direction, glyph, x) in [
+            (-1, '\u{E76B}', px(SOURCE_ARROW_INSET)),
+            (
+                1,
+                '\u{E76C}',
+                geometry.width - px(SOURCE_ARROW_INSET) - size,
+            ),
+        ] {
+            let Some(id) = track.adjacent_player(direction) else {
+                continue;
+            };
+            add_rounded_box(
+                c,
+                layers,
+                x,
+                y,
+                size,
+                size,
+                size / 2.0,
+                geometry.control_fill(),
+                None,
+            )?;
+            let symbol = gfx.glyph_brush(&[(glyph, 0.65)], geometry.scale, ink)?;
+            add_visual(
+                c,
+                layers,
+                &symbol.brush.cast()?,
+                x + (size - symbol.width) / 2.0,
+                y + (size - symbol.height) / 2.0,
+                symbol.width,
+                symbol.height,
+            )?;
+            self.island_hits
+                .push(geometry.hit(x, y, size, size, IslandAction::Player(id)));
         }
         Ok(())
     }

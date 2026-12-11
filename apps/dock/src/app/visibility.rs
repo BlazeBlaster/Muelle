@@ -655,6 +655,7 @@ impl App {
         }
         self.sync_companion();
         self.sync_weather();
+        self.schedule_bar_tint();
         Ok(())
     }
 

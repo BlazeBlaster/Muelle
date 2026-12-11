@@ -22,10 +22,13 @@ mod events;
 mod island;
 mod keyboard;
 mod lifecycle;
+mod merged;
 mod music_visualizer;
+mod notice;
 mod paint;
 mod panels;
 mod render;
+mod usage_capsules;
 mod visibility;
 mod window;
 
@@ -35,7 +38,9 @@ mod island_tests;
 mod mascot_tests;
 
 use anyhow::Result;
-use muelle_config::{IslandStyle, Language, MenuBarIcon};
+use muelle_config::{
+    IslandPosition, IslandStyle, Language, MenuBarIcon, PlayerStyle, UsageGauge, UsageGrouping,
+};
 use muelle_shell::{
     accessories::{Kind as AccessoryKind, Snapshot as AccessorySnapshot},
     appbar::AppBar,
@@ -141,6 +146,8 @@ const PANEL_CLOSE_TIMER: usize = 10;
 /// layout event, so while the language in front has an IME the bar reads it
 /// again this often and redraws only when it changed.
 const INPUT_TIMER: usize = 11;
+/// Rereads the Claude Code notices while one shows.
+const NOTICE_TIMER: usize = 12;
 const INPUT_EVERY_MS: u32 = 500;
 const PANEL_CLOSE_MS: u32 = 140;
 const PANEL_CLOSE_FALLBACK_MS: u32 = PANEL_CLOSE_MS + 140;
@@ -164,6 +171,14 @@ const BUBBLE_MUSIC_WIDTH: f32 = 164.0;
 const BUBBLE_PROVIDER_WIDTH: f32 = 62.0;
 const BUBBLE_USAGE_PADDING: f32 = 16.0;
 const PANEL_GAP: f32 = 5.0;
+/// The window's height at 100 % scale, whether a popup is open or not.
+const WINDOW_HEIGHT: f32 = 620.0;
+const PLAYER_CARD_HEIGHT: f32 = 84.0;
+const PLAYER_CARD_WIDTH: f32 = 430.0;
+const NOTICE_WIDTH: f32 = 430.0;
+const NOTICE_HEIGHT: f32 = 80.0;
+/// Row the card adds to switch between players, when there are several.
+const PLAYER_SOURCE_HEIGHT: f32 = 28.0;
 const PANEL_RADIUS: f32 = 18.0;
 const PANEL_SHADOW_MARGIN: f32 = 20.0;
 const WM_POWERBROADCAST: u32 = 0x0218;
@@ -250,6 +265,24 @@ pub struct MenuBarWidgets {
     pub circle_menu: bool,
     /// What it looks like (`Config::menu_bar_icon`).
     pub icon: MenuBarIcon,
+    /// Takes the colour of the maximized window (`Config::menu_bar_window_tint`).
+    pub window_tint: bool,
+    /// A shadow under the island (`Config::menu_bar_island_shadow`).
+    pub island_shadow: bool,
+    /// Whether the island shows (`Config::menu_bar_island`).
+    pub island: bool,
+    pub island_position: IslandPosition,
+    /// AI usage apart from the island (`Config::menu_bar_usage_separate`).
+    pub usage_separate: bool,
+    pub usage_position: IslandPosition,
+    pub usage_grouping: UsageGrouping,
+    pub usage_gauge: UsageGauge,
+    /// `(between AIs, inside one)` set by hand; `None` lays them out alone.
+    pub usage_spacing: Option<(u8, u8)>,
+    pub player_style: PlayerStyle,
+    /// Claude Code notices under the island.
+    pub claude_notices: bool,
+    pub island_merged: bool,
 }
 
 impl Default for MenuBarWidgets {
@@ -263,6 +296,18 @@ impl Default for MenuBarWidgets {
             circle: true,
             circle_menu: true,
             icon: MenuBarIcon::Ring,
+            window_tint: false,
+            island_shadow: true,
+            island: true,
+            island_position: IslandPosition::Auto,
+            usage_separate: false,
+            usage_position: IslandPosition::Auto,
+            usage_grouping: UsageGrouping::Together,
+            usage_gauge: UsageGauge::Classic,
+            usage_spacing: None,
+            player_style: PlayerStyle::Classic,
+            claude_notices: false,
+            island_merged: false,
         }
     }
 }
@@ -295,6 +340,8 @@ struct Look {
     /// See `appearance::Look::glass`.
     glass: Glass,
     app_name: String,
+    /// The colour of the maximized window under the bar, while tinting.
+    tint: Option<[u8; 3]>,
     /// The app in front is on another display: its name shows dimmed here,
     /// as macOS does on the menu bars of the other displays.
     dim_app: bool,
@@ -308,6 +355,7 @@ struct Look {
     usage_enabled: bool,
     active_providers: ActiveProviders,
     panel: Option<Island>,
+    notice: Option<crate::claude::Notice>,
     usage_refreshing: bool,
     track: Option<Track>,
     library: media::LibrarySnapshot,
@@ -381,17 +429,31 @@ impl Look {
             glass: self.glass,
         })
     }
+    fn player_height(&self) -> f32 {
+        match self.widgets.player_style {
+            PlayerStyle::Card => {
+                let several = self.track.as_ref().is_some_and(|t| t.players.len() > 1);
+                PLAYER_CARD_HEIGHT + if several { PLAYER_SOURCE_HEIGHT } else { 0.0 }
+            }
+            PlayerStyle::Classic => 180.0,
+        }
+    }
+
+    fn usage_content_height(&self) -> f32 {
+        74.0 + Provider::ALL
+            .into_iter()
+            .filter(|provider| self.active_providers.has(*provider))
+            .map(|provider| usage_row_height(self.usage.get(provider)))
+            .sum::<f32>()
+    }
+
     fn panel_content_height(&self) -> f32 {
         match self.panel {
             Some(Island::Music) if self.library_open => 428.0,
-            Some(Island::Music | Island::Volume) => 180.0,
-            Some(Island::Usage) => {
-                74.0 + Provider::ALL
-                    .into_iter()
-                    .filter(|provider| self.active_providers.has(*provider))
-                    .map(|provider| usage_row_height(self.usage.get(provider)))
-                    .sum::<f32>()
-            }
+            Some(Island::Music) => self.player_height(),
+            Some(Island::Volume) => 180.0,
+            Some(Island::Notice) => NOTICE_HEIGHT,
+            Some(Island::Usage) => self.usage_content_height(),
             None => 0.0,
         }
     }
@@ -417,6 +479,8 @@ enum Island {
     /// The volume slider under the speaker icon (issue #55): not opened
     /// from the island, so it has no trigger there.
     Volume,
+    /// A Claude Code notice, which stays until it is answered or expires.
+    Notice,
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -483,6 +547,7 @@ enum IslandAction {
     FocusSearch,
     ClearSearch,
     RefreshLibrary,
+    Notice(notice::NoticeButton),
 }
 
 /// Identifies a cached cover brush (either real embedded/SMTC artwork or one
@@ -818,8 +883,25 @@ pub struct MenuBar {
     panel_visual: Option<ContainerVisual>,
     panel_exit: Option<ExitAnimation>,
     panel_epoch: usize,
+    /// The maximized window the bar takes its colour from, and that colour.
+    window_source: isize,
+    window_color: Option<[u8; 3]>,
     visual_height: i32,
     triggers_span: Span,
+    /// The AI capsules apart from the island; empty without them.
+    usage_span: Span,
+    /// How the grown notch opens and closes; `None` for other popups.
+    merged_clip: Option<merged::MergedClip>,
+    previous_reveal: Option<merged::Reveal>,
+    /// When the grown notch last started opening, and from what.
+    opening: Option<(Instant, merged::Reveal)>,
+    notice: Option<crate::claude::Notice>,
+    /// The notice is on its way out.
+    notice_closing: bool,
+    /// The island's own extent, where the grown notch closes to.
+    closed_island: Span,
+    /// The window size its region was last cut to.
+    region: (i32, i32),
     panel_span: Span,
     /// The widest free stretch of the bar, where the mascot can walk (see
     /// `walkway`), in window pixels; empty when there is too little.

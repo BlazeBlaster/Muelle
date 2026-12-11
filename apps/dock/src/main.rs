@@ -17,6 +17,7 @@ mod app;
 mod appearance;
 mod assets;
 mod bluetooth;
+mod claude;
 mod clock;
 mod drop;
 mod edge_watch;
@@ -76,6 +77,14 @@ fn main() -> Result<()> {
         .as_slice()
     {
         [] => run_dock(false),
+        [claude::REMOVE_FLAG] => {
+            claude::remove_settings();
+            Ok(())
+        }
+        [claude::FLAG] => {
+            claude::hook_main();
+            Ok(())
+        }
         [recovery::RECOVERED_FLAG] => run_dock(true),
         ["--quit"] => {
             app::request_quit();

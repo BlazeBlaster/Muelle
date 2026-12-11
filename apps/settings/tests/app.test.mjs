@@ -213,7 +213,7 @@ test("a pending desktop preview cannot overwrite a new wallpaper chosen in Setti
 });
 
 test("each section renders only its own controls, in every language and visibility state", () => {
-  const markers = { appearance: "themeHint", dock: "size", windows: "genie", menubar: "menuBarShow", search: "searchEnabledHint", system: "autostart" };
+  const markers = { appearance: "themeHint", dock: "size", windows: "genie", menubar: "menuBarShow", island: "islandShow", search: "searchEnabledHint", system: "autostart" };
   for (const language of Object.keys(texts)) for (const menuBar of [true, false]) {
     for (const section of Object.keys(markers)) {
       const view = fixture(section, { language, menuBar });
@@ -397,7 +397,7 @@ test("a late rotation snapshot cannot override a newer manual wallpaper choice",
 test("the gallery bundles only offline previews and appears only inside Appearance", () => {
   for (const language of Object.keys(texts)) {
     assert.equal(texts[language].wallpaperNames.length, wallpaperCount);
-    for (const section of ["appearance", "dock", "windows", "menubar", "system"]) {
+    for (const section of ["appearance", "dock", "windows", "menubar", "island", "system"]) {
       const view = fixture(section, { language });
       const html = renderToStaticMarkup(view.body());
       assert.equal((html.match(/class="wallpaper-choice"/g) ?? []).length, section === "appearance" ? wallpaperCount : 0);
@@ -481,9 +481,14 @@ test("retired Windows status-item overrides expose no controls and create no sav
         texts[language].menuBarMusic, texts[language].aiUsage,
         texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
         texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
-        texts[language].menuBarDimInactive, texts[language].islandHoverExpand, texts[language].musicVisualizer,
+        texts[language].menuBarDimInactive,
         texts[language].menuBarLocalMusic,
         texts[language].menuBarCircle, texts[language].menuBarCircleMenu]);
+      const island = fixture("island", { language, menuBarMusic: true, aiUsage: true, menuBarSearch: old, menuBarTaskView: old,
+        menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old });
+      assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
+        [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
+          texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarIslandShadow, texts[language].menuBarUsageManualSpacing]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -509,9 +514,172 @@ test("menu bar extras start on and each saves only its own choice", async () => 
   } finally { unmount(); }
 });
 
+test("the Island section explains what it needs instead of going blank", () => {
+  for (const language of Object.keys(texts)) for (const menuBar of [false, true])
+    for (const menuBarMusic of [false, true]) for (const aiUsage of [false, true])
+      for (const menuBarIslandStyle of ["notch", "bubble"]) {
+        const t = texts[language];
+        const view = fixture("island", { language, menuBar, menuBarMusic, aiUsage, menuBarIslandStyle });
+        const nodes = [...elements(view.body())];
+        const shown = menuBar && (menuBarMusic || aiUsage);
+        assert.equal(nodes.some((node) => node.props.children === t.islandNeeds), !shown);
+        const row = (label) => nodes.find((node) => node.props.label === label && "open" in node.props);
+        const open = (label) => row(label).props.open;
+        assert.deepEqual(nodes.filter((node) => node.props.title).map((node) => node.props.title),
+          shown ? [t.groupBehavior, t.appearance] : [t.groupBehavior]);
+        if (shown) {
+          assert.equal(open(t.islandStyle), true);
+          assert.equal(open(t.menuBarIslandShadow), menuBarIslandStyle === "notch");
+        } else {
+          assert.equal(row(t.islandStyle), undefined);
+          assert.equal(row(t.menuBarIslandShadow), undefined);
+        }
+        assert.equal(open(t.islandHoverExpand), shown);
+        assert.equal(open(t.musicVisualizer), menuBar && menuBarMusic);
+        // The Claude notices need only the menu bar.
+        assert.equal(open(t.menuBarIslandAiNotices), menuBar);
+      }
+});
+
+test("the AI usage controls show only where they apply, with or without the island", () => {
+  const t = texts.en;
+  for (const menuBar of [false, true]) for (const aiUsage of [false, true])
+    for (const menuBarIsland of [false, true]) for (const menuBarUsageSeparate of [false, true])
+      for (const menuBarUsageGrouping of ["together", "capsules"])
+        for (const menuBarUsageGauge of ["classic", "ring", "border"]) {
+          const config = { menuBar, aiUsage, menuBarMusic: true, menuBarIsland,
+            menuBarUsageSeparate, menuBarUsageGrouping, menuBarUsageGauge };
+          const state = JSON.stringify(config);
+          const view = fixture("island", config);
+          const nodes = [...elements(view.body())];
+          const row = (label) => nodes.find((node) => node.props.label === label && "open" in node.props);
+          const open = (label) => Boolean(row(label)?.props.open);
+          const available = menuBar && aiUsage;
+          const separate = available && menuBarUsageSeparate;
+          const islandShown = menuBar && menuBarIsland;
+          assert.equal(open(t.menuBarUsageSeparate), available, state);
+          assert.equal(open(t.menuBarUsagePosition), separate, state);
+          assert.equal(open(t.menuBarUsageGrouping), separate, state);
+          assert.equal(open(t.menuBarUsageGauge), available && (separate || islandShown), state);
+          assert.equal(nodes.some((node) => node.props.title === t.appearance), islandShown || separate, state);
+          if (open(t.menuBarUsageGauge)) {
+            const gauge = nodes.find((node) => node.props.label === t.menuBarUsageGauge && "options" in node.props);
+            const border = separate && menuBarUsageGrouping === "capsules";
+            assert.deepEqual(gauge.props.options.map((option) => option.value),
+              border ? ["classic", "ring", "border"] : ["classic", "ring"], state);
+            assert.equal(gauge.props.value, menuBarUsageGauge === "border" && !border ? "classic" : menuBarUsageGauge, state);
+          }
+          assert.deepEqual(view.calls, [], state);
+        }
+});
+
+test("the AI usage choices start separate off, on the right, together and classic, and each saves only itself", async () => {
+  const t = texts.en;
+  const view = fixture("island", { aiUsage: true, menuBarUsagePosition: "auto" });
+  const unmount = await view.mount();
+  try {
+    const control = (label) => [...elements(view.body())].find((node) =>
+      node.props.label === label && typeof node.props.onChange === "function");
+    const change = async (label, value, patch) => {
+      view.change(label, value);
+      view.fire(32);
+      await settle();
+      assert.deepEqual(view.calls.at(-1), patch);
+    };
+    assert.equal(control(t.menuBarUsageSeparate).props.checked, false);
+    assert.equal(control(t.menuBarUsageGauge).props.value, "classic");
+    await change(t.menuBarUsageSeparate, true, { menuBarUsageSeparate: true });
+    assert.equal(control(t.menuBarUsagePosition).props.value, "right");
+    assert.equal(control(t.menuBarUsageGrouping).props.value, "together");
+    await change(t.menuBarUsagePosition, "left", { menuBarUsagePosition: "left" });
+    await change(t.menuBarUsageGrouping, "capsules", { menuBarUsageGrouping: "capsules" });
+    await change(t.menuBarUsageGauge, "border", { menuBarUsageGauge: "border" });
+    const html = renderToStaticMarkup(view.body());
+    assert.equal((html.match(/class="gauge-rim"/g) ?? []).length, 1, "only the border preview draws a rim");
+    // Back in one capsule the border no longer applies, but stays saved.
+    await change(t.menuBarUsageGrouping, "together", { menuBarUsageGrouping: "together" });
+    assert.equal(control(t.menuBarUsageGauge).props.value, "classic");
+    await change(t.menuBarUsageGrouping, "capsules", { menuBarUsageGrouping: "capsules" });
+    assert.equal(control(t.menuBarUsageGauge).props.value, "border");
+  } finally { unmount(); }
+});
+
+test("the AI spacing sliders show only when adjusted by hand, and each choice saves only itself", async () => {
+  const t = texts.en;
+  const sliders = [t.menuBarUsageSpacing, t.menuBarUsageInnerSpacing];
+  const open = (view, label) => Boolean([...elements(view.body())].find((node) =>
+    node.props.label === label && "open" in node.props)?.props.open);
+  for (const menuBar of [false, true]) for (const aiUsage of [false, true])
+    for (const menuBarIsland of [false, true]) for (const menuBarUsageSeparate of [false, true])
+      for (const menuBarUsageManualSpacing of [false, true]) {
+        const config = { menuBar, aiUsage, menuBarMusic: true, menuBarIsland, menuBarUsageSeparate, menuBarUsageManualSpacing };
+        const state = JSON.stringify(config);
+        const view = fixture("island", config);
+        const shown = menuBar && aiUsage && (menuBarUsageSeparate || menuBarIsland);
+        assert.equal(open(view, t.menuBarUsageManualSpacing), shown, state);
+        for (const label of sliders) assert.equal(open(view, label), shown && menuBarUsageManualSpacing, state);
+      }
+  const view = fixture("island", { aiUsage: true });
+  const unmount = await view.mount();
+  try {
+    const control = (label) => [...elements(view.body())].find((node) =>
+      node.props.label === label && typeof node.props.onChange === "function");
+    const change = async (label, value, patch) => {
+      view.change(label, value);
+      view.fire(32);
+      await settle();
+      assert.deepEqual(view.calls.at(-1), patch);
+    };
+    assert.equal(control(t.menuBarUsageManualSpacing).props.checked, false);
+    await change(t.menuBarUsageManualSpacing, true, { menuBarUsageManualSpacing: true });
+    for (const [label, value, min, max] of [[t.menuBarUsageSpacing, 16, 0, 48], [t.menuBarUsageInnerSpacing, 6, 0, 24]]) {
+      const { props } = control(label);
+      assert.deepEqual([props.value, props.min, props.max], [value, min, max], label);
+    }
+    await change(t.menuBarUsageSpacing, 48, { menuBarUsageSpacing: 48 });
+    await change(t.menuBarUsageInnerSpacing, 0, { menuBarUsageInnerSpacing: 0 });
+  } finally { unmount(); }
+});
+
+test("the player design and the merged island show only where they apply, and each saves only itself", async () => {
+  const t = texts.en;
+  const row = (view, label) => [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props);
+  for (const menuBar of [false, true]) for (const menuBarMusic of [false, true]) for (const aiUsage of [false, true])
+    for (const menuBarIsland of [false, true]) for (const menuBarUsageSeparate of [false, true])
+      for (const menuBarIslandStyle of [undefined, "notch", "bubble"]) {
+        const config = { menuBar, menuBarMusic, aiUsage, menuBarIsland, menuBarUsageSeparate, menuBarIslandStyle };
+        const state = JSON.stringify(config);
+        const view = fixture("island", config);
+        const player = menuBar && menuBarMusic && menuBarIsland;
+        const islandShown = menuBar && (menuBarMusic || aiUsage) && menuBarIsland;
+        assert.equal(Boolean(row(view, t.menuBarPlayerStyle)?.props.open), player, state);
+        assert.equal(Boolean(row(view, t.menuBarIslandMerged)?.props.open), islandShown && menuBarIslandStyle !== "bubble", state);
+      }
+  const view = fixture("island", { menuBarMusic: true, aiUsage: true });
+  const unmount = await view.mount();
+  try {
+    const control = (label) => [...elements(view.body())].find((node) =>
+      node.props.label === label && typeof node.props.onChange === "function");
+    assert.equal(control(t.menuBarPlayerStyle).props.value, "classic");
+    assert.deepEqual(control(t.menuBarPlayerStyle).props.options.map((option) => option.value), ["classic", "card"]);
+    assert.equal(control(t.menuBarIslandMerged).props.checked, false);
+    assert.equal(control(t.menuBarIslandAiNotices).props.checked, false);
+    for (const [label, value, patch] of [
+      [t.menuBarPlayerStyle, "card", { menuBarPlayerStyle: "card" }],
+      [t.menuBarIslandMerged, true, { menuBarIslandMerged: true }],
+      [t.menuBarIslandAiNotices, true, { menuBarIslandAiNotices: true }],
+    ]) {
+      view.change(label, value);
+      view.fire(32);
+      await settle();
+      assert.deepEqual(view.calls.at(-1), patch);
+    }
+  } finally { unmount(); }
+});
+
 test("music visualizer previews only the equalizer bars and follows the toggle", () => {
   for (const style of ["notch", "bubble"]) for (const enabled of [false, true]) {
-    const html = renderToStaticMarkup(fixture("menubar", {
+    const html = renderToStaticMarkup(fixture("island", {
       menuBar: true,
       menuBarMusic: true,
       menuBarIslandStyle: style,
@@ -1435,7 +1603,7 @@ test("display app scope is a Dock dropdown independent of mirror and workspace p
       assert.equal(selector().props.value, choice);
       assert.deepEqual(view.calls.at(-1), { dockApps: choice });
     }
-    for (const section of ["appearance", "windows", "menubar", "system"]) {
+    for (const section of ["appearance", "windows", "menubar", "island", "system"]) {
       assert.ok(![...elements(fixture(section).body())].some((node) => node.props.label === texts.en.dockApps));
     }
   } finally { cleanup(); }

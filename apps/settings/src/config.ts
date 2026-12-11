@@ -13,6 +13,12 @@ export type Language =
   | "ru"
   | "ko";
 export type IslandStyle = "notch" | "bubble";
+export type PlayerStyle = "classic" | "card";
+export type IslandPosition = "left" | "center" | "right";
+/** One capsule for every AI, or one each. */
+export type UsageGrouping = "together" | "capsules";
+/** How a quota's percentage is drawn. */
+export type UsageGauge = "classic" | "ring" | "border";
 export type GenieSpeed = "normal" | "fast" | "faster";
 /** Which apps open their window previews while hovered. */
 export type WindowPreviews = "always" | "multiple" | "never";
@@ -178,6 +184,33 @@ export interface Config {
   menuBarAllDisplays?: boolean;
   /** As on macOS, the bar of a display not in use dims. */
   menuBarDimInactive?: boolean;
+  /** An always visible bar takes the maximized window's colour. */
+  menuBarWindowTint?: boolean;
+  /** The shadow under the island in the middle of the bar. */
+  menuBarIslandShadow?: boolean;
+  /** Whether the island shows in the menu bar. */
+  menuBarIsland?: boolean;
+  /** Where the island sits; "auto" keeps each style's own place. */
+  menuBarIslandPosition?: IslandPosition | "auto";
+  /** The AI usage leaves the island for capsules of its own. */
+  menuBarUsageSeparate?: boolean;
+  /** Where the separate AI usage sits; "auto" is the right. */
+  menuBarUsagePosition?: IslandPosition | "auto";
+  menuBarUsageGrouping?: UsageGrouping;
+  /** "border" needs a capsule per AI; elsewhere it reads as "classic". */
+  menuBarUsageGauge?: UsageGauge;
+  /** The two AI spacings below apply; off, the bar keeps its own. */
+  menuBarUsageManualSpacing?: boolean;
+  /** Pixels between one AI and the next. */
+  menuBarUsageSpacing?: number;
+  /** Pixels between the circle (or the logo) and the percentage. */
+  menuBarUsageInnerSpacing?: number;
+  /** The player's popup; "classic" unless chosen. */
+  menuBarPlayerStyle?: PlayerStyle;
+  /** The notch grows as one piece with its panel; off by default. */
+  menuBarIslandMerged?: boolean;
+  /** Claude Code notices in the bar; off by default, installs its hooks. */
+  menuBarIslandAiNotices?: boolean;
   showIndicators: boolean;
   showRecents: boolean;
   /** A divider between pinned apps and running apps that are not pinned. */
@@ -205,6 +238,8 @@ export interface Config {
 export const ICON_SIZE = { min: 24, max: 96 } as const;
 export const DOCK_EDGE_GAP = { min: 0, max: 32 } as const;
 export const DOCK_WINDOW_GAP = { min: 0, max: 32 } as const;
+export const USAGE_SPACING = { min: 0, max: 48 } as const;
+export const USAGE_INNER_SPACING = { min: 0, max: 24 } as const;
 export const MAX_MAGNIFIED_SIZE = 160;
 
 export const loadConfig = () => invoke<Config>("get_config");

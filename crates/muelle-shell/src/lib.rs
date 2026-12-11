@@ -24,6 +24,7 @@ pub mod names;
 pub mod pins;
 pub mod power;
 pub mod recycle_bin;
+pub mod sample;
 pub mod screen;
 pub mod search_link;
 pub mod session;
