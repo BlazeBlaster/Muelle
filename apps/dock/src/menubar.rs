@@ -175,8 +175,8 @@ const PANEL_GAP: f32 = 5.0;
 const WINDOW_HEIGHT: f32 = 620.0;
 const PLAYER_CARD_HEIGHT: f32 = 84.0;
 const PLAYER_CARD_WIDTH: f32 = 430.0;
-const NOTICE_WIDTH: f32 = 430.0;
-const NOTICE_HEIGHT: f32 = 80.0;
+const NOTICE_WIDTH: f32 = 380.0;
+const NOTICE_HEIGHT: f32 = 46.0;
 /// Row the card adds to switch between players, when there are several.
 const PLAYER_SOURCE_HEIGHT: f32 = 28.0;
 const PANEL_RADIUS: f32 = 18.0;

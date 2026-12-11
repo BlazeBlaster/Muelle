@@ -32,10 +32,12 @@ copia la sección de la versión que se publica a la release de GitHub.
   and "Expand as one piece", off by default. With it, opening the panel grows the
   notch as one piece with the top row, each side shows its own content (player or
   AI usage) and the music takes the predominant colour of the cover art.
-- New option "Claude notices" in Settings → Island, off by default: the bar
-  shows when Claude Code finishes or asks for permission, with Allow, Cancel
-  and View. Turning it on adds Muelle's hooks to Claude Code's settings (a
-  backup is kept); turning it off removes them.
+- AI usage keeps showing the last reading when a quota query is rejected or
+  Muelle restarts, until that period resets or you sign out.
+- New option "Claude notices" in Settings → Island, off by default: while you
+  are in another application, the bar shows when Claude Code finishes or needs
+  your answer, with a button to open it. Turning it on adds Muelle's hooks to
+  Claude Code's settings (a backup is kept); turning it off removes them.
 
 ### Español
 
@@ -64,10 +66,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   ella, al abrir el panel la muesca crece como una sola pieza con la fila de
   arriba, cada lado muestra su propio contenido (reproductor o uso de IA) y la
   música toma el color predominante de la carátula.
+- El uso de IA sigue mostrando la última lectura si se rechaza una consulta o
+  si Muelle se reinicia, hasta que el período se renueve o cierres sesión.
 - Nueva opción «Avisos de Claude» en Ajustes → Isla, desactivada por defecto:
-  la barra muestra cuando Claude Code termina o pide permiso, con Permitir,
-  Cancelar y Ver. Al activarla, Muelle agrega sus avisos a la configuración de
-  Claude Code (guarda una copia); al apagarla los quita.
+  si estás en otra aplicación, la barra muestra cuando Claude Code termina o
+  necesita tu respuesta, con un botón para abrirlo. Al activarla agrega los
+  avisos de Muelle a la configuración de Claude Code (guarda una copia); al
+  apagarla los quita.
 
 ## [0.1.36]
 

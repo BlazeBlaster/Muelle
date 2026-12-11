@@ -1,14 +1,13 @@
 //! Claude Code notices. Claude Code runs `muelle --claude-hook`, which leaves
-//! small files for the menu bar and, for a permission request, waits there for
-//! the answer. Without an answer it prints nothing, and Claude Code asks in
-//! its own window as usual.
+//! small files for the menu bar. It never answers anything: permissions and
+//! questions are answered in Claude Code's own window.
 
 use std::{
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
-    io::{Read, Write},
+    io::Read,
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -21,8 +20,8 @@ use windows::{
             TH32CS_SNAPPROCESS,
         },
         UI::WindowsAndMessaging::{
-            EnumWindows, FindWindowW, GetWindowTextLengthW, GetWindowThreadProcessId,
-            IsWindowVisible, PostMessageW, WM_APP,
+            EnumWindows, FindWindowW, GetForegroundWindow, GetWindowTextLengthW,
+            GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_APP,
         },
     },
     core::{BOOL, PCWSTR},
@@ -35,11 +34,10 @@ pub const FLAG: &str = "--claude-hook";
 /// Used by the uninstaller: takes the hooks out of Claude Code's settings.
 pub const REMOVE_FLAG: &str = "--remove-claude-hooks";
 
-/// How long a permission request waits in the bar before it is left to Claude
-/// Code's own prompt.
-const ANSWER_WAIT: Duration = Duration::from_secs(60);
+/// How long a request for the user stays.
+const ASK_SHOWN: Duration = Duration::from_secs(10);
 /// How long a finished notice stays.
-const DONE_SHOWN: Duration = Duration::from_secs(10);
+const DONE_SHOWN: Duration = Duration::from_secs(4);
 const INPUT_LIMIT: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,42 +53,12 @@ pub struct Notice {
     pub session: String,
     pub kind: Kind,
     pub project: String,
-    pub detail: String,
-    /// `detail` is everything the permission would allow: only then can it be
-    /// granted from the bar, if it also fits on screen.
-    pub complete: bool,
     /// Tells apart the tool calls of a session.
     fingerprint: u64,
     /// The window Claude Code runs in, or zero.
     pub window: isize,
     created_ms: u64,
     expires_ms: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Answer {
-    Allow,
-    Deny,
-    /// Leave it to Claude Code's own prompt.
-    Pass,
-}
-
-impl Answer {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Allow => "allow",
-            Self::Deny => "deny",
-            Self::Pass => "pass",
-        }
-    }
-
-    fn parse(text: &str) -> Self {
-        match text {
-            "allow" => Self::Allow,
-            "deny" => Self::Deny,
-            _ => Self::Pass,
-        }
-    }
 }
 
 fn directory() -> Option<PathBuf> {
@@ -105,10 +73,6 @@ fn now_ms() -> u64 {
 
 fn ask_path(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("ask-{key}.json"))
-}
-
-fn reply_path(dir: &Path, key: &str) -> PathBuf {
-    dir.join(format!("reply-{key}.txt"))
 }
 
 /// Readers never see a half-written file.
@@ -140,8 +104,7 @@ fn remove(dir: &Path, key: &str) {
     let _ = std::fs::remove_file(ask_path(dir, key));
 }
 
-/// The notice the bar should show: the oldest request still waiting, else the
-/// newest of the rest. Expired ones are dropped.
+/// The notice the bar should show: the newest. Expired ones are dropped.
 pub fn pending() -> Option<Notice> {
     let dir = directory()?;
     pick(&dir, now_ms())
@@ -153,26 +116,28 @@ fn pick(dir: &Path, now: u64) -> Option<Notice> {
         .partition(|notice| notice.expires_ms <= now);
     for notice in expired {
         remove(dir, &notice.key);
-        let _ = std::fs::remove_file(reply_path(dir, &notice.key));
     }
-    live.iter()
-        .filter(|notice| notice.kind == Kind::Permission)
-        .min_by_key(|notice| notice.created_ms)
-        .or_else(|| live.iter().max_by_key(|notice| notice.created_ms))
-        .cloned()
+    live.into_iter().max_by_key(|notice| notice.created_ms)
 }
 
-/// Closes a notice; a waiting permission request gets `answer`.
-pub fn answer(notice: &Notice, answer: Answer) {
-    let Some(dir) = directory() else {
-        return;
-    };
-    if notice.kind == Kind::Permission
-        && let Err(error) = write_atomic(&reply_path(&dir, &notice.key), answer.name())
-    {
-        muelle_shell::log::line(&format!("respuesta a Claude Code: {error}"));
+/// Closes a notice.
+pub fn dismiss(notice: &Notice) {
+    if let Some(dir) = directory() {
+        remove(&dir, &notice.key);
     }
-    remove(&dir, &notice.key);
+}
+
+/// Whether the user is already in the application where Claude Code runs.
+pub fn in_front(notice: &Notice) -> bool {
+    let process = |window: HWND| {
+        let mut process = 0;
+        // SAFETY: A stale or null handle only leaves `process` at zero.
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        process
+    };
+    // SAFETY: Takes no arguments and only returns a handle.
+    let front = process(unsafe { GetForegroundWindow() });
+    notice.window != 0 && front != 0 && front == process(HWND(notice.window as *mut _))
 }
 
 // ---- The hook: a short-lived process started by Claude Code ----
@@ -194,9 +159,7 @@ pub fn hook_main() {
     if !enabled() {
         return;
     }
-    if let Some(output) = handle(&event) {
-        let _ = std::io::stdout().write_all(output.as_bytes());
-    }
+    handle(&event);
 }
 
 fn enabled() -> bool {
@@ -236,75 +199,29 @@ fn fingerprint(event: &Value) -> u64 {
     hasher.finish()
 }
 
-/// Characters that could make the line read as something other than it is.
-fn deceptive(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
-}
-
-/// What a permission request would allow, and whether that is all of it.
-fn describe(tool: &str, input: &Value) -> (String, bool) {
-    let key = match tool {
-        "Bash" | "PowerShell" => "command",
-        "Read" => "file_path",
-        "WebFetch" => "url",
-        "WebSearch" => "query",
-        _ => "",
-    };
-    let shown = input.get(key).and_then(Value::as_str);
-    // A command that leaves the sandbox is more than its text says.
-    let escapes = input
-        .get("dangerouslyDisableSandbox")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let (text, mut complete) = match shown {
-        Some(text) => (text.to_owned(), !escapes),
-        // Edits and other tools carry more than one line can show.
-        None => {
-            let target = input
-                .get("file_path")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            (format!("{tool} {target}").trim_end().to_owned(), false)
-        }
-    };
-    complete &= !text.chars().any(deceptive) && text.chars().count() <= 400;
-    let line: String = text
-        .chars()
-        .map(|c| if deceptive(c) { ' ' } else { c })
-        .take(400)
-        .collect();
-    (line, complete)
-}
-
-fn handle(event: &Value) -> Option<String> {
+fn handle(event: &Value) {
     let session = safe(field(event, "session_id"));
+    let Some(dir) = directory() else {
+        return;
+    };
     if session.is_empty() {
-        return None;
+        return;
     }
-    let dir = directory()?;
     let name = field(event, "hook_event_name");
-    let project = project(field(event, "cwd"));
     match name {
-        "PermissionRequest" => ask(&dir, event, session, project),
+        "PermissionRequest" => {
+            // Questions and plans also arrive as permission requests.
+            let kind = match field(event, "tool_name") {
+                "AskUserQuestion" | "ExitPlanMode" => Kind::Question,
+                _ => Kind::Permission,
+            };
+            let key = format!("{session}-{}", std::process::id());
+            show(&dir, event, key, session, kind, ASK_SHOWN);
+        }
         "Stop" => {
             clear(&dir, &session, |_| true);
-            let dock = dock_window()?;
-            let now = now_ms();
-            let notice = Notice {
-                key: format!("{session}-done"),
-                session,
-                kind: Kind::Done,
-                project,
-                detail: String::new(),
-                complete: false,
-                fingerprint: 0,
-                window: host_window(),
-                created_ms: now,
-                expires_ms: now + DONE_SHOWN.as_millis() as u64,
-            };
-            publish(&dir, &notice, dock);
-            None
+            let key = format!("{session}-done");
+            show(&dir, event, key, session, Kind::Done, DONE_SHOWN);
         }
         // The user answered in Claude Code's own window, or moved on.
         "PostToolUse" | "UserPromptSubmit" => {
@@ -315,9 +232,8 @@ fn handle(event: &Value) -> Option<String> {
             {
                 notify(dock);
             }
-            None
         }
-        _ => None,
+        _ => {}
     }
 }
 
@@ -333,79 +249,26 @@ fn clear(dir: &Path, session: &str, matches: impl Fn(&Notice) -> bool) -> bool {
     any
 }
 
-fn publish(dir: &Path, notice: &Notice, dock: HWND) {
-    if let Ok(text) = serde_json::to_string(notice)
+fn show(dir: &Path, event: &Value, key: String, session: String, kind: Kind, shown: Duration) {
+    let Some(dock) = dock_window() else {
+        return;
+    };
+    let now = now_ms();
+    let notice = Notice {
+        key,
+        session,
+        kind,
+        project: project(field(event, "cwd")),
+        fingerprint: fingerprint(event),
+        window: host_window(),
+        created_ms: now,
+        expires_ms: now + shown.as_millis() as u64,
+    };
+    if let Ok(text) = serde_json::to_string(&notice)
         && write_atomic(&ask_path(dir, &notice.key), &text).is_ok()
     {
         notify(dock);
     }
-}
-
-fn ask(dir: &Path, event: &Value, session: String, project: String) -> Option<String> {
-    let tool = field(event, "tool_name");
-    let empty = Value::Null;
-    let input = event.get("tool_input").unwrap_or(&empty);
-    // Questions and plans are answered in Claude Code, where they can be read.
-    let question = matches!(tool, "AskUserQuestion" | "ExitPlanMode");
-    let (detail, complete) = if question {
-        (String::new(), false)
-    } else {
-        describe(tool, input)
-    };
-    let dock = dock_window()?;
-    let now = now_ms();
-    let wait = if question { DONE_SHOWN } else { ANSWER_WAIT };
-    let key = format!("{session}-{}", std::process::id());
-    let notice = Notice {
-        key: key.clone(),
-        session,
-        kind: if question {
-            Kind::Question
-        } else {
-            Kind::Permission
-        },
-        project,
-        detail,
-        complete,
-        fingerprint: fingerprint(event),
-        window: host_window(),
-        created_ms: now,
-        expires_ms: now + wait.as_millis() as u64,
-    };
-    publish(dir, &notice, dock);
-    if question {
-        return None;
-    }
-    let reply = reply_path(dir, &key);
-    let deadline = Instant::now() + ANSWER_WAIT;
-    let answer = loop {
-        // The reply is written before the request is removed.
-        let gone = !ask_path(dir, &key).exists();
-        if let Ok(text) = std::fs::read_to_string(&reply) {
-            break Answer::parse(text.trim());
-        }
-        if gone || Instant::now() >= deadline || dock_window().is_none() {
-            break Answer::Pass;
-        }
-        std::thread::sleep(Duration::from_millis(120));
-    };
-    remove(dir, &key);
-    let _ = std::fs::remove_file(reply);
-    decision(answer)
-}
-
-fn decision(answer: Answer) -> Option<String> {
-    let decision = match answer {
-        Answer::Allow => json!({ "behavior": "allow" }),
-        Answer::Deny => json!({ "behavior": "deny", "message": "Rechazado desde Muelle." }),
-        Answer::Pass => return None,
-    };
-    Some(
-        json!({
-            "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision }
-        })
-        .to_string(),
-    )
 }
 
 fn dock_window() -> Option<HWND> {
@@ -495,13 +358,13 @@ fn host_window() -> isize {
 
 // ---- Claude Code's settings ----
 
-/// The hooks the notices need: event, whether Claude Code waits for it, and
-/// its time limit in seconds.
-const HOOKS: [(&str, bool, u64); 4] = [
-    ("PermissionRequest", true, 75),
-    ("Stop", false, 10),
-    ("PostToolUse", false, 10),
-    ("UserPromptSubmit", false, 10),
+/// The hooks the notices need: event and its time limit in seconds. Claude
+/// Code waits for none of them.
+const HOOKS: [(&str, u64); 4] = [
+    ("PermissionRequest", 10),
+    ("Stop", 10),
+    ("PostToolUse", 10),
+    ("UserPromptSubmit", 10),
 ];
 
 /// Adds or removes Muelle's hooks in `~/.claude/settings.json`, off the UI
@@ -614,16 +477,14 @@ fn edit(root: &mut Map<String, Value>, exe: Option<&str>) -> Result<(), String> 
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
         .ok_or("\"hooks\" no es un objeto")?;
-    for (event, waited, timeout) in HOOKS {
-        let mut hook = json!({
+    for (event, timeout) in HOOKS {
+        let hook = json!({
             "type": "command",
             "command": exe,
             "args": [FLAG],
             "timeout": timeout,
+            "async": true,
         });
-        if !waited {
-            hook["async"] = Value::Bool(true);
-        }
         events
             .entry(event)
             .or_insert_with(|| Value::Array(Vec::new()))
@@ -647,36 +508,13 @@ mod tests {
     }
 
     #[test]
-    fn only_a_whole_plain_command_can_be_allowed() {
-        let command = |text: &str| describe("Bash", &json!({ "command": text }));
-        assert_eq!(command("npm test"), ("npm test".into(), true));
-        assert!(!command("npm test\nrm -rf .").1);
-        assert!(!command("echo \u{202E}hidden").1);
-        assert!(!command(&"a".repeat(401)).1);
-        assert!(
-            !describe(
-                "Bash",
-                &json!({"command": "ls", "dangerouslyDisableSandbox": true})
-            )
-            .1
-        );
-        // An edit changes more than the line shows.
-        assert_eq!(
-            describe("Edit", &json!({"file_path": "a.rs", "new_string": "x"})),
-            ("Edit a.rs".into(), false)
-        );
-    }
-
-    #[test]
-    fn the_oldest_request_goes_first_and_expired_notices_are_dropped() -> Result<()> {
+    fn the_newest_notice_wins_and_expired_ones_are_dropped() -> Result<()> {
         let dir = temporary("claude-pick")?;
         let notice = |key: &str, kind, created_ms, expires_ms| Notice {
             key: key.into(),
             session: key.into(),
             kind,
             project: String::new(),
-            detail: String::new(),
-            complete: false,
             fingerprint: 0,
             window: 0,
             created_ms,
@@ -691,7 +529,7 @@ mod tests {
             let text = serde_json::to_string(&notice)?;
             write_atomic(&ask_path(&dir, &notice.key), &text)?;
         }
-        assert_eq!(pick(&dir, 60).context("sin aviso")?.key, "early");
+        assert_eq!(pick(&dir, 60).context("sin aviso")?.key, "done");
         assert!(!ask_path(&dir, "old").exists());
         assert_eq!(pick(&dir, 100), None);
         let _ = std::fs::remove_dir_all(dir);
@@ -726,16 +564,6 @@ mod tests {
         std::fs::write(&path, "not json")?;
         assert!(edit_file(&path, Some(&exe)).is_err());
         let _ = std::fs::remove_dir_all(dir);
-        Ok(())
-    }
-
-    #[test]
-    fn an_answer_becomes_claude_codes_decision() -> Result<()> {
-        assert_eq!(decision(Answer::Pass), None);
-        let allow: Value = serde_json::from_str(&decision(Answer::Allow).context("sin decisión")?)?;
-        assert_eq!(allow["hookSpecificOutput"]["decision"]["behavior"], "allow");
-        let deny: Value = serde_json::from_str(&decision(Answer::Deny).context("sin decisión")?)?;
-        assert_eq!(deny["hookSpecificOutput"]["decision"]["behavior"], "deny");
         Ok(())
     }
 }

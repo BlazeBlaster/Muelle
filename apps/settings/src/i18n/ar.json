@@ -124,7 +124,7 @@
   "menuBarIslandMerged": "التوسّع كقطعة واحدة",
   "menuBarIslandMergedHint": "تكبر الجزيرة مع لوحتها وتأخذ لون غلاف الألبوم.",
   "menuBarIslandAiNotices": "إشعارات Claude",
-  "menuBarIslandAiNoticesHint": "يعرض في الشريط عندما ينتهي Claude Code أو يطلب إذنًا، ويتيح الرد من هناك. عند تفعيله يضيف Muelle خطّافاته إلى إعدادات Claude Code (مع الاحتفاظ بنسخة احتياطية)، وعند إيقافه يزيلها.",
+  "menuBarIslandAiNoticesHint": "يعرض في الشريط عندما ينتهي Claude Code أو يحتاج إلى ردّك، فقط عندما تكون في تطبيق آخر، مع زر لفتحه. يؤدي التفعيل إلى إضافة خطافات Muelle إلى إعدادات Claude Code (مع الاحتفاظ بنسخة احتياطية)، ويؤدي الإيقاف إلى إزالتها.",
   "musicVisualizer": "مُؤثّر الموسيقى",
   "musicVisualizerHint": "يعرض 4 أشرطة متحركة على إيقاع الموسيقى.",
   "menuBarLocalMusic": "إظهار الموسيقى المحلية دائمًا",

@@ -124,7 +124,7 @@
   "menuBarIslandMerged": "Expandir en una sola pieza",
   "menuBarIslandMergedHint": "La isla crece con su panel y toma el color de la carátula.",
   "menuBarIslandAiNotices": "Avisos de Claude",
-  "menuBarIslandAiNoticesHint": "Muestra en la barra cuando Claude Code termina o pide permiso, y deja responder desde ahí. Al activarlo, Muelle agrega sus avisos a la configuración de Claude Code (guarda una copia); al apagarlo los quita.",
+  "menuBarIslandAiNoticesHint": "Avisa en la barra cuando Claude Code termina o necesita tu respuesta, solo si estás en otra aplicación, con un botón para abrirlo. Al activarlo agrega los avisos de Muelle a la configuración de Claude Code (se guarda una copia); al desactivarlo los quita.",
   "musicVisualizer": "Visualizador de música",
   "musicVisualizerHint": "Muestra 4 barras animadas al ritmo de la música.",
   "menuBarLocalMusic": "Mostrar siempre el reproductor",

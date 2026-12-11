@@ -124,7 +124,7 @@
   "menuBarIslandMerged": "Expand as one piece",
   "menuBarIslandMergedHint": "The island grows with its panel and takes the cover art’s colour.",
   "menuBarIslandAiNotices": "Claude notices",
-  "menuBarIslandAiNoticesHint": "Shows in the bar when Claude Code finishes or asks for permission, and lets you answer from there. Turning it on adds Muelle's hooks to Claude Code's settings (a backup is kept); turning it off removes them.",
+  "menuBarIslandAiNoticesHint": "Shows in the bar when Claude Code finishes or needs your answer, only while you are in another application, with a button to open it. Turning it on adds Muelle's hooks to Claude Code's settings (a backup is kept); turning it off removes them.",
   "musicVisualizer": "Music visualizer",
   "musicVisualizerHint": "Shows 4 animated bars moving to the music.",
   "menuBarLocalMusic": "Always show media island",
