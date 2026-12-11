@@ -134,11 +134,12 @@ impl Snapshot {
         &self.providers[provider as usize]
     }
 
-    /// OpenCode's process also serves Zen and unrelated providers. Only real
-    /// Go or Z.ai quota windows justify their indicator; a running process alone does not.
+    /// A running client alone does not justify an indicator: it appears once
+    /// there is a percentage to show, and leaves the island alone until then.
     pub fn visible_providers(&self, mut active: ActiveProviders) -> ActiveProviders {
-        active.0[Provider::OpenCode as usize] &= !self.get(Provider::OpenCode).windows.is_empty();
-        active.0[Provider::Zai as usize] &= !self.get(Provider::Zai).windows.is_empty();
+        for provider in Provider::ALL {
+            active.0[provider as usize] &= self.get(provider).main_window().is_some();
+        }
         active
     }
 }

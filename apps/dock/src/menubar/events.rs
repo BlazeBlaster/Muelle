@@ -230,6 +230,8 @@ impl MenuBar {
             .map(|hit| hit.action)
         {
             match action {
+                IslandAction::Notice(button) => return self.press_notice(gfx, button),
+                IslandAction::Toggle(_) if self.holds_notice() => return Ok(()),
                 IslandAction::Toggle(island) => {
                     self.panel = toggle_panel(self.panel, island);
                     if self.panel == Some(Island::Music)
@@ -561,6 +563,7 @@ impl MenuBar {
         }
         let appearance = appearance::menu_bar();
         let input = system::input_language();
+        let tint = self.window_color.filter(|_| self.widgets.window_tint);
         self.sync_input_timer(input.as_deref());
         let look = Look {
             tray: self
@@ -575,8 +578,9 @@ impl MenuBar {
             screen: monitor.screen,
             scale: monitor.scale,
             material: appearance.material,
-            light: appearance.light,
+            light: tint.map_or(appearance.light, muelle_shell::sample::is_light),
             glass: appearance.glass,
+            tint,
             app_name: self.app_name.clone(),
             dim_app: !self.mirrors.is_empty()
                 && self
@@ -594,6 +598,7 @@ impl MenuBar {
             usage_enabled: self.usage.is_some() && active_providers.any(),
             active_providers,
             panel: self.panel,
+            notice: self.notice.clone(),
             usage_refreshing: self.usage.as_ref().is_some_and(UsageMonitor::is_refreshing),
             track,
             library: self
@@ -784,6 +789,11 @@ impl MenuBar {
             look.usage_enabled,
             look.status.volume.is_some(),
         );
+        // The notice takes the popup's place while it is up.
+        if self.notice.is_some() && self.mirror.is_none() {
+            self.panel = Some(Island::Notice);
+        }
+        look.notice = self.notice.clone();
         look.panel = self.panel;
         if look.panel != Some(Island::Usage) {
             self.usage_scroll = 0.0;

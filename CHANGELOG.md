@@ -6,6 +6,78 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- The card player shows a row to switch between sources when more than one
+  app is playing.
+
+- New option "Match the window colour" in Settings → Appearance, off by default.
+  With the bar always visible and a window maximized on the primary display,
+  the bar takes exactly that window's colour, and its text turns dark or
+  light to stay readable.
+- New option "Island shadow" in Settings → Island, on by default: turn
+  it off to remove the shadow under the notch.
+- New "Island" section in Settings: the indicator style, island shadow,
+  expand on hover and music visualizer moved there from Menu bar.
+- The island can be hidden, and placed on the left, in the middle or on the
+  right of the bar, as a notch or a bubble.
+- AI usage can be separated from the island into its own capsules, on the left,
+  in the middle or on the right, together or one per AI. The percentage can be
+  drawn classic, as a circle or, with one capsule per AI, as a filling border.
+- The space between AIs and between the circle and the percentage can be set by
+  hand. Fixed the equalizer running past the island when AI usage is separate.
+- New options in Settings → Island: "Player design", classic or a compact card,
+  and "Expand as one piece", off by default. With it, opening the panel grows the
+  notch as one piece with the top row, each side shows its own content (player or
+  AI usage) and the music takes the predominant colour of the cover art.
+- AI usage keeps showing the last reading when a quota query is rejected or
+  Muelle restarts, until that period resets or you sign out.
+- An AI indicator only appears while it has a percentage to show; without one
+  the island stands alone.
+- New option "Claude notices" in Settings → Island, off by default: while you
+  are in another application, the bar shows when Claude Code finishes or needs
+  your answer, with a button to open it. Turning it on adds Muelle's hooks to
+  Claude Code's settings (a backup is kept); turning it off removes them.
+
+### Español
+
+- La tarjeta del reproductor muestra una fila para cambiar de fuente cuando
+  hay más de una aplicación reproduciendo.
+
+- Nueva opción «Teñir con el color de la ventana» en Ajustes → Apariencia,
+  desactivada por defecto. Con la barra siempre visible y una ventana
+  maximizada en la pantalla principal, la barra toma exactamente su color,
+  y sus letras se vuelven oscuras o claras para que se lean.
+- Nueva opción «Sombra de la isla» en Ajustes → Isla, activada por defecto:
+  apágala para quitar la sombra bajo el notch.
+- Nuevo apartado «Isla» en Ajustes: el estilo del indicador, la sombra de la
+  isla, expandir al pasar el cursor y el visualizador de música pasan allí
+  desde Barra superior.
+- La isla se puede ocultar y poner a la izquierda, al centro o a la derecha de
+  la barra, como muesca o como burbuja.
+- El uso de IA se puede separar de la isla en sus propias cápsulas, a la
+  izquierda, al centro o a la derecha, todas juntas o una por IA. El porcentaje
+  se puede ver clásico, en círculo o, con una cápsula por IA, como un borde que
+  se va llenando.
+- El espacio entre IAs y entre el círculo y el porcentaje se puede ajustar a
+  mano. Corregido el ecualizador que se salía de la isla al separar la IA.
+- Nuevas opciones en Ajustes → Isla: «Diseño del reproductor», clásico o una
+  tarjeta compacta, y «Expandir en una sola pieza», desactivada por defecto. Con
+  ella, al abrir el panel la muesca crece como una sola pieza con la fila de
+  arriba, cada lado muestra su propio contenido (reproductor o uso de IA) y la
+  música toma el color predominante de la carátula.
+- El uso de IA sigue mostrando la última lectura si se rechaza una consulta o
+  si Muelle se reinicia, hasta que el período se renueve o cierres sesión.
+- Cada indicador de IA aparece solo cuando tiene un porcentaje que mostrar;
+  sin él, la isla queda sola.
+- Nueva opción «Avisos de Claude» en Ajustes → Isla, desactivada por defecto:
+  si estás en otra aplicación, la barra muestra cuando Claude Code termina o
+  necesita tu respuesta, con un botón para abrirlo. Al activarla agrega los
+  avisos de Muelle a la configuración de Claude Code (guarda una copia); al
+  apagarla los quita.
+
 ## [0.1.36]
 
 ### English

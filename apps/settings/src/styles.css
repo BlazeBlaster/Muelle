@@ -718,6 +718,9 @@ input:focus-visible {
 .preview-speed { width: 100%; max-width: 120px; height: 48px; color: var(--text-dim); }
 
 .card-note { margin: 0; padding: 0 14px 14px; }
+.card-note:first-child { padding-top: 14px; }
+/* In a card made only of dependent rows, the first one showing has no divider. */
+.card:has(> .row-sub:first-child) > .row-sub[data-open="true"]:not(.row-sub[data-open="true"] ~ .row-sub) .row::before { display: none; }
 
 /* Themes: the same tints, blur and rims the dock draws (scene.rs), at preview size. */
 .preview-theme { height: 92px; }
@@ -1008,6 +1011,32 @@ input:focus-visible {
 .preview-screen-island[data-style="bubble"] .mini-bar { height: 20px; }
 .preview-screen-island .island-window { left: 24%; top: 36%; width: 52%; height: 50%; opacity: .8; }
 .preview-screen-island .preview-album { width: 12px; height: 12px; }
+
+/* One AI's capsule, in a taller bar, for each design of its percentage. */
+.preview-gauge { height: 56px; }
+.preview-gauge .mini-bar { height: 25px; }
+.gauge-capsule { position: absolute; top: 3px; left: 50%; justify-content: center; width: 52px; height: 19px; padding: 0; border-radius: 10px; transform: translateX(-50%); }
+.gauge-capsule .bar-ring { width: 11px; height: 11px; }
+.gauge-rim { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ffffff38; stroke-width: 2; }
+.gauge-rim rect + rect { stroke: #d97757; stroke-linecap: round; }
+
+/* The player's popup, classic or as a card. */
+.preview-player { height: 84px; }
+.player-panel { position: absolute; display: grid; align-items: center; color: #fff; }
+.player-panel[data-style="classic"] { inset: 5px 18%; grid-template: "art song" "controls controls" "progress progress" / 18px 1fr; gap: 4px 6px; align-content: center; padding: 0 8px; border: 1px solid #ffffff24; border-radius: 8px; background: #1c1e23e8; }
+.player-panel[data-style="card"] { inset: 18px 6px; grid-template: "art song controls" "art progress controls" / 30px minmax(0, 1fr) auto; align-content: center; gap: 5px 7px; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 14px; background: #0d1b34ee; }
+.player-art { grid-area: art; width: 18px; height: 18px; border-radius: 3px; background: linear-gradient(145deg, #d58761, #80649a); }
+.player-panel[data-style="card"] .player-art { width: 30px; height: 30px; border-radius: 50%; }
+.player-song { grid-area: song; display: grid; gap: 3px; }
+.player-song i { width: 70%; height: 3px; border-radius: 2px; background: currentColor; }
+.player-song i + i { width: 45%; opacity: .55; }
+.player-controls { grid-area: controls; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.player-controls svg { width: 8px; height: 8px; fill: currentColor; }
+.player-play { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #ffffff24; }
+.player-panel[data-style="card"] .player-play { width: 19px; height: 19px; background: #2563eb; }
+.player-progress { grid-area: progress; height: 3px; border-radius: 2px; background: #ffffff38; }
+.player-progress i { display: block; width: 40%; height: 100%; border-radius: inherit; background: currentColor; }
+.player-panel[data-style="card"] .player-progress i { background: #7dd3fc; }
 
 /* Only the island's equalizer, at the proportions the dock draws it
    (island.rs: 2px bars, 2px gaps, 12px tall), enlarged. Dim while off. */

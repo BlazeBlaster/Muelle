@@ -167,6 +167,32 @@ pub struct Config {
     /// With the bar on every display, the bars of the displays other than
     /// the one of the focused window dim, as on macOS. Off by default.
     pub menu_bar_dim_inactive: bool,
+    /// An always visible bar takes the colour of the maximized window under
+    /// it, keeping the blur. Off by default.
+    pub menu_bar_window_tint: bool,
+    /// The shadow under the island in the middle of the bar. On by default.
+    pub menu_bar_island_shadow: bool,
+    /// The island with music and AI usage in the menu bar. On by default.
+    pub menu_bar_island: bool,
+    /// Where the island sits along the bar.
+    pub menu_bar_island_position: IslandPosition,
+    /// AI usage in capsules of its own, apart from the island. Off by default.
+    pub menu_bar_usage_separate: bool,
+    pub menu_bar_usage_position: IslandPosition,
+    pub menu_bar_usage_grouping: UsageGrouping,
+    pub menu_bar_usage_gauge: UsageGauge,
+    /// Whether the two spaces below replace the automatic AI usage layout.
+    pub menu_bar_usage_manual_spacing: bool,
+    /// Space between one AI and the next, in logical pixels.
+    pub menu_bar_usage_spacing: u8,
+    /// Space between a plan's percentage and its ring or logo.
+    pub menu_bar_usage_inner_spacing: u8,
+    pub menu_bar_player_style: PlayerStyle,
+    /// The notch grows into its popup, as one piece.
+    pub menu_bar_island_merged: bool,
+    /// Claude Code notices (finished, permission request) in the menu bar;
+    /// installs hooks in Claude Code's settings.
+    pub menu_bar_island_ai_notices: bool,
     /// Opt-in peripheral monitoring. Off means no accessory reader or queries.
     pub accessory_battery: bool,
     /// Weather card; enabled by default.
@@ -382,6 +408,53 @@ impl GenieSpeed {
             Self::Faster => 0.25,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayerStyle {
+    /// A compact card: round artwork, progress and controls in one row.
+    Card,
+    #[default]
+    #[serde(other)]
+    Classic,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UsageGrouping {
+    /// One capsule for each AI.
+    Capsules,
+    /// One capsule for all of them.
+    #[default]
+    #[serde(other)]
+    Together,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UsageGauge {
+    /// The percentage with its ring, without the logo.
+    Ring,
+    /// An outline around each AI's capsule that fills with its usage.
+    Border,
+    /// Logo and percentage, with a ring where there is room.
+    #[default]
+    #[serde(other)]
+    Classic,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IslandPosition {
+    Left,
+    Center,
+    Right,
+    /// Where the style has always put it: the notch in the middle, the
+    /// bubble by the status icons.
+    #[default]
+    #[serde(other)]
+    Auto,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -719,6 +792,20 @@ impl Default for Config {
             menu_bar_system_monitor: false,
             menu_bar_all_displays: true,
             menu_bar_dim_inactive: false,
+            menu_bar_window_tint: false,
+            menu_bar_island_shadow: true,
+            menu_bar_island: true,
+            menu_bar_island_position: IslandPosition::Auto,
+            menu_bar_usage_separate: false,
+            menu_bar_usage_position: IslandPosition::Auto,
+            menu_bar_usage_grouping: UsageGrouping::Together,
+            menu_bar_usage_gauge: UsageGauge::Classic,
+            menu_bar_usage_manual_spacing: false,
+            menu_bar_usage_spacing: 16,
+            menu_bar_usage_inner_spacing: 6,
+            menu_bar_player_style: PlayerStyle::Classic,
+            menu_bar_island_merged: false,
+            menu_bar_island_ai_notices: false,
             menu_bar_clock_target: None,
             menu_bar_circle: true,
             menu_bar_circle_menu: true,

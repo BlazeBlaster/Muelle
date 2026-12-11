@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { Appearance, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, WindowPreviews } from "./config";
+import type { Appearance, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, PlayerStyle, UsageGauge, WindowPreviews } from "./config";
 export { MascotPreview } from "./MascotPreview";
 import claudeLogo from "./assets/usage/claude.svg";
 import codexLogo from "./assets/usage/codex.svg";
@@ -122,6 +122,51 @@ export function IslandPreview({ style, wallpaper }: { style: IslandStyle; wallpa
   </span>;
 }
 
+/** The player's popup in each design: the classic panel stacks cover, controls
+ * and progress; the card puts them all in one row. */
+export function PlayerStylePreview({ style, wallpaper }: { style: PlayerStyle; wallpaper: string | null }) {
+  return <span className="preview-screen preview-player">
+    {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
+    <span className="player-panel" data-style={style}>
+      <span className="player-art" />
+      <span className="player-song"><i /><i /></span>
+      <span className="player-controls">
+        <svg viewBox="0 0 12 12"><path d="M2 2h1.5v8H2zM10 2v8L4 6z" /></svg>
+        <span className="player-play"><svg viewBox="0 0 12 12"><path d="M3 2h2v8H3zM7 2h2v8H7z" /></svg></span>
+        <svg viewBox="0 0 12 12"><path d="M8.500 2H10v8H8.500zM2 2l6 4-6 4z" /></svg>
+      </span>
+      <span className="player-progress"><i /></span>
+    </span>
+  </span>;
+}
+
+/** A quota's circle, filled as far as it is used. */
+function UsageRing({ used, color }: { used: number; color: string }) {
+  return <svg className="bar-ring" viewBox="0 0 20 20">
+    <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity=".22" strokeWidth="2.6" />
+    <circle cx="10" cy="10" r="7.5" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round"
+      strokeDasharray={`${(used / 100) * 47.1} 47.1`} transform="rotate(-90 10 10)" />
+  </svg>;
+}
+
+/** One AI's capsule in the bar with each design of its percentage: the logo
+ * beside it, only the number and its circle, or the capsule's rim filling. */
+export function UsageGaugePreview({ gauge, wallpaper }: { gauge: UsageGauge; wallpaper: string | null }) {
+  return <span className="preview-screen preview-gauge">
+    {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
+    <MiniBar />
+    <span className="island-bubble gauge-capsule" data-gauge={gauge}>
+      {gauge === "border" ? <svg className="gauge-rim" viewBox="0 0 52 19">
+        <rect x="1" y="1" width="50" height="17" rx="8.5" />
+        <rect x="1" y="1" width="50" height="17" rx="8.5" pathLength="100" strokeDasharray="40 100" />
+      </svg> : null}
+      {gauge === "ring" ? null : <img src={claudeLogo} alt="" />}
+      <b>40%</b>
+      {gauge === "ring" ? <UsageRing used={40} color="#d97757" /> : null}
+    </span>
+  </span>;
+}
+
 /** Only the island's equalizer: the bars the option adds, nothing else. */
 export function MusicVisualizerPreview({ on }: { on: boolean }) {
   return <span className="preview-visualizer" data-on={on ? "" : undefined}>
@@ -190,14 +235,9 @@ export function MusicTilePreview() {
 
 /** Two providers' limits with their own logos and rings, as the island shows them. */
 export function UsageTilePreview() {
-  const ring = (used: number, color: string) => <svg className="bar-ring" viewBox="0 0 20 20">
-    <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity=".22" strokeWidth="2.6" />
-    <circle cx="10" cy="10" r="7.5" fill="none" stroke={color} strokeWidth="2.6" strokeLinecap="round"
-      strokeDasharray={`${(used / 100) * 47.1} 47.1`} transform="rotate(-90 10 10)" />
-  </svg>;
   return <BarStrip>
-    <span className="bar-item"><img className="bar-logo" src={claudeLogo} alt="" /><b>40%</b>{ring(40, "#d97757")}</span>
-    <span className="bar-item"><img className="bar-logo" src={codexLogo} alt="" /><b>57%</b>{ring(57, "#7fb2ff")}</span>
+    <span className="bar-item"><img className="bar-logo" src={claudeLogo} alt="" /><b>40%</b><UsageRing used={40} color="#d97757" /></span>
+    <span className="bar-item"><img className="bar-logo" src={codexLogo} alt="" /><b>57%</b><UsageRing used={57} color="#7fb2ff" /></span>
   </BarStrip>;
 }
 

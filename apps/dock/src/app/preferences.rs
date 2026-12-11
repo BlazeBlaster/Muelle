@@ -368,6 +368,12 @@ impl App {
     /// shows it again when it no longer does.
     /// Creates or removes the menu bar to match the settings.
     pub(super) fn apply_menu_bar_setting(&mut self) {
+        // Never from tests: it writes the real settings of Claude Code.
+        if !cfg!(test) {
+            crate::claude::sync_settings(
+                self.config.menu_bar && self.config.menu_bar_island_ai_notices,
+            );
+        }
         let widgets = MenuBarWidgets {
             island_style: self.config.menu_bar_island_style,
             island_hover_expand: self.config.menu_bar_island_hover_expand,
@@ -377,6 +383,21 @@ impl App {
             circle: self.config.menu_bar_circle,
             circle_menu: self.config.menu_bar_circle_menu,
             icon: self.config.menu_bar_icon,
+            window_tint: self.config.menu_bar_window_tint,
+            island_shadow: self.config.menu_bar_island_shadow,
+            island: self.config.menu_bar_island,
+            island_position: self.config.menu_bar_island_position,
+            usage_separate: self.config.menu_bar_usage_separate,
+            usage_position: self.config.menu_bar_usage_position,
+            usage_grouping: self.config.menu_bar_usage_grouping,
+            usage_gauge: self.config.menu_bar_usage_gauge,
+            player_style: self.config.menu_bar_player_style,
+            claude_notices: self.config.menu_bar_island_ai_notices,
+            island_merged: self.config.menu_bar_island_merged,
+            usage_spacing: self.config.menu_bar_usage_manual_spacing.then_some((
+                self.config.menu_bar_usage_spacing.min(48),
+                self.config.menu_bar_usage_inner_spacing.min(24),
+            )),
         };
         if !self.config.menu_bar {
             self.menubar = None;
