@@ -48,6 +48,9 @@ const SWITCH_KNOB: f32 = 14.0;
 
 const BACK: char = '\u{E72B}';
 const LOCK: char = '\u{E72E}';
+const INFO: char = '\u{E946}';
+/// How large the lock is on the Wi-Fi icon, as Windows' list draws it.
+const LOCK_SCALE: f32 = 0.6;
 const REFRESH: char = '\u{E72C}';
 
 /// The switch's colour when on.
@@ -455,15 +458,28 @@ impl MenuBar {
         let text = strings::text();
         let row = px(NETWORK_ROW);
         if network.connected {
+            let block = px(network_height(network)) - px(2.0);
             add_rounded_box(
                 c,
                 layers,
                 px(6.0),
                 y,
                 geometry.width - px(12.0),
-                px(network_height(network)) - px(2.0),
+                block,
                 px(8.0),
                 geometry.control_fill(),
+                None,
+            )?;
+            // The accent bar Windows' list marks the connected network with.
+            add_rounded_box(
+                c,
+                layers,
+                px(6.0),
+                y + px(10.0),
+                px(3.0),
+                block - px(20.0),
+                px(1.5),
+                accent(),
                 None,
             )?;
         }
@@ -477,9 +493,23 @@ impl MenuBar {
             icon.width,
             icon.height,
         )?;
+        if network.secured {
+            // Over the icon's lower right corner.
+            let lock = gfx.glyph_brush(&[(LOCK, 1.0)], geometry.scale, ink)?;
+            let (width, height) = (lock.width * LOCK_SCALE, lock.height * LOCK_SCALE);
+            add_visual(
+                c,
+                layers,
+                &lock.brush.cast()?,
+                px(INSET) + icon.width - width * 0.55,
+                y + (row + icon.height) / 2.0 - height * 0.85,
+                width,
+                height,
+            )?;
+        }
         let left = px(INSET) + icon.width + px(10.0);
-        let lock_room = if network.secured { px(26.0) } else { 0.0 };
-        let width = geometry.width - left - px(INSET) - lock_room;
+        let info_room = if network.connected { px(28.0) } else { 0.0 };
+        let width = geometry.width - left - px(INSET) - info_room;
         let name = gfx.text_brush_fitted(&network.ssid, geometry.scale, 12.5, false, ink, width)?;
         let state = if connecting {
             Some(text.wifi_connecting)
@@ -516,19 +546,6 @@ impl MenuBar {
             )?
             .SetOpacity(0.6)?;
         }
-        if network.secured {
-            let lock = gfx.glyph_brush(&[(LOCK, 1.0)], geometry.scale, ink)?;
-            add_visual(
-                c,
-                layers,
-                &lock.brush.cast()?,
-                geometry.width - px(INSET) - lock.width,
-                y + (row - lock.height) / 2.0,
-                lock.width,
-                lock.height,
-            )?
-            .SetOpacity(0.5)?;
-        }
         if !network.connected {
             self.island_hits.push(geometry.hit(
                 px(6.0),
@@ -539,6 +556,26 @@ impl MenuBar {
             ));
             return Ok(());
         }
+        // Its details, in Windows' Wi-Fi settings.
+        let info = gfx.glyph_brush(&[(INFO, 1.0)], geometry.scale, ink)?;
+        let info_left = geometry.width - px(INSET) - info.width;
+        add_visual(
+            c,
+            layers,
+            &info.brush.cast()?,
+            info_left,
+            y + (row - info.height) / 2.0,
+            info.width,
+            info.height,
+        )?
+        .SetOpacity(0.75)?;
+        self.island_hits.push(geometry.hit(
+            info_left - px(6.0),
+            y,
+            info.width + px(12.0),
+            row,
+            IslandAction::WifiSettings,
+        ));
         // Disconnect, at the right under the name.
         let label = gfx.text_brush_fitted(
             text.wifi_disconnect,
@@ -548,7 +585,7 @@ impl MenuBar {
             ink,
             geometry.width - px(4.0 * INSET),
         )?;
-        let button_width = label.width + px(28.0);
+        let button_width = (label.width + px(28.0)).max((geometry.width * 0.45).round());
         let button_height = px(24.0);
         let x = geometry.width - px(INSET) - button_width;
         let button_y = y + row + (px(DISCONNECT_ROW) - px(2.0) - button_height) / 2.0;
