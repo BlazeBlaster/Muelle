@@ -385,6 +385,27 @@ impl MenuBar {
         self.bounds
     }
 
+    /// Window handle of the bar covering `screen`, if currently visible.
+    #[must_use]
+    pub fn window_on(&self, screen: RECT) -> Option<HWND> {
+        let cx = (self.bounds.left + self.bounds.right) / 2;
+        let cy = (self.bounds.top + self.bounds.bottom) / 2;
+        if self.visible
+            && self.bounds.right > self.bounds.left
+            && self.bounds.bottom > self.bounds.top
+            && cx >= screen.left
+            && cx < screen.right
+            && cy >= screen.top
+            && cy < screen.bottom
+        {
+            return Some(self.hwnd);
+        }
+        self.mirrors.iter().find_map(|bar| {
+            (bar.visible && bar.mirror.as_ref().is_some_and(|m| m.display == screen))
+                .then_some(bar.hwnd)
+        })
+    }
+
     /// The other displays that show a copy of the bar: copies for displays
     /// no longer listed go, new ones are made and drawn at once.
     pub fn set_displays(&mut self, gfx: &Gfx, displays: &[RECT]) -> Result<()> {
