@@ -14,6 +14,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   dock, menu bar, popups and search window, using Windows' host backdrop
   composition when transparency effects are on and falling back cleanly to
   solid panels when off or under Battery Saver.
+- Fixed Genie effect capture on HDR and Automatic Color Management (ACM)
+  displays by capturing via DXGI Desktop Duplication with per-monitor SDR white
+  level tone mapping and falling back to GDI when unavailable.
 
 ### Español
 
@@ -22,6 +25,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   usando la composición de fondo del sistema cuando los efectos de
   transparencia están activos y volviendo a paneles sólidos cuando se
   desactivan o con el ahorro de batería.
+- Se corrigió la captura del efecto Genie en pantallas con HDR y Administración
+  automática del color (ACM) usando DXGI Desktop Duplication con mapeo del
+  nivel blanco SDR por monitor y respaldo a GDI cuando no está disponible.
 
 ## [0.1.35]
 

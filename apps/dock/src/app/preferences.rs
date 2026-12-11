@@ -207,6 +207,7 @@ impl App {
         if !config.genie {
             self.restore_transitions();
             self.snapshots.clear();
+            muelle_shell::screen::release_capture_cache();
         }
         let hiding_changed = config.auto_hide != self.config.auto_hide
             || config.smart_hide != self.config.smart_hide;
