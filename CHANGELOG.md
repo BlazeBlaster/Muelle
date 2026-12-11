@@ -10,6 +10,15 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- The menu bar's network icon opens a menu under it, as the Wi-Fi menu does
+  on macOS: the network you are connected through and whether it reaches the
+  internet, then *Other Networks…* and *Network Settings…*. *Other
+  Networks…* shows the Wi-Fi networks in the same menu, in the order of
+  Windows' own list: a switch to turn Wi-Fi on or off, the connected network
+  with *Disconnect*, the networks in range, and Windows' Wi-Fi settings.
+  Clicking a saved or open network joins it; a new secured network opens
+  Windows' list to ask for its password. The icon used to open Windows' list
+  at the bottom of the screen.
 - The card player shows a row to switch between sources when more than one
   app is playing.
 
@@ -43,6 +52,15 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- El icono de red de la barra superior abre un menú bajo él, como el menú
+  Wi-Fi de macOS: la red por la que estás conectado y si llega a internet, y
+  después *Otras redes…* y *Configuración de red…*. *Otras redes…* muestra
+  las redes Wi-Fi en el mismo menú, en el orden de la lista de Windows: un
+  interruptor para activar o desactivar el Wi-Fi, la red conectada con
+  *Desconectar*, las redes al alcance y la configuración Wi-Fi de Windows.
+  Al pulsar una red guardada o abierta se conecta; una red protegida nueva
+  abre la lista de Windows para pedir su contraseña. Antes el icono abría la
+  lista de Windows al pie de la pantalla.
 - La tarjeta del reproductor muestra una fila para cambiar de fuente cuando
   hay más de una aplicación reproduciendo.
 

@@ -244,6 +244,7 @@ impl MenuBar {
             picture: None,
             icon_center: None,
             network_name: None,
+            network_list: false,
             _network: primary
                 .then(|| NetworkWatch::new(hwnd.0 as isize, STATUS_CHANGED))
                 .flatten(),
@@ -850,6 +851,7 @@ impl MenuBar {
     /// The network menu under the network icon.
     pub(super) fn open_network_panel(&mut self, gfx: &Gfx) -> Result<()> {
         self.network_name = muelle_shell::status::network_name();
+        self.network_list = false;
         self.open_icon_panel(gfx, Island::Network)
     }
 

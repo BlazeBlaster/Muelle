@@ -389,6 +389,13 @@ pub fn menu_bar_media_changed() {
     });
 }
 
+pub fn menu_bar_wifi_changed() {
+    with_app("Wi-Fi", |app| match &mut app.menubar {
+        Some(bar) => bar.wifi_changed(&app.gfx),
+        None => Ok(()),
+    });
+}
+
 pub fn menu_bar_music_levels_changed() {
     with_app("music levels", |app| match &mut app.menubar {
         Some(bar) => bar.music_levels_changed(),

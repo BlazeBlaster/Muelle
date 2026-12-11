@@ -546,7 +546,7 @@ impl MenuBar {
                 },
             )?;
             if network {
-                self.draw_network_panel(gfx, &content, geometry)?;
+                self.draw_network_panel(gfx, &content, geometry, look)?;
             } else {
                 self.draw_volume_capsule(gfx, &content, geometry)?;
             }

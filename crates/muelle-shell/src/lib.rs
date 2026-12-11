@@ -35,3 +35,4 @@ pub mod taskbar;
 pub mod tracker;
 pub mod updates;
 pub mod watch;
+pub mod wifi;

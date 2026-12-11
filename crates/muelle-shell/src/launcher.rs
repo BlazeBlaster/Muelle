@@ -379,6 +379,17 @@ pub fn open_network_settings() {
     let _ = open("ms-settings:network");
 }
 
+/// Windows' Wi-Fi settings.
+pub fn open_wifi_settings() {
+    let _ = open("ms-settings:network-wifi");
+}
+
+/// Windows' location settings, where desktop apps are let list Wi-Fi
+/// networks.
+pub fn open_location_settings() {
+    let _ = open("ms-settings:privacy-location");
+}
+
 /// Shows the desktop, or brings the windows back: what the taskbar's corner
 /// button does (Win+D).
 pub fn show_desktop() {

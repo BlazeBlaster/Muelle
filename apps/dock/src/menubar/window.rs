@@ -26,7 +26,7 @@ use super::{
     NOTICE_TIMER, PANEL_CLOSE_DONE, PANEL_CLOSE_TIMER, POINTER_TIMER, PROGRESS_TIMER,
     REGISTRY_CHANGED, SPI_SETWORKAREA, STATUS_CHANGED, TICK, TICK_PENDING, TRACK_GAP_TIMER,
     TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED, VOLUME_CAPTURE_LOST, VOLUME_TIMER,
-    WM_MOUSELEAVE, WM_POWERBROADCAST,
+    WIFI_CHANGED, WM_MOUSELEAVE, WM_POWERBROADCAST,
 };
 
 /// Where a bar's window takes the pointer and where its popup's hook sees a
@@ -274,6 +274,7 @@ pub(super) unsafe extern "system" fn bar_proc(
                 }
             }
         }
+        WIFI_CHANGED => app::menu_bar_wifi_changed(),
         MUSIC_LEVELS_CHANGED => {
             app::menu_bar_music_levels_changed();
         }

@@ -6,7 +6,7 @@ use muelle_config::Language;
 use muelle_shell::{
     launcher,
     status::{self, AudioWatch, Network, Volume},
-    system,
+    system, wifi,
 };
 use std::time::{Duration, Instant};
 use windows::Win32::{
@@ -30,7 +30,7 @@ use crate::{
 use super::{
     Action, CLOCK_TIMER, HEIGHT, INPUT_EVERY_MS, INPUT_TIMER, Island, IslandAction, Look,
     MONITOR_EVERY_MS, MONITOR_FIRST_MS, MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE,
-    Status, TRACK_GAP, TRACK_GAP_TIMER, accessory_readings,
+    Status, TRACK_GAP, TRACK_GAP_TIMER, WIFI_CHANGED, accessory_readings,
     controls::same_volume_indicator,
     island::{available_panel, toggle_panel, usage_moment},
 };
@@ -138,6 +138,17 @@ impl MenuBar {
         };
         look.status.volume = volume;
         self.apply_look(gfx, look)
+    }
+
+    /// What the Wi-Fi list shows changed: redraws the bars showing it.
+    pub fn wifi_changed(&mut self, gfx: &Gfx) -> Result<()> {
+        if self.network_list {
+            self.refresh(gfx)?;
+        }
+        for mirror in &mut self.mirrors {
+            mirror.wifi_changed(gfx)?;
+        }
+        Ok(())
     }
 
     pub fn bluetooth_changed(&mut self, gfx: &Gfx) -> Result<()> {
@@ -292,12 +303,42 @@ impl MenuBar {
                     }
                     return self.audio_changed(gfx);
                 }
-                IslandAction::NetworkList | IslandAction::NetworkSettings => {
-                    self.dismiss_island(gfx)?;
-                    if matches!(action, IslandAction::NetworkList) {
+                IslandAction::NetworkList => {
+                    self.network_list = true;
+                    wifi::refresh(self.hwnd.0 as isize, WIFI_CHANGED);
+                }
+                IslandAction::NetworkBack => self.network_list = false,
+                IslandAction::WifiPower => {
+                    wifi::set_power(wifi::snapshot().power != wifi::Power::On);
+                }
+                IslandAction::WifiRefresh => {
+                    wifi::refresh(self.hwnd.0 as isize, WIFI_CHANGED);
+                }
+                IslandAction::WifiDisconnect => wifi::disconnect(),
+                IslandAction::WifiConnect(index) => {
+                    let network = self
+                        .look
+                        .as_ref()
+                        .and_then(|look| look.wifi.as_ref())
+                        .and_then(|wifi| wifi.networks.get(index).cloned());
+                    // A new secured network needs its password, which only
+                    // Windows' own list takes.
+                    if let Some(network) = network
+                        && !wifi::connect(&network)
+                    {
+                        self.dismiss_island(gfx)?;
                         launcher::open_network_list();
-                    } else {
-                        launcher::open_network_settings();
+                        return Ok(());
+                    }
+                }
+                IslandAction::NetworkSettings
+                | IslandAction::WifiSettings
+                | IslandAction::LocationSettings => {
+                    self.dismiss_island(gfx)?;
+                    match action {
+                        IslandAction::WifiSettings => launcher::open_wifi_settings(),
+                        IslandAction::LocationSettings => launcher::open_location_settings(),
+                        _ => launcher::open_network_settings(),
                     }
                     return Ok(());
                 }
@@ -625,6 +666,7 @@ impl MenuBar {
             library_selected: self.library_selected,
             held: self.held,
             picture: self.picture.as_ref().map(|(file, _)| file.clone()),
+            wifi: None,
         };
         self.apply_look(gfx, look)
     }
@@ -809,6 +851,10 @@ impl MenuBar {
         }
         look.notice = self.notice.clone();
         look.panel = self.panel;
+        if self.panel != Some(Island::Network) {
+            self.network_list = false;
+        }
+        look.wifi = self.network_list.then(muelle_shell::wifi::snapshot);
         if look.panel != Some(Island::Usage) {
             self.usage_scroll = 0.0;
         }
