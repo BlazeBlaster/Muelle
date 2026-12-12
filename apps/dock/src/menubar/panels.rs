@@ -10,7 +10,7 @@ use windows::{
 use windows_numerics::{Vector2, Vector3};
 
 use crate::{
-    gfx::{Gfx, Ink, LabelBrush, RepeatGlyph},
+    gfx::{Gfx, Ink, LabelBrush, RepeatGlyph, TransportGlyph},
     media::{Control as MediaControl, RepeatMode, Track},
     strings,
 };
@@ -371,22 +371,19 @@ impl MenuBar {
             (shuffle.0, shuffle.1, shuffle.2, shuffle.3, -88.0),
             (
                 MediaControl::Previous,
-                gfx.glyph_brush(&[('\u{E892}', 1.0)], geometry.scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Previous, geometry.scale, ink)?,
                 track.previous,
                 if track.previous { 1.0 } else { 0.30 },
                 -44.0,
             ),
             (
                 MediaControl::PlayPause,
-                gfx.glyph_brush(
-                    &[(
-                        if track.playing {
-                            '\u{E769}'
-                        } else {
-                            '\u{E768}'
-                        },
-                        1.0,
-                    )],
+                gfx.transport_brush(
+                    if track.playing {
+                        TransportGlyph::Pause
+                    } else {
+                        TransportGlyph::Play
+                    },
                     geometry.scale,
                     ink,
                 )?,
@@ -396,7 +393,7 @@ impl MenuBar {
             ),
             (
                 MediaControl::Next,
-                gfx.glyph_brush(&[('\u{E893}', 1.0)], geometry.scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Next, geometry.scale, ink)?,
                 track.next,
                 if track.next { 1.0 } else { 0.30 },
                 44.0,
@@ -405,7 +402,7 @@ impl MenuBar {
         ];
         for (control, symbol, enabled, opacity, offset) in transport {
             let size = px(34.0);
-            let x = center + px(offset) - size / 2.0;
+            let x = (center + px(offset) - size / 2.0).round();
             let y = px(89.0);
             let main = matches!(control, MediaControl::PlayPause);
             if main {
@@ -425,8 +422,8 @@ impl MenuBar {
                 c,
                 layers,
                 &symbol.brush.cast()?,
-                x + (size - symbol.width) / 2.0,
-                y + (size - symbol.height) / 2.0,
+                (x + (size - symbol.width) / 2.0).round(),
+                (y + (size - symbol.height) / 2.0).round(),
                 symbol.width,
                 symbol.height,
             )?
@@ -456,7 +453,7 @@ impl MenuBar {
     ) -> Result<()> {
         let c = &gfx.compositor;
         let side = geometry.px(28.0);
-        let (x, y) = at;
+        let (x, y) = (at.0.round(), at.1.round());
         let fill = match (open, geometry.light) {
             (true, true) => rgba(0, 0, 0, 34),
             (true, false) => rgba(255, 255, 255, 48),
@@ -473,13 +470,13 @@ impl MenuBar {
             fill,
             Some(geometry.border()),
         )?;
-        let symbol = gfx.glyph_brush(&[('\u{E8FD}', 1.0)], geometry.scale * 0.9, geometry.ink())?;
+        let symbol = gfx.library_brush(geometry.scale, geometry.ink())?;
         add_visual(
             c,
             layers,
             &symbol.brush.cast()?,
-            x + (side - symbol.width) / 2.0,
-            y + (side - symbol.height) / 2.0,
+            (x + (side - symbol.width) / 2.0).round(),
+            (y + (side - symbol.height) / 2.0).round(),
             symbol.width,
             symbol.height,
         )?
@@ -1044,22 +1041,33 @@ impl MenuBar {
         let several = track.players.len() > 1;
         let accent = rgba(37, 99, 235, 255);
         let art = px(46.0);
-        let (art_x, art_y) = (px(18.0), (row - art) / 2.0);
-        add_rounded_box(c, layers, art_x, art_y, art, art, art / 2.0, accent, None)?;
+        let (art_x, art_y) = (px(18.0), ((row - art) / 2.0).round());
         if let Some(cover) = cover {
             let image = add_visual(c, layers, &cover.cast()?, art_x, art_y, art, art)?;
             let circle = c.CreateRoundedRectangleGeometry()?;
             circle.SetSize(Vector2::new(art, art))?;
             circle.SetCornerRadius(Vector2::new(art / 2.0, art / 2.0))?;
             image.SetClip(&c.CreateGeometricClipWithGeometry(&circle)?)?;
+            add_rounded_box(
+                c,
+                layers,
+                art_x,
+                art_y,
+                art,
+                art,
+                art / 2.0,
+                rgba(0, 0, 0, 0),
+                Some(geometry.border()),
+            )?;
         } else {
+            add_rounded_box(c, layers, art_x, art_y, art, art, art / 2.0, accent, None)?;
             let note = gfx.glyph_brush(&[('\u{E8D6}', 1.2)], geometry.scale, Ink::Light)?;
             add_visual(
                 c,
                 layers,
                 &note.brush.cast()?,
-                art_x + (art - note.width) / 2.0,
-                art_y + (art - note.height) / 2.0,
+                (art_x + (art - note.width) / 2.0).round(),
+                (art_y + (art - note.height) / 2.0).round(),
                 note.width,
                 note.height,
             )?;
@@ -1071,13 +1079,13 @@ impl MenuBar {
         // Controls from the right edge: next, play (filled), previous.
         let small = px(30.0);
         let large = px(36.0);
-        let next_x = geometry.width - px(16.0) - small;
-        let play_x = next_x - px(6.0) - large;
-        let previous_x = play_x - px(6.0) - small;
-        for (control, symbol, enabled, x, size) in [
+        let next_x = (geometry.width - px(16.0) - small).round();
+        let play_x = (next_x - px(6.0) - large).round();
+        let previous_x = (play_x - px(6.0) - small).round();
+        for (control, glyph, enabled, x, size) in [
             (
                 MediaControl::Previous,
-                '\u{E892}',
+                TransportGlyph::Previous,
                 track.previous,
                 previous_x,
                 small,
@@ -1085,29 +1093,35 @@ impl MenuBar {
             (
                 MediaControl::PlayPause,
                 if track.playing {
-                    '\u{E769}'
+                    TransportGlyph::Pause
                 } else {
-                    '\u{E768}'
+                    TransportGlyph::Play
                 },
                 track.toggle,
                 play_x,
                 large,
             ),
-            (MediaControl::Next, '\u{E893}', track.next, next_x, small),
+            (
+                MediaControl::Next,
+                TransportGlyph::Next,
+                track.next,
+                next_x,
+                small,
+            ),
         ] {
-            let y = (row - size) / 2.0;
+            let y = ((row - size) / 2.0).round();
             let main = matches!(control, MediaControl::PlayPause);
             if main {
                 add_rounded_box(c, layers, x, y, size, size, size / 2.0, accent, None)?;
             }
             let ink = if main { Ink::Light } else { ink };
-            let label = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, ink)?;
+            let label = gfx.transport_brush(glyph, geometry.scale, ink)?;
             add_visual(
                 c,
                 layers,
                 &label.brush.cast()?,
-                x + (size - label.width) / 2.0,
-                y + (size - label.height) / 2.0,
+                (x + (size - label.width) / 2.0).round(),
+                (y + (size - label.height) / 2.0).round(),
                 label.width,
                 label.height,
             )?
@@ -1120,18 +1134,26 @@ impl MenuBar {
 
         let text_x = art_x + art + px(14.0);
         let width = (previous_x - px(10.0) - text_x).max(px(1.0));
+        let has_artist = !track.artist.trim().is_empty();
         let title =
             gfx.text_brush_fitted(track_title(track), geometry.scale, 13.0, true, ink, width)?;
+        let title_y = if has_artist {
+            px(17.0)
+        } else if track.timeline.is_some() {
+            px(26.0)
+        } else {
+            ((row - title.height) / 2.0).round()
+        };
         add_visual(
             c,
             layers,
             &title.brush.cast()?,
             text_x,
-            px(17.0),
+            title_y,
             title.width,
             title.height,
         )?;
-        if !track.artist.trim().is_empty() {
+        if has_artist {
             let artist =
                 gfx.text_brush_fitted(&track.artist, geometry.scale, 11.0, false, ink, width)?;
             add_visual(
@@ -1156,8 +1178,8 @@ impl MenuBar {
             geometry,
             look.library_open,
             (
-                art_x + (art - button) / 2.0,
-                modes_y + (small - button) / 2.0,
+                (art_x + (art - button) / 2.0).round(),
+                (modes_y + (small - button) / 2.0).round(),
             ),
             button / 2.0,
         )?;
@@ -1167,8 +1189,8 @@ impl MenuBar {
                 c,
                 layers,
                 &symbol.brush.cast()?,
-                x + (small - symbol.width) / 2.0,
-                modes_y + (small - symbol.height) / 2.0,
+                (x + (small - symbol.width) / 2.0).round(),
+                (modes_y + (small - symbol.height) / 2.0).round(),
                 symbol.width,
                 symbol.height,
             )?
@@ -1361,7 +1383,7 @@ impl MenuBar {
         } else {
             glyph::VOLUME[volume.level.min(3) as usize]
         };
-        let speaker = gfx.glyph_brush(&[(symbol, 0.85)], geometry.scale, geometry.ink())?;
+        let speaker = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, geometry.ink())?;
         // The glyph starts in line with the title; its button reaches around it.
         let button = px(28.0);
         let button_x = left - (button - speaker.width) / 2.0;
@@ -1369,12 +1391,12 @@ impl MenuBar {
             c,
             layers,
             &speaker.brush.cast()?,
-            left,
-            center_y - speaker.height / 2.0,
+            left.round(),
+            (center_y - speaker.height / 2.0).round(),
             speaker.width,
             speaker.height,
         )?
-        .SetOpacity(0.85)?;
+        .SetOpacity(0.88)?;
         self.island_hits.push(geometry.hit(
             button_x,
             center_y - button / 2.0,
@@ -1382,9 +1404,9 @@ impl MenuBar {
             button,
             IslandAction::Mute,
         ));
-        let start = left + speaker.width + px(10.0);
+        let start = (left + speaker.width + px(10.0)).round();
         let length = (left + width - start).max(px(1.0));
-        let top = center_y - px(2.0);
+        let top = (center_y - px(2.0)).round();
         add_rounded_box(
             c,
             layers,

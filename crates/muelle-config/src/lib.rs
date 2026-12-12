@@ -1017,7 +1017,12 @@ pub fn update_preferences(
                 if fields.contains_key(&key)
                     && !matches!(
                         key.as_str(),
-                        "version" | "pinned" | "groups" | "pinnedFolders" | "recent" | "taskbarPins"
+                        "version"
+                            | "pinned"
+                            | "groups"
+                            | "pinnedFolders"
+                            | "recent"
+                            | "taskbarPins"
                     )
                 {
                     fields.insert(key, value);

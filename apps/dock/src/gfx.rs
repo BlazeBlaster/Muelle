@@ -33,6 +33,14 @@ pub enum RepeatGlyph {
     One,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TransportGlyph {
+    Previous,
+    Play,
+    Pause,
+    Next,
+}
+
 use anyhow::{Context, Result};
 use muelle_core::frame::DockEdge;
 use muelle_shell::{icons::IconImage, system::icon_font};

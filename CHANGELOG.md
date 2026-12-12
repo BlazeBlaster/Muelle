@@ -6,7 +6,7 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
-## [Unreleased]
+## [0.1.37]
 
 ### English
 
@@ -16,6 +16,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   music library, the volume (click the speaker to mute), shuffle and repeat
   (off, all, one). The library now opens under the card instead of switching
   to the classic player.
+- Refined the card player's library and transport icons with crisp vector
+  artwork, improved pixel alignment, and better title placement when a track
+  has no artist.
 - Right-click the player or AI usage in the island to hide it there, or to
   open the Island page of Settings. Settings can show it again.
 - Fixed on Windows 10: the search window's icons (the magnifier, System
@@ -58,6 +61,9 @@ copia la sección de la versión que se publica a la release de GitHub.
   clásico: la biblioteca de música, el volumen (clic en el altavoz para
   silenciar), aleatorio y repetición (desactivada, todo, una). La biblioteca
   ahora se abre bajo la tarjeta en vez de cambiar al reproductor clásico.
+- Mejorados los iconos vectoriales de la biblioteca y los controles del
+  reproductor, su alineación en pantalla y la posición del título cuando la
+  pista no tiene artista.
 - Clic derecho sobre el reproductor o el uso de IA de la isla para ocultarlo
   ahí mismo, o para abrir la página Isla de Ajustes. Desde Ajustes se puede
   volver a mostrar.

@@ -23,11 +23,11 @@ use windows::{
         },
         UI::{
             Shell::{
-                BHID_DataObject, Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST,
-                FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, FileOpenDialog,
-                IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SHFILEINFOW,
-                SHGFI_DISPLAYNAME, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGetFileInfoW,
-                SIGDN_FILESYSPATH, StrCmpLogicalW,
+                BHID_DataObject, Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
+                FOS_NODEREFERENCELINKS, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog,
+                IShellItem, SHCreateItemFromParsingName, SHFILEINFOW, SHGFI_DISPLAYNAME,
+                SHGFI_ICON, SHGFI_LARGEICON, SHGFI_SMALLICON, SHGetFileInfoW, SIGDN_FILESYSPATH,
+                StrCmpLogicalW,
             },
             WindowsAndMessaging::DestroyIcon,
         },
@@ -132,8 +132,16 @@ fn sort_stack(entries: &mut [StackEntry], sort: FolderSort) {
             .cmp(&a.is_folder)
             .then_with(|| logical_cmp(&a.name, &b.name)),
         FolderSort::DateAdded => {
-            let a_time = if a.created != 0 { a.created } else { a.modified };
-            let b_time = if b.created != 0 { b.created } else { b.modified };
+            let a_time = if a.created != 0 {
+                a.created
+            } else {
+                a.modified
+            };
+            let b_time = if b.created != 0 {
+                b.created
+            } else {
+                b.modified
+            };
             b_time
                 .cmp(&a_time)
                 .then_with(|| logical_cmp(&a.name, &b.name))
@@ -199,11 +207,7 @@ pub fn list_sorted(folder: &str, sort: FolderSort) -> io::Result<Vec<FolderItem>
 struct FileDropSource;
 
 impl IDropSource_Impl for FileDropSource_Impl {
-    fn QueryContinueDrag(
-        &self,
-        fescapepressed: BOOL,
-        grfkeystate: MODIFIERKEYS_FLAGS,
-    ) -> HRESULT {
+    fn QueryContinueDrag(&self, fescapepressed: BOOL, grfkeystate: MODIFIERKEYS_FLAGS) -> HRESULT {
         if fescapepressed.as_bool() {
             DRAGDROP_S_CANCEL
         } else if (grfkeystate.0 & MK_LBUTTON.0) == 0 {
