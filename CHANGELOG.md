@@ -6,6 +6,20 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- A Dock that hides automatically or intelligently comes out when you
+  minimize a window on its display, so the window is seen going into it, as
+  on macOS. It hides again shortly after the window has landed.
+
+### Español
+
+- Un Dock que se oculta automática o inteligentemente aparece al minimizar
+  una ventana en su pantalla, para que se vea entrar en él, como en macOS.
+  Vuelve a ocultarse poco después de que la ventana llega.
+
 ## [0.1.37]
 
 ### English
