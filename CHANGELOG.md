@@ -6,6 +6,20 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- The menu bar stays hidden on a display that shows a game or video full
+  screen while you work on another display. It used to come back over it as
+  soon as you clicked elsewhere.
+
+### Español
+
+- La barra superior sigue oculta en una pantalla con un juego o un vídeo a
+  pantalla completa mientras trabajas en otra. Antes volvía a aparecer encima
+  en cuanto hacías clic en otro sitio.
+
 ## [0.1.37]
 
 ### English

@@ -573,6 +573,11 @@ impl App {
             return Ok(());
         };
         let bar_fullscreen = tracker::foreground_is_fullscreen(monitor.screen);
+        // The bar follows what its display shows, not only the window in
+        // front: a game or video stays full screen while the user works on
+        // another display.
+        let bar_display_fullscreen =
+            bar_fullscreen || tracker::display_is_fullscreen(monitor.screen);
         let mut mirror_fullscreen = self.update_dock_mirrors_fullscreen()?;
         let fullscreen = self.dock_monitor().map_or(bar_fullscreen, |dock| {
             if dock.screen == monitor.screen {
@@ -589,7 +594,7 @@ impl App {
             // An auxiliary bar failure must not strand a hidden dock.
             if let Err(error) = bar
                 .set_dimmed(menu_bar_dimmed_on(followed, monitor.screen))
-                .and_then(|()| bar.set_visible(!bar_fullscreen))
+                .and_then(|()| bar.set_visible(!bar_display_fullscreen))
             {
                 crate::recovery::graphics_error(&error);
                 muelle_shell::log::line(&format!("visibilidad de la barra superior: {error:#}"));
@@ -614,7 +619,7 @@ impl App {
             .then(|| tracker::visible_rect(front))
             .flatten();
             for (display, mirror) in bar.mirrors_mut() {
-                let full = tracker::foreground_is_fullscreen(display);
+                let full = tracker::display_is_fullscreen(display);
                 mirror_fullscreen |= full;
                 let result = mirror
                     .set_dimmed(menu_bar_dimmed_on(followed, display))
@@ -635,7 +640,9 @@ impl App {
         // closes or switches desktops. Poll only while our UI is hidden.
         // SAFETY: `self.input` is a live window on this UI thread.
         unsafe {
-            if fullscreen || ((bar_fullscreen || mirror_fullscreen) && self.menubar.is_some()) {
+            if fullscreen
+                || ((bar_display_fullscreen || mirror_fullscreen) && self.menubar.is_some())
+            {
                 SetTimer(
                     Some(self.input),
                     FULLSCREEN_TIMER,
