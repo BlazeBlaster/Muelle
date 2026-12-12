@@ -123,7 +123,8 @@ export function IslandPreview({ style, wallpaper }: { style: IslandStyle; wallpa
 }
 
 /** The player's popup in each design: the classic panel stacks cover, controls
- * and progress; the card puts them all in one row. */
+ * and progress; the card puts them in one row, with the library, volume,
+ * shuffle and repeat under it, where the dock draws them (`panels.rs`). */
 export function PlayerStylePreview({ style, wallpaper }: { style: PlayerStyle; wallpaper: string | null }) {
   return <span className="preview-screen preview-player">
     {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
@@ -136,6 +137,17 @@ export function PlayerStylePreview({ style, wallpaper }: { style: PlayerStyle; w
         <svg viewBox="0 0 12 12"><path d="M8.500 2H10v8H8.500zM2 2l6 4-6 4z" /></svg>
       </span>
       <span className="player-progress"><i /></span>
+      {style === "card" ? <>
+        <svg className="player-line player-library" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h5" /></svg>
+        <span className="player-volume">
+          <svg viewBox="0 0 12 12"><path d="M1.5 4.5h2l3-2.5v8l-3-2.5h-2z" /></svg>
+          <i />
+        </span>
+        <span className="player-modes">
+          <svg className="player-line" viewBox="0 0 12 12"><path d="M1 3.5h2.5l5 5H11M1 8.5h2.5l5-5H11M9.5 2 11 3.5 9.5 5M9.5 7 11 8.5 9.5 10" /></svg>
+          <svg className="player-line" viewBox="0 0 12 12"><path d="M2 6V4.5A1.5 1.5 0 0 1 3.5 3H10M8.5 1.5 10 3 8.5 4.5M10 6v1.5A1.5 1.5 0 0 1 8.5 9H2M3.5 10.5 2 9l1.5-1.5" /></svg>
+        </span>
+      </> : null}
     </span>
   </span>;
 }
@@ -149,21 +161,33 @@ function UsageRing({ used, color }: { used: number; color: string }) {
   </svg>;
 }
 
-/** One AI's capsule in the bar with each design of its percentage: the logo
- * beside it, only the number and its circle, or the capsule's rim filling. */
-export function UsageGaugePreview({ gauge, wallpaper }: { gauge: UsageGauge; wallpaper: string | null }) {
-  return <span className="preview-screen preview-gauge">
+/** One AI's usage in the bar with each design of its percentage: in the notch,
+ * classic shows logo, percentage and circle; in capsules, logo and percentage;
+ * circle puts the circle before the percentage; border fills the rim. */
+export function UsageGaugePreview({ gauge, notch = false, wallpaper }: { gauge: UsageGauge; notch?: boolean; wallpaper: string | null }) {
+  const inNotch = notch && gauge !== "border";
+  const content = gauge === "ring"
+    ? <><UsageRing used={40} color="#d97757" /><b>40%</b></>
+    : <>
+        <img src={claudeLogo} alt="" />
+        <b>40%</b>
+        {inNotch ? <UsageRing used={40} color="#d97757" /> : null}
+      </>;
+  return <span className="preview-screen preview-gauge" data-notch={inNotch ? "" : undefined}>
     {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
     <MiniBar />
-    <span className="island-bubble gauge-capsule" data-gauge={gauge}>
-      {gauge === "border" ? <svg className="gauge-rim" viewBox="0 0 52 19">
-        <rect x="1" y="1" width="50" height="17" rx="8.5" />
-        <rect x="1" y="1" width="50" height="17" rx="8.5" pathLength="100" strokeDasharray="40 100" />
-      </svg> : null}
-      {gauge === "ring" ? null : <img src={claudeLogo} alt="" />}
-      <b>40%</b>
-      {gauge === "ring" ? <UsageRing used={40} color="#d97757" /> : null}
-    </span>
+    {inNotch
+      ? <span className="island-notch gauge-notch" data-gauge={gauge}>
+          <svg viewBox="0 0 140 26" preserveAspectRatio="none"><path d="M0 0h140c-7 0-9 3-9 8v8c0 6-4 10-10 10H19C13 26 9 22 9 16V8C9 3 7 0 0 0z" /></svg>
+          <span className="island-content">{content}</span>
+        </span>
+      : <span className="island-bubble gauge-capsule" data-gauge={gauge}>
+          {gauge === "border" ? <svg className="gauge-rim" viewBox="0 0 52 19">
+            <rect x="1" y="1" width="50" height="17" rx="8.5" />
+            <rect x="1" y="1" width="50" height="17" rx="8.5" pathLength="100" strokeDasharray="40 100" />
+          </svg> : null}
+          {content}
+        </span>}
   </span>;
 }
 

@@ -120,7 +120,8 @@ impl App {
                 || self.drag.is_some()
                 || self.switching
                 || self.preview.is_some()
-                || self.group_view.is_some())
+                || self.group_view.is_some()
+                || self.folder_stack.is_some())
         {
             return Ok(());
         }
@@ -165,13 +166,31 @@ impl App {
         self.render()
     }
 
-    /// The screen edge chosen in Settings.
+    /// The global default screen edge chosen in Settings.
     pub(super) fn position(&self) -> DockEdge {
-        match self.config.dock_position {
-            DockPosition::Bottom => DockEdge::Bottom,
-            DockPosition::Left => DockEdge::Left,
-            DockPosition::Right => DockEdge::Right,
+        dock_edge(self.config.dock_position)
+    }
+
+    /// The effective screen edge for `screen`, honoring per-display overrides
+    /// when `dockAllDisplays` is enabled (issue #194).
+    pub(super) fn position_on(&self, screen: RECT) -> DockEdge {
+        if !self.config.dock_all_displays || self.config.dock_position_by_display.is_empty() {
+            return self.position();
         }
+        let id = self
+            .display_ids
+            .iter()
+            .find(|(rect, _)| *rect == screen)
+            .map(|(_, id)| id.as_str());
+        dock_edge(self.config.dock_position_for(id))
+    }
+
+    pub(super) fn refresh_display_ids(&mut self) {
+        let displays = muelle_shell::system::displays::connected();
+        self.display_ids = displays
+            .into_iter()
+            .map(|display| (display.monitor.screen, display.id))
+            .collect();
     }
 
     /// How much of `screen`'s top the menu bar keeps, for a dock on a side
@@ -218,8 +237,12 @@ impl App {
     /// Runs after a settings change and after the displays change (Windows+P,
     /// a monitor plugged in or out, a new arrangement).
     pub(super) fn apply_edge_settings(&mut self) {
+        let displays = muelle_shell::system::displays::connected();
+        self.display_ids = displays
+            .iter()
+            .map(|display| (display.monitor.screen, display.id.clone()))
+            .collect();
         if let Some(id) = &self.config.dock_monitor {
-            let displays = muelle_shell::system::displays::connected();
             self.dock_display = muelle_shell::system::displays::selected(&displays, id)
                 .or_else(primary_monitor)
                 .map(|monitor| monitor.screen);
@@ -254,15 +277,19 @@ impl App {
         // Even one display needs a reveal path independent of WM_MOUSEMOVE:
         // the desktop can cover the input strip. Reuse the shared edge observer
         // to raise our own windows on dwell, without activating another window.
-        let watch_dock = !screens.is_empty();
-        edge_watch::set_dock_monitors(screens, self.position());
+        let watched: Vec<(RECT, DockEdge)> = screens
+            .into_iter()
+            .map(|screen| (screen, self.position_on(screen)))
+            .collect();
+        let watch_dock = !watched.is_empty();
+        edge_watch::set_dock_monitors(watched);
         // Both hiding modes of the menu bar reveal it at the top edge; the
         // intelligent one while a window covers it (issue #61).
         let enabled = watch_dock
             || (self.menubar.is_some()
                 && (self.config.menu_bar_auto_hide || self.config.menu_bar_smart_hide));
         if enabled && self.edge_watch.is_none() {
-            self.edge_watch = EdgeWatch::start(self.visual)
+            self.edge_watch = EdgeWatch::start(self.input)
                 .inspect_err(|error| {
                     muelle_shell::log::line(&format!("bordes de pantalla: {error:#}"))
                 })
@@ -270,7 +297,7 @@ impl App {
         } else if !enabled && self.edge_watch.take().is_some() {
             // SAFETY: This timer belongs to our UI thread.
             unsafe {
-                let _ = KillTimer(Some(self.visual), EDGE_TIMER);
+                let _ = KillTimer(Some(self.input), EDGE_TIMER);
             }
         }
     }
@@ -304,9 +331,9 @@ impl App {
     pub(super) fn arm_edge_timer(&self, wait: Option<std::time::Duration>) {
         // SAFETY: One-shot timer on the window receiving edge notifications.
         unsafe {
-            let _ = KillTimer(Some(self.visual), EDGE_TIMER);
+            let _ = KillTimer(Some(self.input), EDGE_TIMER);
             if let Some(wait) = wait {
-                SetTimer(Some(self.visual), EDGE_TIMER, millis(wait).max(1), None);
+                SetTimer(Some(self.input), EDGE_TIMER, millis(wait).max(1), None);
             }
         }
     }
@@ -629,6 +656,7 @@ impl App {
                 self.stop_mascot();
                 self.close_preview();
                 self.close_group_view();
+                self.close_folder_stack();
                 self.hovering = false;
                 self.amount = Spring::at(0.0, HOVER_OMEGA);
                 self.press = None;
@@ -673,6 +701,14 @@ impl App {
 
 #[cfg(test)]
 pub(in crate::app) mod tests;
+
+fn dock_edge(position: DockPosition) -> DockEdge {
+    match position {
+        DockPosition::Bottom => DockEdge::Bottom,
+        DockPosition::Left => DockEdge::Left,
+        DockPosition::Right => DockEdge::Right,
+    }
+}
 
 #[cfg(test)]
 mod display_tests {

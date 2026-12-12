@@ -10,15 +10,15 @@ use windows::{
 use windows_numerics::{Vector2, Vector3};
 
 use crate::{
-    gfx::{Gfx, Ink},
+    gfx::{Gfx, Ink, LabelBrush, RepeatGlyph, TransportGlyph},
     media::{Control as MediaControl, RepeatMode, Track},
     strings,
 };
 
 use super::{
     Island, IslandAction, LibraryListHit, LibrarySearchHit, LibraryViewport, Look, MenuBar,
-    PLAYER_CARD_HEIGHT, PLAYER_SOURCE_HEIGHT, ProgressControls, Span, UsageViewport,
-    VolumeControls, VolumeTrack,
+    PLAYER_CARD_HEIGHT, PLAYER_CARD_ROW, ProgressControls, Span, UsageViewport, VolumeControls,
+    VolumeTrack,
     controls::virtual_window,
     glyph,
     island::{IslandGeometry, IslandProvider, track_title},
@@ -27,8 +27,6 @@ use super::{
         usage_row_height,
     },
 };
-
-const PLAYER_CARD_RADIUS: f32 = 22.0;
 
 /// How far from the sides of the card the source arrows sit: in line with the
 /// title.
@@ -300,49 +298,14 @@ impl MenuBar {
                 ));
             }
         }
-        {
-            let btn_h = px(28.0);
-            let x = geometry.width - px(46.0) - lib_btn_w;
-            let fill = if look.library_open {
-                if geometry.light {
-                    rgba(0, 0, 0, 34)
-                } else {
-                    rgba(255, 255, 255, 48)
-                }
-            } else {
-                geometry.control_fill()
-            };
-            add_rounded_box(
-                c,
-                layers,
-                x,
-                px(9.0),
-                lib_btn_w,
-                btn_h,
-                px(7.0),
-                fill,
-                Some(geometry.border()),
-            )?;
-            let symbol = gfx.glyph_brush(&[('\u{E8FD}', 1.0)], geometry.scale * 0.9, ink)?;
-            let opacity = if look.library_open { 1.0 } else { 0.88 };
-            add_visual(
-                c,
-                layers,
-                &symbol.brush.cast()?,
-                x + (lib_btn_w - symbol.width) / 2.0,
-                px(9.0) + (btn_h - symbol.height) / 2.0,
-                symbol.width,
-                symbol.height,
-            )?
-            .SetOpacity(opacity)?;
-            self.island_hits.push(geometry.hit(
-                x,
-                px(9.0),
-                lib_btn_w,
-                btn_h,
-                IslandAction::ToggleLibrary,
-            ));
-        }
+        self.draw_library_button(
+            gfx,
+            layers,
+            geometry,
+            look.library_open,
+            (geometry.width - px(46.0) - lib_btn_w, px(9.0)),
+            px(7.0),
+        )?;
         let chevron = gfx.glyph_brush(&[('', 0.72)], geometry.scale, ink)?;
         let x = geometry.width - px(22.0) - chevron.width;
         add_visual(
@@ -403,38 +366,24 @@ impl MenuBar {
             .SetOpacity(0.69)?;
         }
         let center = geometry.width / 2.0;
+        let [shuffle, repeat] = play_modes(gfx, track, geometry.scale, ink)?;
         let transport = [
-            (
-                MediaControl::Shuffle,
-                gfx.shuffle_brush(track.shuffle, geometry.scale, ink)?,
-                track.shuffle_enabled,
-                if !track.shuffle_enabled {
-                    0.30
-                } else if track.shuffle {
-                    1.0
-                } else {
-                    0.72
-                },
-                -88.0,
-            ),
+            (shuffle.0, shuffle.1, shuffle.2, shuffle.3, -88.0),
             (
                 MediaControl::Previous,
-                gfx.glyph_brush(&[('\u{E892}', 1.0)], geometry.scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Previous, geometry.scale, ink)?,
                 track.previous,
                 if track.previous { 1.0 } else { 0.30 },
                 -44.0,
             ),
             (
                 MediaControl::PlayPause,
-                gfx.glyph_brush(
-                    &[(
-                        if track.playing {
-                            '\u{E769}'
-                        } else {
-                            '\u{E768}'
-                        },
-                        1.0,
-                    )],
+                gfx.transport_brush(
+                    if track.playing {
+                        TransportGlyph::Pause
+                    } else {
+                        TransportGlyph::Play
+                    },
                     geometry.scale,
                     ink,
                 )?,
@@ -444,36 +393,16 @@ impl MenuBar {
             ),
             (
                 MediaControl::Next,
-                gfx.glyph_brush(&[('\u{E893}', 1.0)], geometry.scale, ink)?,
+                gfx.transport_brush(TransportGlyph::Next, geometry.scale, ink)?,
                 track.next,
                 if track.next { 1.0 } else { 0.30 },
                 44.0,
             ),
-            (
-                MediaControl::Repeat,
-                gfx.repeat_brush(
-                    match track.repeat {
-                        RepeatMode::Off => crate::gfx::RepeatGlyph::Off,
-                        RepeatMode::All => crate::gfx::RepeatGlyph::All,
-                        RepeatMode::One => crate::gfx::RepeatGlyph::One,
-                    },
-                    geometry.scale,
-                    ink,
-                )?,
-                track.repeat_enabled,
-                if !track.repeat_enabled {
-                    0.30
-                } else if track.repeat != RepeatMode::Off {
-                    1.0
-                } else {
-                    0.72
-                },
-                88.0,
-            ),
+            (repeat.0, repeat.1, repeat.2, repeat.3, 88.0),
         ];
         for (control, symbol, enabled, opacity, offset) in transport {
             let size = px(34.0);
-            let x = center + px(offset) - size / 2.0;
+            let x = (center + px(offset) - size / 2.0).round();
             let y = px(89.0);
             let main = matches!(control, MediaControl::PlayPause);
             if main {
@@ -493,8 +422,8 @@ impl MenuBar {
                 c,
                 layers,
                 &symbol.brush.cast()?,
-                x + (size - symbol.width) / 2.0,
-                y + (size - symbol.height) / 2.0,
+                (x + (size - symbol.width) / 2.0).round(),
+                (y + (size - symbol.height) / 2.0).round(),
                 symbol.width,
                 symbol.height,
             )?
@@ -506,8 +435,54 @@ impl MenuBar {
         }
         self.draw_progress(gfx, layers, geometry, track)?;
         if look.library_open {
-            self.draw_library(gfx, layers, geometry, island_height, look, track)?;
+            self.draw_library(gfx, layers, geometry, island_height, look, track, 180.0)?;
         }
+        Ok(())
+    }
+
+    /// The button that opens the music library under the player, lit while
+    /// it is open. Both player designs draw it 28 px square at `at`.
+    fn draw_library_button(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        open: bool,
+        at: (f32, f32),
+        radius: f32,
+    ) -> Result<()> {
+        let c = &gfx.compositor;
+        let side = geometry.px(28.0);
+        let (x, y) = (at.0.round(), at.1.round());
+        let fill = match (open, geometry.light) {
+            (true, true) => rgba(0, 0, 0, 34),
+            (true, false) => rgba(255, 255, 255, 48),
+            (false, _) => geometry.control_fill(),
+        };
+        add_rounded_box(
+            c,
+            layers,
+            x,
+            y,
+            side,
+            side,
+            radius,
+            fill,
+            Some(geometry.border()),
+        )?;
+        let symbol = gfx.library_brush(geometry.scale, geometry.ink())?;
+        add_visual(
+            c,
+            layers,
+            &symbol.brush.cast()?,
+            (x + (side - symbol.width) / 2.0).round(),
+            (y + (side - symbol.height) / 2.0).round(),
+            symbol.width,
+            symbol.height,
+        )?
+        .SetOpacity(if open { 1.0 } else { 0.88 })?;
+        self.island_hits
+            .push(geometry.hit(x, y, side, side, IslandAction::ToggleLibrary));
         Ok(())
     }
 
@@ -531,6 +506,12 @@ impl MenuBar {
         Ok(brush)
     }
 
+    /// The library drawer, from `top` (logical px, where the player ends) to
+    /// the bottom of the panel.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The drawer shares the player's geometry, look and track, below either design"
+    )]
     fn draw_library(
         &mut self,
         gfx: &Gfx,
@@ -539,6 +520,7 @@ impl MenuBar {
         island_height: f32,
         look: &Look,
         track: &Track,
+        top: f32,
     ) -> Result<()> {
         let c = &gfx.compositor;
         let px = |v| geometry.px(v);
@@ -553,13 +535,13 @@ impl MenuBar {
             layers,
             &c.CreateColorBrushWithColor(geometry.border())?.cast()?,
             inset,
-            px(176.0),
+            px(top - 4.0),
             (geometry.width - 2.0 * inset).max(1.0),
             1.0,
         )?;
 
         // Search input row + refresh folder button.
-        let search_top = px(185.0);
+        let search_top = px(top + 5.0);
         let search_height = px(30.0);
         let refresh_size = px(30.0);
         let refresh_x = geometry.width - inset - refresh_size;
@@ -775,7 +757,7 @@ impl MenuBar {
         }
 
         // Scrollable virtualized song list viewport (uses full bottom area).
-        let body_top = px(221.0);
+        let body_top = px(top + 41.0);
         let bottom_pad = px(12.0);
         let body_height = (island_height - body_top - bottom_pad).max(0.0);
         let filtered = crate::media::filter_songs(&look.library.songs, &query_text);
@@ -1035,77 +1017,75 @@ impl MenuBar {
     }
 
     /// The player as a compact card: round artwork, title, progress and
-    /// controls in one row, plus a player switcher when there are several.
+    /// transport in one row; under it the library, the volume, shuffle and
+    /// repeat; then a player switcher when there are several, and the
+    /// library while it is open.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The card shares layout geometry, theme look, track state and cover brush"
+    )]
     pub(super) fn draw_player_card(
         &mut self,
         gfx: &Gfx,
         layers: &VisualCollection,
         geometry: IslandGeometry,
+        island_height: f32,
+        look: &Look,
         track: &Track,
         cover: Option<&CompositionSurfaceBrush>,
-        framed: bool,
     ) -> Result<()> {
         let px = |v| geometry.px(v);
         let c = &gfx.compositor;
         let ink = geometry.ink();
-        let height = px(PLAYER_CARD_HEIGHT);
+        let row = px(PLAYER_CARD_ROW);
         let several = track.players.len() > 1;
-        let full = height
-            + if several {
-                px(PLAYER_SOURCE_HEIGHT)
-            } else {
-                0.0
-            };
         let accent = rgba(37, 99, 235, 255);
-        // Inside the grown notch the card is the notch itself.
-        if framed && !geometry.light {
-            add_rounded_box(
-                c,
-                layers,
-                0.0,
-                0.0,
-                geometry.width,
-                full,
-                px(PLAYER_CARD_RADIUS),
-                rgba(13, 27, 52, 215),
-                Some(rgba(255, 255, 255, 36)),
-            )?;
-        }
         let art = px(46.0);
-        let (art_x, art_y) = (px(18.0), (height - art) / 2.0);
-        add_rounded_box(c, layers, art_x, art_y, art, art, art / 2.0, accent, None)?;
+        let (art_x, art_y) = (px(18.0), ((row - art) / 2.0).round());
         if let Some(cover) = cover {
             let image = add_visual(c, layers, &cover.cast()?, art_x, art_y, art, art)?;
             let circle = c.CreateRoundedRectangleGeometry()?;
             circle.SetSize(Vector2::new(art, art))?;
             circle.SetCornerRadius(Vector2::new(art / 2.0, art / 2.0))?;
             image.SetClip(&c.CreateGeometricClipWithGeometry(&circle)?)?;
+            add_rounded_box(
+                c,
+                layers,
+                art_x,
+                art_y,
+                art,
+                art,
+                art / 2.0,
+                rgba(0, 0, 0, 0),
+                Some(geometry.border()),
+            )?;
         } else {
+            add_rounded_box(c, layers, art_x, art_y, art, art, art / 2.0, accent, None)?;
             let note = gfx.glyph_brush(&[('\u{E8D6}', 1.2)], geometry.scale, Ink::Light)?;
             add_visual(
                 c,
                 layers,
                 &note.brush.cast()?,
-                art_x + (art - note.width) / 2.0,
-                art_y + (art - note.height) / 2.0,
+                (art_x + (art - note.width) / 2.0).round(),
+                (art_y + (art - note.height) / 2.0).round(),
                 note.width,
                 note.height,
             )?;
         }
         if several {
-            self.draw_card_sources(gfx, layers, geometry, track, height)?;
+            self.draw_card_sources(gfx, layers, geometry, track, px(PLAYER_CARD_HEIGHT))?;
         }
 
         // Controls from the right edge: next, play (filled), previous.
         let small = px(30.0);
         let large = px(36.0);
-        let next_x = geometry.width - px(16.0) - small;
-        let play_x = next_x - px(6.0) - large;
-        let previous_x = play_x - px(6.0) - small;
-        for (control, symbol, enabled, x, size) in [
+        let next_x = (geometry.width - px(16.0) - small).round();
+        let play_x = (next_x - px(6.0) - large).round();
+        let previous_x = (play_x - px(6.0) - small).round();
+        for (control, glyph, enabled, x, size) in [
             (
                 MediaControl::Previous,
-                '\u{E892}',
+                TransportGlyph::Previous,
                 track.previous,
                 previous_x,
                 small,
@@ -1113,29 +1093,35 @@ impl MenuBar {
             (
                 MediaControl::PlayPause,
                 if track.playing {
-                    '\u{E769}'
+                    TransportGlyph::Pause
                 } else {
-                    '\u{E768}'
+                    TransportGlyph::Play
                 },
                 track.toggle,
                 play_x,
                 large,
             ),
-            (MediaControl::Next, '\u{E893}', track.next, next_x, small),
+            (
+                MediaControl::Next,
+                TransportGlyph::Next,
+                track.next,
+                next_x,
+                small,
+            ),
         ] {
-            let y = (height - size) / 2.0;
+            let y = ((row - size) / 2.0).round();
             let main = matches!(control, MediaControl::PlayPause);
             if main {
                 add_rounded_box(c, layers, x, y, size, size, size / 2.0, accent, None)?;
             }
             let ink = if main { Ink::Light } else { ink };
-            let label = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, ink)?;
+            let label = gfx.transport_brush(glyph, geometry.scale, ink)?;
             add_visual(
                 c,
                 layers,
                 &label.brush.cast()?,
-                x + (size - label.width) / 2.0,
-                y + (size - label.height) / 2.0,
+                (x + (size - label.width) / 2.0).round(),
+                (y + (size - label.height) / 2.0).round(),
                 label.width,
                 label.height,
             )?
@@ -1148,18 +1134,26 @@ impl MenuBar {
 
         let text_x = art_x + art + px(14.0);
         let width = (previous_x - px(10.0) - text_x).max(px(1.0));
+        let has_artist = !track.artist.trim().is_empty();
         let title =
             gfx.text_brush_fitted(track_title(track), geometry.scale, 13.0, true, ink, width)?;
+        let title_y = if has_artist {
+            px(17.0)
+        } else if track.timeline.is_some() {
+            px(26.0)
+        } else {
+            ((row - title.height) / 2.0).round()
+        };
         add_visual(
             c,
             layers,
             &title.brush.cast()?,
             text_x,
-            px(17.0),
+            title_y,
             title.width,
             title.height,
         )?;
-        if !track.artist.trim().is_empty() {
+        if has_artist {
             let artist =
                 gfx.text_brush_fitted(&track.artist, geometry.scale, 11.0, false, ink, width)?;
             add_visual(
@@ -1172,6 +1166,56 @@ impl MenuBar {
                 artist.height,
             )?
             .SetOpacity(0.65)?;
+        }
+
+        // The second row: the library under the artwork, the volume under
+        // the track, shuffle and repeat under previous and next.
+        let modes_y = px(79.0);
+        let button = px(28.0);
+        self.draw_library_button(
+            gfx,
+            layers,
+            geometry,
+            look.library_open,
+            (
+                (art_x + (art - button) / 2.0).round(),
+                (modes_y + (small - button) / 2.0).round(),
+            ),
+            button / 2.0,
+        )?;
+        let [shuffle, repeat] = play_modes(gfx, track, geometry.scale, ink)?;
+        for ((control, symbol, enabled, opacity), x) in [(shuffle, previous_x), (repeat, next_x)] {
+            add_visual(
+                c,
+                layers,
+                &symbol.brush.cast()?,
+                (x + (small - symbol.width) / 2.0).round(),
+                (modes_y + (small - symbol.height) / 2.0).round(),
+                symbol.width,
+                symbol.height,
+            )?
+            .SetOpacity(opacity)?;
+            if enabled {
+                self.island_hits.push(geometry.hit(
+                    x,
+                    modes_y,
+                    small,
+                    small,
+                    IslandAction::Media(control),
+                ));
+            }
+        }
+        self.draw_card_volume(gfx, layers, geometry, text_x, width, modes_y + small / 2.0)?;
+        if look.library_open {
+            self.draw_library(
+                gfx,
+                layers,
+                geometry,
+                island_height,
+                look,
+                track,
+                look.player_height(),
+            )?;
         }
 
         let Some(timeline) = track.timeline else {
@@ -1317,6 +1361,105 @@ impl MenuBar {
         Ok(())
     }
 
+    /// The card's volume: the speaker, which mutes, then a slider from `left`
+    /// that ends where the progress bar does, centred on `center_y`. The same
+    /// output volume as the speaker's capsule; nothing without an output.
+    fn draw_card_volume(
+        &mut self,
+        gfx: &Gfx,
+        layers: &VisualCollection,
+        geometry: IslandGeometry,
+        left: f32,
+        width: f32,
+        center_y: f32,
+    ) -> Result<()> {
+        let Some(volume) = self.status.volume else {
+            return Ok(());
+        };
+        let px = |v| geometry.px(v);
+        let c = &gfx.compositor;
+        let symbol = if volume.muted {
+            glyph::MUTE
+        } else {
+            glyph::VOLUME[volume.level.min(3) as usize]
+        };
+        let speaker = gfx.glyph_brush(&[(symbol, 1.0)], geometry.scale, geometry.ink())?;
+        // The glyph starts in line with the title; its button reaches around it.
+        let button = px(28.0);
+        let button_x = left - (button - speaker.width) / 2.0;
+        add_visual(
+            c,
+            layers,
+            &speaker.brush.cast()?,
+            left.round(),
+            (center_y - speaker.height / 2.0).round(),
+            speaker.width,
+            speaker.height,
+        )?
+        .SetOpacity(0.88)?;
+        self.island_hits.push(geometry.hit(
+            button_x,
+            center_y - button / 2.0,
+            button,
+            button,
+            IslandAction::Mute,
+        ));
+        let start = (left + speaker.width + px(10.0)).round();
+        let length = (left + width - start).max(px(1.0));
+        let top = (center_y - px(2.0)).round();
+        add_rounded_box(
+            c,
+            layers,
+            start,
+            top,
+            length,
+            px(4.0),
+            px(2.0),
+            geometry.control_fill(),
+            None,
+        )?;
+        let (_, fill) = retained_rounded_box(
+            c,
+            layers,
+            start,
+            top,
+            length,
+            px(4.0),
+            px(2.0),
+            if geometry.light {
+                rgba(40, 48, 58, 220)
+            } else {
+                rgba(240, 244, 250, 235)
+            },
+            None,
+        )?;
+        let percent = self.volume_target.unwrap_or(volume.percent);
+        let mut controls = VolumeControls {
+            fill,
+            value: None,
+            geometry,
+            length,
+            horizontal: true,
+            position_percent: None,
+            label_percent: percent,
+        };
+        controls.move_to(percent)?;
+        self.volume_controls = Some(controls);
+        self.island_hits.push(geometry.hit(
+            start - px(4.0),
+            center_y - px(10.0),
+            length + px(8.0),
+            px(20.0),
+            IslandAction::Volume(VolumeTrack {
+                start: geometry.left + start,
+                end: geometry.left + start + length,
+                across: geometry.top + center_y,
+                horizontal: true,
+            }),
+        ));
+        Ok(())
+    }
+
     pub(super) fn draw_volume_capsule(
         &mut self,
         gfx: &Gfx,
@@ -1393,9 +1536,10 @@ impl MenuBar {
             value.SetOpacity(0.8)?;
             let mut controls = VolumeControls {
                 fill,
-                value,
+                value: Some(value),
                 geometry,
-                height,
+                length: height,
+                horizontal: false,
                 position_percent: None,
                 label_percent: percent,
             };
@@ -1407,9 +1551,10 @@ impl MenuBar {
                 px(28.0),
                 height + px(16.0),
                 IslandAction::Volume(VolumeTrack {
-                    center_x: geometry.left + geometry.width / 2.0,
-                    top: geometry.top + top,
-                    bottom: geometry.top + top + height,
+                    start: geometry.top + top + height,
+                    end: geometry.top + top,
+                    across: geometry.left + geometry.width / 2.0,
+                    horizontal: false,
                 }),
             ));
         }
@@ -1518,4 +1663,39 @@ impl MenuBar {
         self.progress_controls = Some(controls);
         Ok(())
     }
+}
+
+/// Shuffle and repeat as both players draw them: the control, its icon,
+/// whether the source lets it change, and how lit it is (dim when the source
+/// cannot change it, full while on).
+fn play_modes(
+    gfx: &Gfx,
+    track: &Track,
+    scale: f32,
+    ink: Ink,
+) -> Result<[(MediaControl, LabelBrush, bool, f32); 2]> {
+    let opacity = |enabled: bool, on: bool| match (enabled, on) {
+        (false, _) => 0.30,
+        (true, true) => 1.0,
+        (true, false) => 0.72,
+    };
+    let repeat = match track.repeat {
+        RepeatMode::Off => RepeatGlyph::Off,
+        RepeatMode::All => RepeatGlyph::All,
+        RepeatMode::One => RepeatGlyph::One,
+    };
+    Ok([
+        (
+            MediaControl::Shuffle,
+            gfx.shuffle_brush(track.shuffle, scale, ink)?,
+            track.shuffle_enabled,
+            opacity(track.shuffle_enabled, track.shuffle),
+        ),
+        (
+            MediaControl::Repeat,
+            gfx.repeat_brush(repeat, scale, ink)?,
+            track.repeat_enabled,
+            opacity(track.repeat_enabled, track.repeat != RepeatMode::Off),
+        ),
+    ])
 }

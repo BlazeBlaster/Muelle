@@ -235,6 +235,38 @@ impl Theme {
         }
     }
 
+    pub(crate) fn popup_fill(&self) -> Color {
+        self.panel_tint
+    }
+
+    pub(crate) fn popup_border(&self) -> Color {
+        if self.light {
+            rgba(0, 0, 0, 34)
+        } else {
+            rgba(255, 255, 255, self.rim[1].max(36))
+        }
+    }
+
+    pub(crate) fn has_backdrop(&self) -> bool {
+        self.glass.has_backdrop()
+    }
+
+    pub(crate) fn lens_coating(&self, gfx: &Gfx) -> Result<Option<CompositionBrush>> {
+        if !self.lens {
+            return Ok(None);
+        }
+        let c = &gfx.compositor;
+        let coating = c.CreateLinearGradientBrush()?;
+        let (start, end) = reflection_axis(DockEdge::Bottom);
+        coating.SetStartPoint(start)?;
+        coating.SetEndPoint(end)?;
+        let stops = coating.ColorStops()?;
+        for (at, color) in LENS_COATING {
+            stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(at, color)?)?;
+        }
+        Ok(Some(coating.cast()?))
+    }
+
     /// All custom popups share the owner's material and text-panel translucency.
     /// No second context-menu palette; Windows' solid fallback is preserved.
     pub(crate) fn for_popup_look(look: Look) -> Self {

@@ -348,9 +348,7 @@ pub(super) fn island_surface(
     island.SetOffset(Vector3::new(island_left.round(), 0.0, 0.0))?;
     let content = island.Children()?;
     let silhouette = gfx.island_mask(island_width, island_height, scale)?;
-    if look.widgets.island_shadow {
-        content.InsertAtTop(&island_shadow(c, &silhouette.cast()?, size, geometry)?)?;
-    }
+    content.InsertAtTop(&island_shadow(c, &silhouette.cast()?, size, geometry)?)?;
 
     let tint = match (look.light, look.glass.is_translucent()) {
         (true, true) => rgba(247, 249, 252, 243),

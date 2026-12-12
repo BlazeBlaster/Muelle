@@ -135,6 +135,18 @@ pub(super) fn forget_shortcuts_folder(config: &Config) -> Result<()> {
     Ok(())
 }
 
+/// Persists only the dock-owned `pinned_folders` list without overwriting
+/// preferences owned by Settings.
+pub(super) fn save_pinned_folders(config: &Config) {
+    if let Err(error) = muelle_config::update(&muelle_config::default_path(), |saved| {
+        let mut saved = saved.unwrap_or_else(|| config.clone());
+        saved.pinned_folders.clone_from(&config.pinned_folders);
+        Ok(saved)
+    }) {
+        eprintln!("muelle: {error}");
+    }
+}
+
 pub(super) fn fixed_item_preference(role: Role) -> Option<&'static str> {
     match role {
         Role::Start => Some("showStart"),
@@ -156,6 +168,7 @@ impl App {
     pub(super) fn reload_config(&mut self) -> Result<()> {
         self.close_preview();
         self.close_group_view();
+        self.close_folder_stack();
         let Ok(Some(saved)) = muelle_config::load(&muelle_config::default_path()) else {
             return Ok(());
         };
@@ -218,7 +231,9 @@ impl App {
             || config.language != self.config.language;
         let follow_changed = config.menu_bar_dim_inactive != self.config.menu_bar_dim_inactive;
         let moved = config.dock_position != self.config.dock_position
-            || config.dock_monitor != self.config.dock_monitor;
+            || config.dock_position_by_display != self.config.dock_position_by_display
+            || config.dock_monitor != self.config.dock_monitor
+            || config.dock_all_displays != self.config.dock_all_displays;
         apply_explorer_pin(&mut self.roster, config.pin_explorer);
         self.slide.omega = config.dock_auto_hide_speed.omega();
         // Turned always visible (or the mascot turned on with it): hello.
@@ -247,9 +262,10 @@ impl App {
         self.apply_menu_bar_setting();
         self.update_menu_bar_app()?;
         self.calm_windows();
-        self.refresh()?;
         if appearance_changed {
-            self.refresh_backdrops()?;
+            self.recover_dock_backdrops()?;
+        } else {
+            self.refresh()?;
         }
         if follow_changed || self.config.menu_bar_dim_inactive {
             // Turned on: dims the other displays' bars at once. Turned off:
@@ -384,7 +400,6 @@ impl App {
             circle_menu: self.config.menu_bar_circle_menu,
             icon: self.config.menu_bar_icon,
             window_tint: self.config.menu_bar_window_tint,
-            island_shadow: self.config.menu_bar_island_shadow,
             island: self.config.menu_bar_island,
             island_position: self.config.menu_bar_island_position,
             usage_separate: self.config.menu_bar_usage_separate,

@@ -14,8 +14,9 @@ use muelle_shell::{
     tracker::{self, WindowTracker},
 };
 use windows::{
+    UI::Composition::Desktop::DesktopWindowTarget,
     Win32::{
-        Foundation::{HWND, LPARAM, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
         Graphics::Dwm::DwmFlush,
         System::{
             Console::{CTRL_C_EVENT, SetConsoleCtrlHandler},
@@ -31,15 +32,16 @@ use windows::{
             Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
             Input::KeyboardAndMouse::{GetAsyncKeyState, VK_MENU, VK_TAB},
             WindowsAndMessaging::{
-                CreateWindowExW, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE,
-                EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
-                EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
-                EVENT_SYSTEM_MOVESIZEEND, FindWindowW, GetMessageW, IDC_ARROW, KillTimer,
-                LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW,
-                RegisterShellHookWindow, RegisterWindowMessageW, SetTimer, TranslateMessage,
-                WINDOW_EX_STYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_QUIT,
-                WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+                EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND,
+                FindWindowW, GetMessageW, IDC_ARROW, KillTimer, LoadCursorW, MSG, PM_REMOVE,
+                PeekMessageW, PostMessageW, RegisterClassW, RegisterShellHookWindow,
+                RegisterWindowMessageW, SetTimer, TranslateMessage, WINDOW_EX_STYLE,
+                WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_CLOSE, WM_QUIT, WNDCLASSW,
+                WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+                WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
             },
         },
     },
@@ -54,7 +56,8 @@ use super::{
     MAIN_WINDOW, MAX_SNAPSHOTS, MENU_BAR_START, MINIMIZE_HOOK, MOVESIZE_HOOK, Outside,
     PINS_CHANGED, PreviewOrder, SHELL_HOOK, SHOW_HOOK, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED,
     TASKBAR_DELAY_MS, TASKBAR_MAX_ATTEMPTS, TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER,
-    UPDATE_AFTER_START, UPDATE_EVERY, UPDATE_RETRY, UPDATE_TIMER, WINDOW_CLASS,
+    UPDATE_AFTER_START, UPDATE_EVERY, UPDATE_RETRY, UPDATE_TIMER, VISUAL_WINDOW_CLASS,
+    WINDOW_CLASS,
     events::{on_win_event, wndproc},
     feedback::query_bin_in_background,
     millis,
@@ -85,6 +88,81 @@ pub(super) unsafe extern "system" fn on_console_ctrl(event: u32) -> BOOL {
 
 pub(super) fn main_window() -> HWND {
     HWND(MAIN_WINDOW.load(Ordering::Relaxed) as *mut _)
+}
+
+unsafe extern "system" fn visual_window_proc(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
+    // SAFETY: Forwards messages for the click-through visual surface to Win32 default handling.
+    unsafe { DefWindowProcW(hwnd, msg, w, l) }
+}
+
+/// Creates a fresh click-through composition HWND and binds its host backdrop
+/// BEFORE attaching `DesktopWindowTarget`. Safe on both Windows 11 and
+/// Windows 10 (1903+), where `SetWindowCompositionAttribute` must only run on
+/// a brand-new window that has never had a composition target attached.
+pub(super) fn create_visual_surface(
+    gfx: &Gfx,
+    recovery: bool,
+) -> Result<(HWND, DesktopWindowTarget)> {
+    // SAFETY: Standard Win32 class registration and window creation on the UI
+    // thread; on target failure, the new window is destroyed before returning.
+    unsafe {
+        let instance = GetModuleHandleW(None)?;
+        // Registering an already-registered class fails harmlessly.
+        RegisterClassW(&WNDCLASSW {
+            lpfnWndProc: Some(visual_window_proc),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            lpszClassName: VISUAL_WINDOW_CLASS,
+            ..Default::default()
+        });
+        let style = WS_EX_NOREDIRECTIONBITMAP
+            | WS_EX_TOPMOST
+            | WS_EX_TOOLWINDOW
+            | WS_EX_NOACTIVATE
+            | WS_EX_LAYERED
+            | WS_EX_TRANSPARENT;
+        let visual = CreateWindowExW(
+            style,
+            VISUAL_WINDOW_CLASS,
+            w!("Muelle"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )?;
+        // Without this, the system backdrop brush appears black. Windows 11
+        // uses `DWMWA_USE_HOSTBACKDROPBRUSH`; Windows 10 (1903+) uses
+        // `SetWindowCompositionAttribute`. Failures fall back to solid glass
+        // via `system::transparency_enabled`, so the return value is ignored.
+        let _ = if recovery {
+            muelle_shell::system::enable_host_backdrop_for_recovery(visual.0 as isize)
+        } else {
+            muelle_shell::system::enable_host_backdrop(visual.0 as isize)
+        };
+        muelle_shell::system::set_window_transitions(visual.0 as isize, false);
+        let target = match gfx
+            .compositor
+            .cast::<ICompositorDesktopInterop>()?
+            .CreateDesktopWindowTarget(visual, true)
+        {
+            Ok(target) => target,
+            Err(error) => {
+                let _ = DestroyWindow(visual);
+                return Err(error.into());
+            }
+        };
+        Ok((visual, target))
+    }
 }
 
 /// `true` if the dock already lists the window `hwnd`.
@@ -172,35 +250,21 @@ pub fn run() -> Result<()> {
         });
 
         let base = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let create = |extra: WINDOW_EX_STYLE| {
-            CreateWindowExW(
-                base | extra,
-                class,
-                w!("Muelle"),
-                WS_POPUP,
-                0,
-                0,
-                0,
-                0,
-                None,
-                None,
-                Some(instance.into()),
-                None,
-            )
-        };
-        let visual = create(WS_EX_LAYERED | WS_EX_TRANSPARENT)?;
-        let input = create(WINDOW_EX_STYLE::default())?;
-
-        // Without this, the system backdrop brush appears black. Windows 11
-        // uses `DWMWA_USE_HOSTBACKDROPBRUSH`; Windows 10 (1903+) uses
-        // `SetWindowCompositionAttribute`. Failures fall back to solid glass
-        // via `system::transparency_enabled`, so the return value is ignored.
-        let _ = muelle_shell::system::enable_host_backdrop(visual.0 as isize);
-
-        let target = gfx
-            .compositor
-            .cast::<ICompositorDesktopInterop>()?
-            .CreateDesktopWindowTarget(visual, true)?;
+        let input = CreateWindowExW(
+            base | WINDOW_EX_STYLE::default(),
+            class,
+            w!("Muelle"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )?;
+        let (visual, target) = create_visual_surface(&gfx, false)?;
 
         muelle_shell::log::line("inicio: configuración y servicios de Windows");
         muelle_config::migrate_legacy_folder();
@@ -224,10 +288,11 @@ pub fn run() -> Result<()> {
             .map(|monitor| monitor.screen);
         let mut app = App {
             visual,
+            owns_visual: true,
             input,
             gfx,
             target,
-            appbar: AppBar::register(visual, APPBAR_CALLBACK),
+            appbar: AppBar::register(input, APPBAR_CALLBACK),
             taskbar_worker: None,
             taskbar_retry: false,
             taskbar_attempts: 0,
@@ -242,13 +307,13 @@ pub fn run() -> Result<()> {
             preview_order: PreviewOrder::default(),
             last_rects: HashMap::new(),
             entries: Vec::new(),
-            icons: Visuals::new(visual, ASSETS_READY)?,
+            icons: Visuals::new(input, ASSETS_READY)?,
             downloads: downloads_folder(),
             bin_full: false,
             _bin_watch: BinWatch::register(input, BIN_CHANGED),
             _saver_watch: power::SaverWatch::new(input.0 as isize),
-            pin_watch: muelle_shell::pins::watch(visual.0 as isize, PINS_CHANGED),
-            badge_watch: status::watch_taskbar_settings(visual.0 as isize, TASKBAR_PREFS_CHANGED),
+            pin_watch: muelle_shell::pins::watch(input.0 as isize, PINS_CHANGED),
+            badge_watch: status::watch_taskbar_settings(input.0 as isize, TASKBAR_PREFS_CHANGED),
             attention: Attention::default(),
             attention_enabled: status::taskbar_badges_enabled(),
             app_badges: None,
@@ -263,6 +328,7 @@ pub fn run() -> Result<()> {
             drag: None,
             incoming: Vec::new(),
             incoming_pin: None,
+            incoming_folder: None,
             drag_over: false,
             spring: None,
             spring_opened_group: false,
@@ -284,18 +350,22 @@ pub fn run() -> Result<()> {
             dock_mirrors: Vec::new(),
             edge_watch: None,
             dock_display,
+            display_ids: Vec::new(),
             followed_display: None,
             names: HashMap::new(),
             calmed: Vec::new(),
             started: false,
             stage: None,
             backdrop_startup: super::backdrops::StartupRecovery::default(),
+            recent_dedup: super::recent_dedup::RecentDedup::default(),
             hovering: false,
             hovered: None,
             preview_candidate: None,
             preview: None,
             group_view: None,
             group_was_open: None,
+            folder_stack: None,
+            folder_stack_was_open: None,
             ghost: None,
             menu_open: false,
             mascot: None,
@@ -316,7 +386,7 @@ pub fn run() -> Result<()> {
         let _ = CONFIG_CHANGED.set(RegisterWindowMessageW(
             muelle_shell::dock_link::CONFIG_CHANGED,
         ));
-        MAIN_WINDOW.store(visual.0 as isize, Ordering::Relaxed);
+        MAIN_WINDOW.store(input.0 as isize, Ordering::Relaxed);
         // The dock inherits the "ignore Ctrl+C" attribute from its parent
         // (some tools enable it), so clear it to ensure Ctrl+C is handled.
         let _ = SetConsoleCtrlHandler(None, false);
@@ -474,6 +544,15 @@ pub fn run() -> Result<()> {
     let taking_over = APP.with_borrow_mut(|app| {
         app.as_mut().and_then(|app| {
             app.restore_transitions();
+            if app.owns_visual {
+                let _ = app.target.SetRoot(None);
+                let _ = app.target.Close();
+                // SAFETY: `app.visual` is owned by this UI thread.
+                unsafe {
+                    let _ = DestroyWindow(app.visual);
+                }
+                app.owns_visual = false;
+            }
             app.taskbar_worker.take()
         })
     });
@@ -629,7 +708,7 @@ impl App {
             self.taskbar_retry |= rebuild;
             return Ok(());
         }
-        let window = self.visual.0 as isize;
+        let window = self.input.0 as isize;
         self.taskbar_attempts = self.taskbar_attempts.saturating_add(1);
         self.taskbar_worker = Some(thread::Builder::new().name("muelle-taskbar".into()).spawn(
             move || {
@@ -673,9 +752,10 @@ impl App {
         self.taskbar_attempts = 0;
         if rebuild {
             self.appbar = None;
-            self.appbar = AppBar::register(self.visual, APPBAR_CALLBACK);
+            self.appbar = AppBar::register(self.input, APPBAR_CALLBACK);
             self.menubar = None;
             self.apply_menu_bar_setting();
+            return self.recover_dock_backdrops();
         }
         self.stage = None;
         self.refresh()

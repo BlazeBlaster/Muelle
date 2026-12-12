@@ -21,7 +21,7 @@ fn length(icon: f32, edge: DockEdge) -> f32 {
 pub fn card_length(widget: DockWidget, icon: f32, edge: DockEdge) -> f32 {
     icon * match (widget, edge.is_vertical()) {
         (DockWidget::Weather, true) => 2.2,
-        (DockWidget::Weather, false) => 4.6,
+        (DockWidget::Weather, false) => 4.0,
         (DockWidget::Clock, true) => 1.5,
         (DockWidget::Clock, false) => 2.2,
         (DockWidget::Unknown, _) => 0.0,

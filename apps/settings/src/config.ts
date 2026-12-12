@@ -130,6 +130,8 @@ export interface Config {
   magnification: boolean;
   magnifiedSize: number;
   dockPosition: DockPosition;
+  /** Optional per-display dock edge overrides when `dockAllDisplays` is on. */
+  dockPositionByDisplay?: Record<string, DockPosition>;
   dockMonitor: string | null;
   /** Show simultaneous Docks on every connected display at the same time. */
   dockAllDisplays?: boolean;
@@ -186,8 +188,6 @@ export interface Config {
   menuBarDimInactive?: boolean;
   /** An always visible bar takes the maximized window's colour. */
   menuBarWindowTint?: boolean;
-  /** The shadow under the island in the middle of the bar. */
-  menuBarIslandShadow?: boolean;
   /** Whether the island shows in the menu bar. */
   menuBarIsland?: boolean;
   /** Where the island sits; "auto" keeps each style's own place. */

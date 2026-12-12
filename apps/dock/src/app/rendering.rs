@@ -150,6 +150,9 @@ impl App {
         if let Some(folder) = &self.config.shortcuts_folder {
             entries.push(icon(folder, Role::Shortcuts, false));
         }
+        for folder in &self.config.pinned_folders {
+            entries.push(icon(&folder.path, Role::PinnedFolder, false));
+        }
         if self.config.show_downloads
             && let Some(downloads) = &self.downloads
         {
@@ -182,6 +185,7 @@ impl App {
     /// windows back in place: after the displays change (see `events`).
     pub(super) fn rebuild(&mut self) -> Result<()> {
         self.close_group_view();
+        self.close_folder_stack();
         self.display_apps = super::display_apps::DisplayApps::default();
         self.stage = None;
         for mirror in &mut self.dock_mirrors {
@@ -208,7 +212,16 @@ impl App {
         let monitor = self
             .dock_monitor()
             .context("no se pudo consultar el monitor del dock")?;
-        let edge = self.position();
+        if self.config.dock_all_displays
+            && !self.config.dock_position_by_display.is_empty()
+            && !self
+                .display_ids
+                .iter()
+                .any(|(rect, _)| *rect == monitor.screen)
+        {
+            self.refresh_display_ids();
+        }
+        let edge = self.position_on(monitor.screen);
         let key = StageKey {
             edge_gap: self.config.dock_edge_gap,
             window_gap: self.config.dock_window_gap,
@@ -248,6 +261,13 @@ impl App {
                     .is_none_or(|group| group.apps.as_slice() != view.apps()))
         {
             self.close_group_view();
+        }
+        if let Some(view) = &self.folder_stack
+            && (popup_context_changed
+                || !view.matches_context(Theme::new(key.look), key.scale, key.edge)
+                || self.pinned_folder(&view.root_folder).is_none())
+        {
+            self.close_folder_stack();
         }
 
         let scale = monitor.scale;
@@ -670,12 +690,23 @@ impl App {
         if drag.is_some() {
             self.hovered = None;
         }
-        // The open group's name would cover its unfolded apps.
-        let open_group = self.group_view.as_ref().and_then(|view| {
-            self.entries
-                .iter()
-                .position(|entry| entry.id.as_deref() == Some(view.group_id.as_str()))
-        });
+        // The open group's or folder stack's name would cover its unfolded popup.
+        let open_group = self
+            .group_view
+            .as_ref()
+            .and_then(|view| {
+                self.entries
+                    .iter()
+                    .position(|entry| entry.id.as_deref() == Some(view.group_id.as_str()))
+            })
+            .or_else(|| {
+                self.folder_stack.as_ref().and_then(|view| {
+                    self.entries.iter().position(|entry| {
+                        entry.role == Role::PinnedFolder
+                            && entry.id.as_deref() == Some(view.root_folder.as_str())
+                    })
+                })
+            });
         let at_rest = self.amount.value == 0.0
             && self.bounces.is_empty()
             && self.slide.is_settled()

@@ -81,14 +81,10 @@ impl App {
                             .map_or_else(|| fallback_name(member), |visual| visual.name.clone())
                     })
                     .collect();
+                let label_text = shorten(&names.join(", "), GROUP_LABEL_CHARS);
                 let label = self
                     .gfx
-                    .label_brush(
-                        &shorten(&names.join(", "), GROUP_LABEL_CHARS),
-                        scale,
-                        light,
-                        edge,
-                    )
+                    .label_brush(&label_text, scale, light, edge)
                     .inspect_err(|error| eprintln!("muelle: etiqueta del grupo `{id}`: {error:#}"))
                     .ok();
                 self.assets.insert(
@@ -96,6 +92,7 @@ impl App {
                     Asset {
                         icon,
                         label,
+                        label_text,
                         drawn_for: entry.members.clone(),
                     },
                 );
@@ -126,6 +123,7 @@ impl App {
                     Asset {
                         icon: None,
                         label,
+                        label_text: title,
                         drawn_for: Vec::new(),
                     },
                 );
@@ -133,12 +131,14 @@ impl App {
             }
             if id == START_ID {
                 let icon = self.gfx.start_brush(wanted).ok();
-                let label = self.gfx.label_brush(text().start, scale, light, edge).ok();
+                let label_text = text().start.to_owned();
+                let label = self.gfx.label_brush(&label_text, scale, light, edge).ok();
                 self.assets.insert(
                     id.clone(),
                     Asset {
                         icon,
                         label,
+                        label_text,
                         drawn_for: Vec::new(),
                     },
                 );
@@ -166,6 +166,7 @@ impl App {
                 Asset {
                     icon,
                     label,
+                    label_text: name,
                     drawn_for: Vec::new(),
                 },
             );
@@ -203,6 +204,9 @@ impl App {
             .collect();
         for id in &groups {
             self.assets.remove(id);
+        }
+        if self.prune_duplicate_recent(std::time::Instant::now()) {
+            super::preferences::save_settings(&self.roster, &self.config);
         }
         // Mirror scenes also retained the previous placeholder/brush. Their
         // entries can stay identical while an icon finishes loading.

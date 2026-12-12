@@ -28,8 +28,8 @@ use crate::{
 };
 
 use super::{
-    Action, CLOCK_TIMER, HEIGHT, INPUT_EVERY_MS, INPUT_TIMER, Island, IslandAction, Look,
-    MONITOR_EVERY_MS, MONITOR_FIRST_MS, MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE,
+    Action, CLOCK_TIMER, HEIGHT, INPUT_EVERY_MS, INPUT_TIMER, Island, IslandAction, IslandSection,
+    Look, MONITOR_EVERY_MS, MONITOR_FIRST_MS, MONITOR_TIMER, MenuBar, NETWORK_TIMER, OFFLINE_GRACE,
     Status, TRACK_GAP, TRACK_GAP_TIMER, WIFI_CHANGED, accessory_readings,
     controls::same_volume_indicator,
     island::{available_panel, toggle_panel, usage_moment},
@@ -568,11 +568,46 @@ impl MenuBar {
             })
     }
 
+    /// The part of the island under a right click at `x`, `y` on the bar, and
+    /// where its menu hangs: centred under that part, below the bar.
+    pub fn island_section_at(&self, x: f32, y: f32) -> Option<(IslandSection, POINT)> {
+        if y < 0.0 || y >= HEIGHT * self.look.as_ref().map_or(1.0, |look| look.scale) {
+            return None;
+        }
+        self.island_hits.iter().find_map(|hit| {
+            let section = match hit.action {
+                IslandAction::Toggle(Island::Music) => IslandSection::Player,
+                IslandAction::Toggle(Island::Usage) => IslandSection::Usage,
+                _ => return None,
+            };
+            let (left, _, right, _) = hit.bounds;
+            hit.at(x, y).then(|| {
+                (
+                    section,
+                    POINT {
+                        x: self.bounds.left + ((left + right) * 0.5) as i32,
+                        y: self.bounds.bottom + 6,
+                    },
+                )
+            })
+        })
+    }
+
     /// Renew the host sample without rebuilding an open island or its controls.
     pub fn refresh_backdrops(&self, gfx: &Gfx) -> Result<()> {
         gfx.refresh_window_backdrops(self.hwnd, &self.surface)?;
         for mirror in &self.mirrors {
             mirror.refresh_backdrops(gfx)?;
+        }
+        Ok(())
+    }
+
+    /// Stronger recovery for theme/power/boot changes: toggles the DWM host
+    /// backdrop flag on Windows 11 before rebinding host backdrop brushes.
+    pub fn reset_backdrops(&self, gfx: &Gfx) -> Result<()> {
+        gfx.reset_window_backdrops(self.hwnd, &self.surface)?;
+        for mirror in &self.mirrors {
+            mirror.reset_backdrops(gfx)?;
         }
         Ok(())
     }
@@ -619,7 +654,8 @@ impl MenuBar {
         let appearance = appearance::menu_bar();
         let input = system::input_language();
         let tint = self.window_color.filter(|_| self.widgets.window_tint);
-        self.sync_input_timer(input.as_deref());
+        let shown = self.visible && (!self.auto_hide || self.revealed);
+        self.sync_input_timer(shown, input.is_some());
         let look = Look {
             tray: self
                 .tray
@@ -698,11 +734,18 @@ impl MenuBar {
         }
     }
 
-    /// Reads the IME mode again only while the language in front has one.
-    fn sync_input_timer(&self, input: Option<&str>) {
-        // SAFETY: A timer on our own window; setting an existing id replaces it.
+    /// Polls the foreground input layout/IME mode only on the primary visible
+    /// bar when a language indicator is shown (2+ layouts or an IME).
+    pub(super) fn sync_input_timer(&mut self, shown: bool, has_indicator: bool) {
+        let wanted = should_poll_input(shown, self.mirror.is_some(), has_indicator);
+        if wanted == self.input_timer_active {
+            return;
+        }
+        self.input_timer_active = wanted;
+        // SAFETY: A timer on our own window; toggling only on state change avoids
+        // resetting the timer phase during unrelated refreshes.
         unsafe {
-            if input.is_some_and(|input| input.contains(':')) {
+            if wanted {
                 SetTimer(Some(self.hwnd), INPUT_TIMER, INPUT_EVERY_MS, None);
             } else {
                 let _ = KillTimer(Some(self.hwnd), INPUT_TIMER);
@@ -710,7 +753,7 @@ impl MenuBar {
         }
     }
 
-    /// Redraws when the IME mode in front changed since the last draw.
+    /// Redraws when the foreground keyboard layout or IME mode changed.
     pub fn input_tick(&mut self, gfx: &Gfx) -> Result<()> {
         let shown = self.look.as_ref().and_then(|look| look.input.as_deref());
         if system::input_language().as_deref() == shown {
@@ -1048,4 +1091,24 @@ pub(super) fn track_gap_left(gone_for: Duration) -> Option<Duration> {
     TRACK_GAP
         .checked_sub(gone_for)
         .filter(|left| !left.is_zero())
+}
+
+fn should_poll_input(shown: bool, is_mirror: bool, has_indicator: bool) -> bool {
+    shown && !is_mirror && has_indicator
+}
+
+#[cfg(test)]
+mod input_timer_tests {
+    use super::should_poll_input;
+
+    #[test]
+    fn polls_only_on_visible_primary_bar_when_language_indicator_is_shown() {
+        // Multi-layout non-IME ("EN", "RU") and IME ("JA:あ") both have an indicator (issue #191).
+        assert!(should_poll_input(true, false, true));
+        // Single non-IME layout has no indicator: zero idle wakeups.
+        assert!(!should_poll_input(true, false, false));
+        // Hidden / auto-hidden / fullscreen bar and secondary-display mirrors do not poll.
+        assert!(!should_poll_input(false, false, true));
+        assert!(!should_poll_input(true, true, true));
+    }
 }

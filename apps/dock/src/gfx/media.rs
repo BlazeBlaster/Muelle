@@ -193,6 +193,38 @@ impl Gfx {
         })
     }
 
+    /// Playlist / music-library icon: three dots and three rounded lines
+    /// symmetrically centered on a 20×20 grid so it sits dead-center inside
+    /// circular and rounded-square buttons at every DPI.
+    pub fn library_brush(&self, scale: f32, ink: Ink) -> Result<LabelBrush> {
+        let side = (16.0 * scale).round().max(1.0);
+        let brush = self.draw(side as u32, side as u32, |dc| paint_library(dc, side, ink))?;
+        Ok(LabelBrush {
+            brush,
+            width: side,
+            height: side,
+        })
+    }
+
+    /// Solid vector media transport icon (`Previous`, `Play`, `Pause`, `Next`),
+    /// optically centered on a 20×20 grid at any DPI.
+    pub fn transport_brush(
+        &self,
+        glyph: TransportGlyph,
+        scale: f32,
+        ink: Ink,
+    ) -> Result<LabelBrush> {
+        let side = (18.0 * scale).round().max(1.0);
+        let brush = self.draw(side as u32, side as u32, |dc| {
+            paint_transport(dc, side, glyph, ink)
+        })?;
+        Ok(LabelBrush {
+            brush,
+            width: side,
+            height: side,
+        })
+    }
+
     /// Deterministic gradient cover art for tracks without embedded artwork.
     /// Pass `radius = side as f32 / 2.0` for circular triggers or a corner
     /// radius for rounded square popup/list thumbnails.
@@ -432,6 +464,96 @@ fn paint_repeat(dc: &ID2D1DeviceContext, side: f32, mode: RepeatGlyph, ink: Ink)
     Ok(())
 }
 
+fn paint_library(dc: &ID2D1DeviceContext, side: f32, ink: Ink) -> Result<()> {
+    // 20×20 symmetric grid:
+    // Left ink edge: dot cx(4.15) - r(1.05) = 3.10
+    // Right ink edge: bar end(16.05) + stroke/2(0.85) = 16.90
+    // 3.10 + 16.90 = 20.00 -> exact horizontal center = 10.00.
+    // Vertical rows: 5.5, 10.0, 14.5 -> exact vertical center = 10.00.
+    let pen = MediaPen::new(dc, side, 20.0, 1.7, ink)?;
+    let dot_r = (1.05 * pen.unit).max(0.95);
+    // SAFETY: Brush, stroke style and ellipses stay alive through every draw call.
+    unsafe {
+        for y in [5.5, 10.0, 14.5] {
+            let dot = D2D1_ELLIPSE {
+                point: pen.pt(4.15, y),
+                radiusX: dot_r,
+                radiusY: dot_r,
+            };
+            dc.FillEllipse(&dot, &pen.ink);
+            dc.DrawLine(
+                pen.pt(7.7, y),
+                pen.pt(16.05, y),
+                &pen.ink,
+                pen.stroke,
+                Some(&pen.round),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn paint_transport(
+    dc: &ID2D1DeviceContext,
+    side: f32,
+    glyph: TransportGlyph,
+    ink: Ink,
+) -> Result<()> {
+    let pen = MediaPen::new(dc, side, 20.0, 1.5, ink)?;
+    let fill_rounded = |left: f32, top: f32, right: f32, bottom: f32, radius: f32| {
+        let rect = D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left: left * pen.unit,
+                top: top * pen.unit,
+                right: right * pen.unit,
+                bottom: bottom * pen.unit,
+            },
+            radiusX: radius * pen.unit,
+            radiusY: radius * pen.unit,
+        };
+        // SAFETY: `pen.ink` lives through the synchronous draw call.
+        unsafe {
+            dc.FillRoundedRectangle(&rect, &pen.ink);
+        }
+    };
+    let fill_triangle = |p0: (f32, f32), p1: (f32, f32), p2: (f32, f32)| -> Result<()> {
+        // SAFETY: Path geometry and sink live for both fill and rounded-corner stroke.
+        unsafe {
+            let path = pen.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.BeginFigure(pen.pt(p0.0, p0.1), D2D1_FIGURE_BEGIN_FILLED);
+            sink.AddLine(pen.pt(p1.0, p1.1));
+            sink.AddLine(pen.pt(p2.0, p2.1));
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            sink.Close()?;
+            dc.FillGeometry(&path, &pen.ink, None);
+            // Soft round join removes sharp pixel spikes at the triangle vertices.
+            dc.DrawGeometry(&path, &pen.ink, (1.1 * pen.unit).max(0.8), Some(&pen.round));
+        }
+        Ok(())
+    };
+    match glyph {
+        TransportGlyph::Pause => {
+            fill_rounded(5.4, 4.3, 8.5, 15.7, 1.1);
+            fill_rounded(11.5, 4.3, 14.6, 15.7, 1.1);
+        }
+        TransportGlyph::Play => {
+            // Optically shifted slightly right so the triangle's visual center
+            // sits dead-center inside circular buttons.
+            fill_triangle((6.6, 4.7), (15.4, 10.0), (6.6, 15.3))?;
+        }
+        TransportGlyph::Previous => {
+            fill_rounded(4.4, 5.1, 6.2, 14.9, 0.8);
+            fill_triangle((7.2, 10.0), (15.0, 5.4), (15.0, 14.6))?;
+        }
+        TransportGlyph::Next => {
+            fill_triangle((5.0, 5.4), (12.8, 10.0), (5.0, 14.6))?;
+            fill_rounded(13.8, 5.1, 15.6, 14.9, 0.8);
+        }
+    }
+    Ok(())
+}
+
 fn paint_gradient_cover(
     dc: &ID2D1DeviceContext,
     side: f32,
@@ -551,6 +673,19 @@ mod tests {
                 }
                 for mode in [RepeatGlyph::Off, RepeatGlyph::All, RepeatGlyph::One] {
                     let icon = gfx.repeat_brush(mode, scale, ink)?;
+                    assert!(icon.width > 0.0 && icon.height == icon.width);
+                    assert!(icon.brush.Surface().is_ok());
+                }
+                let library = gfx.library_brush(scale, ink)?;
+                assert!(library.width > 0.0 && library.height == library.width);
+                assert!(library.brush.Surface().is_ok());
+                for glyph in [
+                    TransportGlyph::Previous,
+                    TransportGlyph::Play,
+                    TransportGlyph::Pause,
+                    TransportGlyph::Next,
+                ] {
+                    let icon = gfx.transport_brush(glyph, scale, ink)?;
                     assert!(icon.width > 0.0 && icon.height == icon.width);
                     assert!(icon.brush.Surface().is_ok());
                 }

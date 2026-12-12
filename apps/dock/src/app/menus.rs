@@ -3,24 +3,28 @@
 use std::{sync::atomic::Ordering, thread};
 
 use anyhow::Result;
+use muelle_config::{FolderSort, FolderView};
 use muelle_core::{layout::Rect, magnify::magnify};
-use muelle_shell::{end_task::PreparedEndTask, jumplist, launcher, pins, tracker};
+use muelle_shell::{end_task::PreparedEndTask, folder, jumplist, launcher, pins, tracker};
 use windows::Win32::Foundation::{HWND, POINT};
 
 use crate::{
     folder_menu,
     menu::{self, MenuItem},
-    shell_work::{self, Action as ShellAction},
+    menubar::IslandSection,
+    shell_work::{self, Action as ShellAction, SettingsPage},
     strings::{self, text},
 };
 
 use super::{
-    App, CMD_ADD_SEPARATOR, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK, CMD_FORGET_RECENT,
-    CMD_HIDE_FIXED, CMD_JUMP, CMD_OPEN, CMD_QUIT_APP, CMD_QUIT_DOCK, CMD_REMOVE_FOLDER,
-    CMD_REMOVE_SEPARATOR, CMD_REVEAL, CMD_RUN_AS_ADMIN, CMD_SETTINGS, CMD_SHOW_DESKTOP,
-    CMD_TASK_MANAGER, CMD_TASKBAR_SETTINGS, CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN, CMD_UNGROUP,
-    CMD_WINDOW, CMD_WINDOWS_SETTINGS, MAIN_WINDOW, MENU_TITLE_CHARS, MENU_WINDOWS, MenuRequest,
-    MenuTarget, Outside, Role, Stage,
+    App, CMD_ADD_FOLDER, CMD_ADD_SEPARATOR, CMD_CLOSE_WINDOW, CMD_EMPTY_BIN, CMD_END_TASK,
+    CMD_FOLDER_SORT_ADDED, CMD_FOLDER_SORT_KIND, CMD_FOLDER_SORT_MODIFIED, CMD_FOLDER_SORT_NAME,
+    CMD_FOLDER_VIEW_FAN, CMD_FOLDER_VIEW_GRID, CMD_FOLDER_VIEW_LIST, CMD_FORGET_RECENT,
+    CMD_HIDE_FIXED, CMD_JUMP, CMD_OPEN, CMD_PINNED_FOLDER_REMOVE, CMD_QUIT_APP, CMD_QUIT_DOCK,
+    CMD_REMOVE_FOLDER, CMD_REMOVE_SEPARATOR, CMD_REVEAL, CMD_RUN_AS_ADMIN, CMD_SETTINGS,
+    CMD_SHOW_DESKTOP, CMD_TASK_MANAGER, CMD_TASKBAR_SETTINGS, CMD_TOGGLE_HIDING, CMD_TOGGLE_PIN,
+    CMD_UNGROUP, CMD_WINDOW, CMD_WINDOWS_SETTINGS, MAIN_WINDOW, MENU_TITLE_CHARS, MENU_WINDOWS,
+    MenuRequest, MenuTarget, Outside, Role, Stage,
     events::menu_bar_refresh,
     lifecycle::{main_window, request_quit},
     preferences::{
@@ -60,8 +64,8 @@ pub(super) fn run_outside(outside: Outside) {
         Outside::ShowDesktop => launcher::show_desktop(),
         Outside::UnpinFromTaskbar(id) => submit(ShellAction::Unpin { id }),
         Outside::OpenJump { target, program } => submit(ShellAction::OpenJump { target, program }),
-        Outside::OpenSettings { weather, point } => submit(ShellAction::Settings {
-            weather,
+        Outside::OpenSettings { page, point } => submit(ShellAction::Settings {
+            page,
             point: (point.x, point.y),
         }),
         Outside::InputMenu { gfx, anchor, look } => {
@@ -146,6 +150,45 @@ pub(super) fn run_outside(outside: Outside) {
             }
             menu_bar_refresh();
         }
+        Outside::IslandMenu {
+            gfx,
+            anchor,
+            look,
+            section,
+        } => {
+            const HIDE: u32 = 1;
+            const SETTINGS: u32 = 2;
+            let text = strings::text();
+            let items = [
+                MenuItem::action(
+                    HIDE,
+                    match section {
+                        IslandSection::Player => text.island_hide_player,
+                        IslandSection::Usage => text.island_hide_usage,
+                    },
+                ),
+                MenuItem::Separator,
+                MenuItem::action(SETTINGS, text.island_settings),
+            ];
+            with_app("abrir menú de la isla", |app| {
+                app.menu_open = true;
+                app.suspend_companion();
+                Ok(())
+            });
+            let chosen = menu::show_below(&gfx, main_window(), &items, anchor, look);
+            with_app("cerrar menú de la isla", App::after_menu);
+            match chosen {
+                Some(HIDE) => with_app("ocultar parte de la isla", |app| {
+                    app.hide_island_section(section)
+                }),
+                Some(SETTINGS) => submit(ShellAction::Settings {
+                    page: SettingsPage::Island,
+                    point: (anchor.x, anchor.y),
+                }),
+                _ => {}
+            }
+            menu_bar_refresh();
+        }
         Outside::EndTask(target) => {
             // Captured kernel handles are Send; no HWND or PID is resolved
             // again after the menu. Never wait on an unresponsive UI thread.
@@ -191,6 +234,7 @@ pub(super) fn run_outside(outside: Outside) {
         }
         Outside::FolderMenu {
             folder,
+            sort,
             anchor,
             placement,
             dark,
@@ -199,19 +243,60 @@ pub(super) fn run_outside(outside: Outside) {
                 app.menu_open = true;
                 app.render()
             });
-            let chosen = folder_menu::show(main_window(), &folder, anchor, dark, placement);
+            let chosen =
+                folder_menu::show_sorted(main_window(), &folder, sort, anchor, dark, placement);
             with_app("menú cerrado", App::after_menu);
             if let Some(path) = chosen {
                 submit(ShellAction::Open { id: path });
+            }
+        }
+        Outside::PickPinnedFolder => {
+            with_app("elegir carpeta para el dock", |app| {
+                app.menu_open = true;
+                app.render()
+            });
+            let chosen = folder::pick(main_window().0 as isize, None);
+            with_app("selector de carpeta cerrado", |app| {
+                app.after_menu()?;
+                if let Some(path) = chosen {
+                    app.pin_folder(path)?;
+                }
+                Ok(())
+            });
+        }
+        Outside::DragFile(path) => {
+            if let Err(error) = folder::drag_file(&path) {
+                muelle_shell::log::line(&format!("arrastrar archivo `{path}`: {error}"));
             }
         }
     }
 }
 
 impl App {
+    /// Turns off the player or AI usage, as its switch in Settings does, and
+    /// applies it as any change saved there. Settings keeps the switch to
+    /// show it again.
+    pub(super) fn hide_island_section(&mut self, section: IslandSection) -> Result<()> {
+        let key = match section {
+            IslandSection::Player => "menuBarMusic",
+            IslandSection::Usage => "aiUsage",
+        };
+        let patch = serde_json::Map::from_iter([(key.to_owned(), serde_json::Value::Bool(false))]);
+        let saved = muelle_config::update_preferences(&muelle_config::default_path(), patch)?;
+        self.apply_saved_config(saved)
+    }
+
     /// The shortcuts folder's menu, above its icon. The label hides while
     /// the menu is open, as for the context menu.
     pub(super) fn folder_menu(&mut self, folder: String) -> Result<Option<Outside>> {
+        self.folder_menu_sorted(folder, FolderSort::Name)
+    }
+
+    pub(super) fn folder_menu_sorted(
+        &mut self,
+        folder: String,
+        sort: FolderSort,
+    ) -> Result<Option<Outside>> {
         let Some(anchor) = self.hovered.and_then(|index| self.anchor_beside(index)) else {
             return Ok(None);
         };
@@ -221,11 +306,13 @@ impl App {
             .map_or(menu::Placement::Above, Stage::menu_placement);
         self.close_preview();
         self.close_group_view();
+        self.close_folder_stack();
         self.hovered = None;
         self.hovering = false;
         self.render()?;
         Ok(Some(Outside::FolderMenu {
             folder,
+            sort,
             anchor,
             placement,
             dark: !crate::appearance::light(),
@@ -252,6 +339,7 @@ impl App {
     pub(super) fn on_middle_click(&mut self) -> Result<Option<Outside>> {
         self.close_preview();
         self.close_group_view();
+        self.close_folder_stack();
         if self.pointer_at_click()?.is_none() {
             return Ok(None);
         }
@@ -281,6 +369,7 @@ impl App {
         }
         self.close_preview();
         self.close_group_view();
+        self.close_folder_stack();
         if self.pointer_at_click()?.is_none() {
             return Ok(None);
         }
@@ -340,6 +429,7 @@ impl App {
                     MenuItem::action(CMD_TASKBAR_SETTINGS, text().taskbar_settings),
                     MenuItem::action(CMD_WINDOWS_SETTINGS, text().windows_settings),
                     MenuItem::Separator,
+                    MenuItem::action(CMD_ADD_FOLDER, text().add_folder_to_dock),
                     MenuItem::action(CMD_SETTINGS, text().settings),
                     MenuItem::Separator,
                     MenuItem::action(CMD_QUIT_DOCK, text().quit_dock),
@@ -492,6 +582,58 @@ impl App {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
                 items.push(MenuItem::action(CMD_REVEAL, t.show_in_explorer));
             }
+            Role::PinnedFolder => {
+                let current_sort = self
+                    .pinned_folder(id)
+                    .map_or(FolderSort::Name, |folder| folder.sort);
+                let current_view = self
+                    .pinned_folder(id)
+                    .map_or(FolderView::Grid, |folder| folder.view);
+                items.push(MenuItem::Header(t.folder_sort_by.into()));
+                for (cmd, label, sort) in [
+                    (CMD_FOLDER_SORT_NAME, t.folder_sort_name, FolderSort::Name),
+                    (
+                        CMD_FOLDER_SORT_ADDED,
+                        t.folder_sort_date_added,
+                        FolderSort::DateAdded,
+                    ),
+                    (
+                        CMD_FOLDER_SORT_MODIFIED,
+                        t.folder_sort_date_modified,
+                        FolderSort::DateModified,
+                    ),
+                    (CMD_FOLDER_SORT_KIND, t.folder_sort_kind, FolderSort::Kind),
+                ] {
+                    items.push(MenuItem::Action {
+                        command: cmd,
+                        label: label.into(),
+                        checked: current_sort == sort,
+                        enabled: true,
+                        icon: None,
+                    });
+                }
+                items.push(MenuItem::Separator);
+                items.push(MenuItem::Header(t.folder_view_as.into()));
+                for (cmd, label, view) in [
+                    (CMD_FOLDER_VIEW_GRID, t.folder_view_grid, FolderView::Grid),
+                    (CMD_FOLDER_VIEW_FAN, t.folder_view_fan, FolderView::Fan),
+                    (CMD_FOLDER_VIEW_LIST, t.folder_view_list, FolderView::List),
+                ] {
+                    items.push(MenuItem::Action {
+                        command: cmd,
+                        label: label.into(),
+                        checked: current_view == view,
+                        enabled: true,
+                        icon: None,
+                    });
+                }
+                items.push(MenuItem::Separator);
+                items.push(MenuItem::action(CMD_OPEN, t.open_in_explorer));
+                items.push(MenuItem::action(
+                    CMD_PINNED_FOLDER_REMOVE,
+                    t.remove_from_dock,
+                ));
+            }
             // The folder is chosen in Settings, so changing it opens them.
             Role::Shortcuts => {
                 items.push(MenuItem::action(CMD_OPEN, t.open));
@@ -545,8 +687,9 @@ impl App {
                 CMD_TASK_MANAGER => Ok(Some(Outside::Open("taskmgr.exe".into()))),
                 CMD_TASKBAR_SETTINGS => Ok(Some(Outside::Open("ms-settings:taskbar".into()))),
                 CMD_WINDOWS_SETTINGS => Ok(Some(Outside::Open("ms-settings:".into()))),
+                CMD_ADD_FOLDER => Ok(Some(Outside::PickPinnedFolder)),
                 CMD_SETTINGS => Ok(Some(Outside::OpenSettings {
-                    weather: false,
+                    page: SettingsPage::Any,
                     point,
                 })),
                 _ => Ok(None),
@@ -574,7 +717,7 @@ impl App {
                 None
             }
             CMD_SETTINGS => Some(Outside::OpenSettings {
-                weather: false,
+                page: SettingsPage::Any,
                 point,
             }),
             CMD_HIDE_FIXED => {
@@ -611,6 +754,38 @@ impl App {
                 }
                 self.config.shortcuts_folder = None;
                 self.refresh()?;
+                None
+            }
+            CMD_PINNED_FOLDER_REMOVE => {
+                self.unpin_folder(&id)?;
+                None
+            }
+            CMD_FOLDER_SORT_NAME => {
+                self.set_folder_sort(&id, FolderSort::Name)?;
+                None
+            }
+            CMD_FOLDER_SORT_ADDED => {
+                self.set_folder_sort(&id, FolderSort::DateAdded)?;
+                None
+            }
+            CMD_FOLDER_SORT_MODIFIED => {
+                self.set_folder_sort(&id, FolderSort::DateModified)?;
+                None
+            }
+            CMD_FOLDER_SORT_KIND => {
+                self.set_folder_sort(&id, FolderSort::Kind)?;
+                None
+            }
+            CMD_FOLDER_VIEW_GRID => {
+                self.set_folder_view(&id, FolderView::Grid)?;
+                None
+            }
+            CMD_FOLDER_VIEW_FAN => {
+                self.set_folder_view(&id, FolderView::Fan)?;
+                None
+            }
+            CMD_FOLDER_VIEW_LIST => {
+                self.set_folder_view(&id, FolderView::List)?;
                 None
             }
             CMD_OPEN => {

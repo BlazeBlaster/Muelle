@@ -33,9 +33,17 @@ pub enum RepeatGlyph {
     One,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TransportGlyph {
+    Previous,
+    Play,
+    Pause,
+    Next,
+}
+
 use anyhow::{Context, Result};
 use muelle_core::frame::DockEdge;
-use muelle_shell::icons::IconImage;
+use muelle_shell::{icons::IconImage, system::icon_font};
 use windows::{
     Foundation::Size,
     Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat},
@@ -1882,16 +1890,6 @@ fn text_font() -> windows::core::PCWSTR {
         w!("Segoe UI Variable Text")
     } else {
         w!("Segoe UI")
-    }
-}
-
-/// The system icon font. Windows 10 has Segoe MDL2 Assets instead of Segoe
-/// Fluent Icons; the symbols the menu bar uses share the same code points.
-fn icon_font() -> windows::core::PCWSTR {
-    if muelle_shell::system::is_windows_11() {
-        w!("Segoe Fluent Icons")
-    } else {
-        w!("Segoe MDL2 Assets")
     }
 }
 
