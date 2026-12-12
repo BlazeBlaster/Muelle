@@ -243,16 +243,24 @@ pub(super) fn draw_groups(
     Ok(anchors)
 }
 
-/// The same triggers with the usage `width` wide.
+/// The same triggers with the usage `width` wide, capped so the island stays
+/// within `max_total` and `draw_groups` can close the spacing instead of
+/// overflowing the bar.
 pub(super) fn resize_usage(
     mut triggers: [(Island, Option<Span>); 2],
     width: f32,
+    max_total: f32,
 ) -> [(Island, Option<Span>); 2] {
+    let prefix = match triggers {
+        [(_, Some(music)), (_, Some(usage))] => (usage.left - music.left).max(0.0),
+        _ => 0.0,
+    };
+    let clamped = width.min((max_total - prefix).max(0.0)).round();
     for (island, span) in &mut triggers {
         if *island == Island::Usage
             && let Some(span) = span
         {
-            span.right = span.left + width.round();
+            span.right = span.left + clamped;
         }
     }
     triggers
@@ -456,5 +464,34 @@ mod tests {
         assert_eq!(place_beside(100.0, ROOM, 450.0, island, 6.0), Some(294.0));
         assert_eq!(place_beside(100.0, ROOM, 560.0, island, 6.0), Some(606.0));
         assert_eq!(place_beside(350.0, ROOM, 450.0, island, 6.0), None);
+    }
+
+    #[test]
+    fn manual_spacing_resize_never_overflows_available_room() {
+        let triggers = [
+            (
+                Island::Music,
+                Some(Span {
+                    left: 100.0,
+                    right: 300.0,
+                }),
+            ),
+            (
+                Island::Usage,
+                Some(Span {
+                    left: 308.0,
+                    right: 450.0,
+                }),
+            ),
+        ];
+        let resized = resize_usage(triggers, 350.0, 400.0);
+        let total = resized[0]
+            .1
+            .zip(resized[1].1)
+            .map(|(music, usage)| usage.right - music.left);
+        assert_eq!(total, Some(400.0));
+
+        let plenty = resize_usage(triggers, 180.0, 600.0);
+        assert_eq!(plenty[1].1.map(Span::width), Some(180.0));
     }
 }

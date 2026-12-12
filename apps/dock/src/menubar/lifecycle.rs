@@ -278,6 +278,7 @@ impl MenuBar {
             mirror,
             mirrors: Vec::new(),
             active_display: None,
+            input_timer_active: false,
         };
         // A copy draws once the primary bar gives it something to draw.
         if primary {

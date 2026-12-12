@@ -160,6 +160,11 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn drop_clock_card(&mut self) {
+        self.clock.card = None;
+        self.clock.failed = None;
+    }
+
     pub(super) fn clock_resumed(&mut self) {
         self.clock.failed = None;
         self.clock.armed = None;

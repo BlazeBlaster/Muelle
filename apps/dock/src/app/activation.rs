@@ -319,7 +319,7 @@ impl App {
         );
         let icon_px = self.config.icon_size as f32 * scale;
         Some(FlightTarget {
-            slot: edge_fallback_slot(screen, self.position(), icon_px, aspect),
+            slot: edge_fallback_slot(screen, self.position_on(screen), icon_px, aspect),
             behind: bar,
         })
     }
@@ -449,7 +449,7 @@ impl App {
                 slot,
                 FlightPlacement {
                     screen,
-                    edge: self.position(),
+                    edge: self.position_on(screen),
                     behind,
                 },
                 self.config.genie_speed.seconds(),
@@ -530,7 +530,7 @@ impl App {
                 frame,
                 FlightPlacement {
                     screen,
-                    edge: self.position(),
+                    edge: self.position_on(screen),
                     behind,
                 },
                 self.config.genie_speed.seconds(),
@@ -566,6 +566,7 @@ impl App {
         self.sync_companion();
         self.close_preview();
         self.close_group_view();
+        self.close_folder_stack();
         self.flights.clear();
         self.switch_started = Instant::now();
         // SAFETY: Timers on our own window.
@@ -842,6 +843,11 @@ impl App {
                 refined |= self.roster.refine_pin(&profile.executable, &window.app_id);
             }
         }
+        let now = Instant::now();
+        self.recent_dedup.observe(
+            self.windows.iter().map(|window| window.app_id.as_str()),
+            now,
+        );
         let mut changed = refined
             | self
                 .roster
@@ -853,6 +859,7 @@ impl App {
                 changed |= self.roster.forget_recent(&profile.executable);
             }
         }
+        changed |= self.prune_duplicate_recent(now);
         if !self.config.pin_explorer {
             self.roster.forget_recent(&explorer_id());
         }
@@ -861,7 +868,6 @@ impl App {
         }
 
         // The launching app has opened a window, so finish its current bounce.
-        let now = Instant::now();
         for (id, bounce) in &mut self.bounces {
             if bounce.until.is_none() && self.roster.is_running(id) {
                 let elapsed = now.duration_since(bounce.start).as_secs_f32();

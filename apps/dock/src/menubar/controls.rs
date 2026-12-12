@@ -200,7 +200,7 @@ impl MenuBar {
         unsafe {
             SetCapture(self.hwnd);
         }
-        self.queue_volume(span, y);
+        self.queue_volume(span, x, y);
         self.paint_volume_preview(gfx)
     }
 
@@ -503,8 +503,8 @@ impl MenuBar {
         Ok(())
     }
 
-    pub(super) fn queue_volume(&mut self, span: VolumeTrack, y: f32) {
-        let percent = volume_percent(span, y);
+    pub(super) fn queue_volume(&mut self, span: VolumeTrack, x: f32, y: f32) {
+        let percent = volume_percent(span, x, y);
         self.volume_target = Some(percent);
         if let Some(controls) = &mut self.volume_controls {
             // Optimistic GPU-only feedback is independent of endpoint latency.
@@ -544,13 +544,13 @@ impl MenuBar {
         Ok(())
     }
 
-    pub fn release_volume(&mut self, y: Option<f32>) -> Result<bool> {
+    pub fn release_volume(&mut self, point: Option<(f32, f32)>) -> Result<bool> {
         let Some(span) = self.volume_drag.take() else {
-            return Ok(y.is_some() && std::mem::take(&mut self.suppress_volume_release));
+            return Ok(point.is_some() && std::mem::take(&mut self.suppress_volume_release));
         };
         self.suppress_volume_release = true;
-        if let Some(y) = y {
-            self.queue_volume(span, y);
+        if let Some((x, y)) = point {
+            self.queue_volume(span, x, y);
         }
         // Clear state first: ReleaseCapture posts a capture-lost notification.
         unsafe {
@@ -578,12 +578,13 @@ pub(super) fn primary_button_pressed() -> bool {
     }
 }
 
-pub(super) fn volume_percent(span: VolumeTrack, y: f32) -> u8 {
-    let height = span.bottom - span.top;
-    if height <= 0.0 || !y.is_finite() {
+pub(super) fn volume_percent(span: VolumeTrack, x: f32, y: f32) -> u8 {
+    let at = if span.horizontal { x } else { y };
+    let length = span.end - span.start;
+    if length == 0.0 || !at.is_finite() {
         return 0;
     }
-    (((span.bottom - y) / height).clamp(0.0, 1.0) * 100.0).round() as u8
+    (((at - span.start) / length).clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
 /// The volume capsule centred under the speaker icon at `center`, kept on

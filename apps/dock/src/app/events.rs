@@ -53,6 +53,9 @@ static BACKDROP_PENDING: AtomicBool = AtomicBool::new(false);
 /// even when its display and scale end up as before. Set without the app
 /// state: Windows also sends these while the dock is moving its windows.
 static DISPLAYS_CHANGED: AtomicBool = AtomicBool::new(false);
+/// A DWM/theme/session/resume event arrived that may require recreating the
+/// Dock's host-backdrop composition surface once the coalesced refresh runs.
+static BACKDROP_HOST_REBUILD: AtomicBool = AtomicBool::new(false);
 
 fn queue_backdrop_refresh(hwnd: HWND) {
     if hwnd.0.is_null() || BACKDROP_PENDING.swap(true, Ordering::Relaxed) {
@@ -225,12 +228,36 @@ pub fn menu_bar_tray_changed(registry: bool) {
     });
 }
 pub fn menu_bar_tray_context(x: f32, y: f32) {
-    with_app("menú de bandeja", |app| {
-        if let Some(bar) = &app.menubar {
-            bar.tray_context(x, y);
-        }
-        Ok(())
+    with_app_then("menú de la barra superior", |app| {
+        let Some(window) = app.menubar.as_ref().map(|bar| bar.window().0 as isize) else {
+            return Ok(None);
+        };
+        context_menu_bar(app, window, x, y)
     });
+}
+
+/// A right click at `x`, `y` on the menu bar, or its copy on another display
+/// whose window is `window`: the island's menu over the player or AI usage,
+/// the icon's own menu over a tray icon.
+fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option<Outside>> {
+    let gfx = app.gfx.clone();
+    let Some(primary) = &mut app.menubar else {
+        return Ok(None);
+    };
+    let outside = primary.with_bar(&gfx, window, |bar| {
+        if let Some((section, anchor)) = bar.island_section_at(x, y) {
+            bar.dismiss_island(&gfx)?;
+            return Ok(Some(Outside::IslandMenu {
+                gfx: gfx.clone(),
+                anchor,
+                look: crate::appearance::menu_bar(),
+                section,
+            }));
+        }
+        bar.tray_context(x, y);
+        Ok(None)
+    })?;
+    Ok(outside.flatten())
 }
 
 /// The pointer or a timer on a copy of the menu bar on another display: the
@@ -246,9 +273,10 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
         };
         // A click is handled as on the primary bar, once the gesture is over.
         let mut click = None;
+        let mut context = None;
         primary.with_bar(&gfx, hwnd.0 as isize, |bar| {
             match event {
-                MirrorEvent::Context(x, y) => bar.tray_context(x, y),
+                MirrorEvent::Context(x, y) => context = Some((x, y)),
                 MirrorEvent::Press(x, y) => {
                     if !bar.press_progress(&gfx, x, y)?
                         && !bar.press_library_search(&gfx, x, y)?
@@ -261,7 +289,7 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
                     let seek = bar.release_progress(Some(x));
                     let search = bar.release_library_search(&gfx, Some(x))?;
                     let library = bar.release_library_scroll(&gfx, Some(y))?;
-                    let volume = bar.release_volume(Some(y))?;
+                    let volume = bar.release_volume(Some((x, y)))?;
                     if seek {
                         bar.progress_tick(&gfx)?;
                     }
@@ -291,6 +319,9 @@ pub fn menu_bar_mirror_event(hwnd: HWND, event: crate::menubar::MirrorEvent) -> 
             }
             Ok(())
         })?;
+        if let Some((x, y)) = context {
+            return context_menu_bar(app, hwnd.0 as isize, x, y);
+        }
         match click {
             Some((x, y)) => press_menu_bar(app, hwnd.0 as isize, x, y),
             None => Ok(None),
@@ -325,7 +356,7 @@ pub fn menu_bar_slider_release(point: Option<(f32, f32)>) -> bool {
             let seek = bar.release_progress(point.map(|point| point.0));
             let search = bar.release_library_search(&app.gfx, point.map(|point| point.0))?;
             let library = bar.release_library_scroll(&app.gfx, point.map(|point| point.1))?;
-            let volume = bar.release_volume(point.map(|point| point.1))?;
+            let volume = bar.release_volume(point)?;
             if seek {
                 bar.progress_tick(&app.gfx)?;
             }
@@ -532,6 +563,56 @@ pub fn group_view_press() {
     with_app("grupo", |app| match &mut app.group_view {
         Some(view) => view.press(),
         None => Ok(()),
+    });
+}
+
+pub fn folder_stack_tick() {
+    with_app_then("carpeta en el dock", |app| {
+        if let Some(view) = &mut app.folder_stack
+            && !view.tick(&app.gfx)?
+        {
+            app.close_folder_stack();
+            return Ok(None);
+        }
+        if let Some(view) = &app.folder_stack
+            && let Some(path) = view.drag_started()?
+        {
+            app.close_folder_stack();
+            return Ok(Some(Outside::DragFile(path)));
+        }
+        Ok(None)
+    });
+}
+
+pub fn folder_stack_press() {
+    with_app("carpeta en el dock", |app| match &mut app.folder_stack {
+        Some(view) => view.press(&app.gfx),
+        None => Ok(()),
+    });
+}
+
+pub fn folder_stack_moved() {
+    with_app_then("arrastrar desde carpeta", App::folder_stack_moved);
+}
+
+pub fn folder_stack_release() {
+    with_app_then("abrir desde carpeta", App::folder_stack_released);
+}
+
+pub fn folder_stack_menu() {
+    with_app_then("menú de elemento de carpeta", App::folder_stack_menu);
+}
+
+pub fn folder_stack_scroll(delta: i16) {
+    with_app("desplazar carpeta", |app| app.folder_stack_scroll(delta));
+}
+
+pub fn folder_stack_press_lost() {
+    with_app("pérdida de captura en carpeta", |app| {
+        if let Some(view) = &mut app.folder_stack {
+            view.cancel_press();
+        }
+        Ok(())
     });
 }
 
@@ -753,11 +834,12 @@ pub(super) unsafe extern "system" fn wndproc(
             queue_backdrop_refresh(main_window());
         }
         WM_DWMCOLORIZATIONCOLORCHANGED | WM_THEMECHANGED => {
+            BACKDROP_HOST_REBUILD.store(true, Ordering::Relaxed);
             queue_backdrop_refresh(main_window());
             if hwnd == main_window() {
                 // Rebind the host sample now without discarding geometry or
-                // closing previews. A real light/glass change is still picked
-                // up by the normal scene keys when Windows finishes settling.
+                // closing previews, then recover the Dock composition host once
+                // Windows' burst settles.
                 // SAFETY: This is our live main UI window.
                 unsafe {
                     SetTimer(Some(hwnd), REFRESH_TIMER, REFRESH_DELAY_MS, None);
@@ -802,6 +884,7 @@ pub(super) unsafe extern "system" fn wndproc(
         // have to become solid, or the other way round.
         WM_POWERBROADCAST if w.0 == PBT_APMPOWERSTATUSCHANGE || w.0 == PBT_POWERSETTINGCHANGE => {
             if w.0 == PBT_POWERSETTINGCHANGE {
+                BACKDROP_HOST_REBUILD.store(true, Ordering::Relaxed);
                 // SAFETY: Windows owns the setting payload for this message.
                 unsafe {
                     power::power_setting_changed(l);
@@ -886,6 +969,7 @@ pub(super) unsafe extern "system" fn wndproc(
             });
         }
         WM_WTSSESSION_CHANGE if w.0 == WTS_SESSION_UNLOCK as usize => {
+            BACKDROP_HOST_REBUILD.store(true, Ordering::Relaxed);
             with_app("desbloqueo", |app| {
                 app.companion_locked(false);
                 app.weather_locked(false);
@@ -893,6 +977,8 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.arm_welcome();
                 Ok(())
             });
+            // SAFETY: `hwnd` is this live window on its owning UI thread.
+            unsafe { SetTimer(Some(hwnd), REFRESH_TIMER, REFRESH_DELAY_MS, None) };
         }
         edge_watch::CHANGED => with_app("borde de pantalla", App::edge_changed),
         WM_TIMER if w.0 == EDGE_TIMER => with_app("mostrar al llegar al borde", App::edge_rested),
@@ -930,12 +1016,21 @@ pub(super) unsafe extern "system" fn wndproc(
                 REFRESH_TIMER => with_app("recomposición del dock", |app| {
                     app.apply_edge_settings();
                     app.sync_menu_bar_displays();
-                    if DISPLAYS_CHANGED.swap(false, Ordering::Relaxed) {
+                    let displays_changed = DISPLAYS_CHANGED.swap(false, Ordering::Relaxed);
+                    let host_rebuild = BACKDROP_HOST_REBUILD.swap(false, Ordering::Relaxed);
+                    if displays_changed && host_rebuild {
+                        app.close_group_view();
+                        app.display_apps = super::display_apps::DisplayApps::default();
+                        app.recover_dock_backdrops()?;
+                    } else if displays_changed {
                         app.rebuild()?;
+                        app.refresh_backdrops()?;
+                    } else if host_rebuild {
+                        app.recover_dock_backdrops()?;
                     } else {
                         app.refresh()?;
+                        app.refresh_backdrops()?;
                     }
-                    app.refresh_backdrops()?;
                     app.update_fullscreen()?;
                     app.power_moment();
                     Ok(())
@@ -964,6 +1059,7 @@ pub(super) unsafe extern "system" fn wndproc(
             });
         }
         WM_POWERBROADCAST if w.0 == PBT_APMRESUMEAUTOMATIC => {
+            BACKDROP_HOST_REBUILD.store(true, Ordering::Relaxed);
             with_app("reanudar reserva de espacio", |app| {
                 app.taskbar_attempts = 0;
                 app.weather_suspended(false);
@@ -979,7 +1075,10 @@ pub(super) unsafe extern "system" fn wndproc(
                 Ok(())
             });
             // SAFETY: `hwnd` is this live window on its owning UI thread.
-            unsafe { SetTimer(Some(hwnd), TASKBAR_TIMER, TASKBAR_DELAY_MS, None) };
+            unsafe {
+                SetTimer(Some(hwnd), REFRESH_TIMER, REFRESH_DELAY_MS, None);
+                SetTimer(Some(hwnd), TASKBAR_TIMER, TASKBAR_DELAY_MS, None);
+            }
             // Timers do not count the time asleep: aim it again by the clock.
             with_app("actualización", |app| {
                 app.schedule_update();

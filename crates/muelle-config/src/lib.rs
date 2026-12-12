@@ -71,6 +71,9 @@ pub struct Config {
     /// The screen edge the dock sits on. Bottom by default, as on macOS;
     /// never the top, which belongs to the menu bar.
     pub dock_position: DockPosition,
+    /// Optional per-display edge overrides when `dock_all_displays` is enabled,
+    /// keyed by the same display identity as `dock_monitor` (issue #194).
+    pub dock_position_by_display: std::collections::BTreeMap<String, DockPosition>,
     /// Fixed display interface identity; None preserves automatic edge switching.
     pub dock_monitor: Option<String>,
     /// Show simultaneous Docks on every connected display at the same time.
@@ -170,8 +173,6 @@ pub struct Config {
     /// An always visible bar takes the colour of the maximized window under
     /// it, keeping the blur. Off by default.
     pub menu_bar_window_tint: bool,
-    /// The shadow under the island in the middle of the bar. On by default.
-    pub menu_bar_island_shadow: bool,
     /// The island with music and AI usage in the menu bar. On by default.
     pub menu_bar_island: bool,
     /// Where the island sits along the bar.
@@ -251,6 +252,9 @@ pub struct Config {
     /// menu, with a submenu for each folder inside, like a Windows 10 taskbar
     /// toolbar. Only one: the user arranges the folder as they like.
     pub shortcuts_folder: Option<String>,
+    /// Folders pinned to the dock's right section that open as macOS-style stacks (issue #176).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pinned_folders: Vec<PinnedFolder>,
     /// The search window, opened by its shortcut or the menu bar's button.
     pub search: SearchConfig,
     // Retired switches, whose saved values are ignored: the attention
@@ -267,6 +271,39 @@ pub struct Config {
 pub struct DockGroup {
     pub id: String,
     pub apps: Vec<String>,
+}
+
+/// How a pinned dock folder displays its contents when clicked (issue #176).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderView {
+    Fan,
+    List,
+    #[default]
+    #[serde(other)]
+    Grid,
+}
+
+/// How a pinned dock folder orders its items (issue #176).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderSort {
+    DateAdded,
+    DateModified,
+    Kind,
+    #[default]
+    #[serde(other)]
+    Name,
+}
+
+/// A real Windows folder pinned to the dock's right section (issue #176).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[serde(rename_all = "camelCase")]
+pub struct PinnedFolder {
+    pub path: String,
+    pub view: FolderView,
+    pub sort: FolderSort,
 }
 
 /// Speed of the genie. Three steps, not a slider: a duration in milliseconds
@@ -704,6 +741,24 @@ impl Config {
         self.dock_monitor = self.dock_monitor.filter(|id| {
             !id.trim().is_empty() && id.len() <= 512 && !id.chars().any(char::is_control)
         });
+        let mut seen_displays = std::collections::HashSet::new();
+        self.dock_position_by_display = self
+            .dock_position_by_display
+            .into_iter()
+            .filter_map(|(id, pos)| {
+                let trimmed = id.trim();
+                if trimmed.is_empty()
+                    || trimmed.len() > 512
+                    || trimmed.chars().any(char::is_control)
+                {
+                    return None;
+                }
+                if !seen_displays.insert(trimmed.to_lowercase()) {
+                    return None;
+                }
+                Some((trimmed.to_owned(), pos))
+            })
+            .collect();
         self.magnified_size = self
             .magnified_size
             .clamp(self.icon_size, MAX_MAGNIFIED_SIZE);
@@ -711,6 +766,27 @@ impl Config {
             .shortcuts_folder
             .map(|folder| folder.trim().to_owned())
             .filter(|folder| !folder.is_empty());
+        let mut seen_folders = std::collections::HashSet::new();
+        self.pinned_folders = self
+            .pinned_folders
+            .into_iter()
+            .filter_map(|mut folder| {
+                let trimmed = folder.path.trim().trim_end_matches(['\\', '/']);
+                let normalized = if trimmed.len() == 2 && trimmed.ends_with(':') {
+                    format!("{trimmed}\\")
+                } else {
+                    trimmed.to_owned()
+                };
+                if normalized.is_empty() || normalized.chars().any(char::is_control) {
+                    return None;
+                }
+                if !seen_folders.insert(normalized.to_lowercase()) {
+                    return None;
+                }
+                folder.path = normalized;
+                Some(folder)
+            })
+            .collect();
         self.menu_bar_clock_target = self
             .menu_bar_clock_target
             .map(|target| target.trim().to_owned())
@@ -733,6 +809,22 @@ impl Config {
                 })
         });
         self
+    }
+
+    /// The effective dock edge for `display_id`: uses its override when
+    /// `dock_all_displays` is enabled, otherwise falls back to `dock_position`.
+    #[must_use]
+    pub fn dock_position_for(&self, display_id: Option<&str>) -> DockPosition {
+        if !self.dock_all_displays {
+            return self.dock_position;
+        }
+        let Some(target) = display_id.map(str::trim).filter(|id| !id.is_empty()) else {
+            return self.dock_position;
+        };
+        self.dock_position_by_display
+            .iter()
+            .find(|(id, _)| id.eq_ignore_ascii_case(target))
+            .map_or(self.dock_position, |(_, pos)| *pos)
     }
 
     /// Scale of the icon under the cursor (1.0 = no magnification).
@@ -764,6 +856,7 @@ impl Default for Config {
             dock_window_gap: 8,
             magnification: true,
             dock_position: DockPosition::Bottom,
+            dock_position_by_display: std::collections::BTreeMap::new(),
             dock_density: DockDensity::Normal,
             dock_auto_hide_speed: DockAutoHideSpeed::Fast,
             show_start: true,
@@ -784,7 +877,7 @@ impl Default for Config {
             ai_usage: true,
             menu_bar_music: true,
             menu_bar_music_visualizer: true,
-            menu_bar_local_music: false,
+            menu_bar_local_music: true,
             menu_bar_music_folder: None,
             menu_bar_island_style: IslandStyle::Notch,
             menu_bar_island_hover_expand: false,
@@ -793,7 +886,6 @@ impl Default for Config {
             menu_bar_all_displays: true,
             menu_bar_dim_inactive: false,
             menu_bar_window_tint: false,
-            menu_bar_island_shadow: true,
             menu_bar_island: true,
             menu_bar_island_position: IslandPosition::Auto,
             menu_bar_usage_separate: false,
@@ -834,6 +926,7 @@ impl Default for Config {
             appearance: Appearance::Auto,
             menu_bar_appearance: None,
             shortcuts_folder: None,
+            pinned_folders: Vec::new(),
             search: SearchConfig::default(),
         }
     }
@@ -924,7 +1017,7 @@ pub fn update_preferences(
                 if fields.contains_key(&key)
                     && !matches!(
                         key.as_str(),
-                        "version" | "pinned" | "groups" | "recent" | "taskbarPins"
+                        "version" | "pinned" | "groups" | "pinnedFolders" | "recent" | "taskbarPins"
                     )
                 {
                     fields.insert(key, value);
@@ -1214,7 +1307,7 @@ mod tests {
             "notificationDuration": 5, "notificationDnd": true,
             "notificationBadges": false, "autoHide": false,
             "notificationBounce": false, "showPreviewCloseButton": false,
-            "menuBarIconAnimation": false
+            "menuBarIconAnimation": false, "menuBarIslandShadow": false
         }))?;
         assert!(!old.smart_hide && !old.hides_automatically());
         let saved = serde_json::to_value(&old)?;
@@ -1223,6 +1316,7 @@ mod tests {
         assert!(saved.get("notificationBounce").is_none());
         assert!(saved.get("showPreviewCloseButton").is_none());
         assert!(saved.get("menuBarIconAnimation").is_none());
+        assert!(saved.get("menuBarIslandShadow").is_none());
         assert_eq!(saved.get("smartHide"), Some(&serde_json::json!(false)));
         Ok(())
     }
@@ -1755,6 +1849,17 @@ mod tests {
     }
 
     #[test]
+    fn the_local_music_player_is_always_shown_by_default_and_preserves_saved_choice()
+    -> Result<(), serde_json::Error> {
+        assert!(Config::default().menu_bar_local_music);
+        let older: Config = serde_json::from_str("{}")?;
+        assert!(older.menu_bar_local_music);
+        let chosen: Config = serde_json::from_str(r#"{"menuBarLocalMusic":false}"#)?;
+        assert!(!chosen.menu_bar_local_music);
+        Ok(())
+    }
+
+    #[test]
     fn the_clock_opens_notifications_and_the_bell_is_off_unless_chosen()
     -> Result<(), serde_json::Error> {
         let older: Config = serde_json::from_str(r#"{"iconSize":56}"#)?;
@@ -2025,6 +2130,145 @@ mod dock_apps_tests {
             serde_json::from_str::<Config>(r#"{"dockApps":"future-mode"}"#)?.dock_apps,
             DockApps::All
         );
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_folders_sanitize_dedup_and_survive_settings_patch() -> Result<(), ConfigError> {
+        let dir = std::env::temp_dir().join(format!(
+            "muelle-pinned-folders-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        let path = dir.join("config.json");
+        let config = Config {
+            pinned_folders: vec![
+                PinnedFolder {
+                    path: r"  C:\Users\Demo\Projects\  ".into(),
+                    view: FolderView::Grid,
+                    sort: FolderSort::DateModified,
+                },
+                PinnedFolder {
+                    path: r"c:\users\demo\projects".into(),
+                    view: FolderView::Fan,
+                    sort: FolderSort::Name,
+                },
+                PinnedFolder {
+                    path: "   ".into(),
+                    view: FolderView::List,
+                    sort: FolderSort::Kind,
+                },
+                PinnedFolder {
+                    path: r"D:\".into(),
+                    view: FolderView::List,
+                    sort: FolderSort::DateAdded,
+                },
+            ],
+            ..Config::default()
+        };
+        save(&path, &config)?;
+        let Some(loaded) = load(&path)? else {
+            return Err(ConfigError::Io {
+                path,
+                source: io::Error::new(io::ErrorKind::NotFound, "missing saved config"),
+            });
+        };
+        assert_eq!(loaded.pinned_folders.len(), 2);
+        assert_eq!(loaded.pinned_folders[0].path, r"C:\Users\Demo\Projects");
+        assert_eq!(loaded.pinned_folders[0].view, FolderView::Grid);
+        assert_eq!(loaded.pinned_folders[0].sort, FolderSort::DateModified);
+        assert_eq!(loaded.pinned_folders[1].path, r"D:\");
+        assert_eq!(loaded.pinned_folders[1].view, FolderView::List);
+        assert_eq!(loaded.pinned_folders[1].sort, FolderSort::DateAdded);
+
+        let patch = serde_json::Map::from_iter([
+            ("pinnedFolders".into(), serde_json::Value::Array(Vec::new())),
+            ("autoHide".into(), serde_json::Value::Bool(true)),
+        ]);
+        let saved = update_preferences(&path, patch)?;
+        assert_eq!(saved.pinned_folders, loaded.pinned_folders);
+        assert!(saved.auto_hide);
+
+        let future: Config = serde_json::from_str(
+            r#"{"pinnedFolders":[{"path":"C:\\Work","view":"future","sort":"future"}]}"#,
+        )
+        .map_err(|source| ConfigError::Parse {
+            path: path.clone(),
+            source,
+        })?;
+        assert_eq!(future.pinned_folders[0].view, FolderView::Grid);
+        assert_eq!(future.pinned_folders[0].sort, FolderSort::Name);
+        let _ = fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn dock_position_by_display_resolves_sanitizes_and_updates_via_settings()
+    -> Result<(), ConfigError> {
+        let dir = std::env::temp_dir().join(format!(
+            "muelle-display-pos-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        let path = dir.join("config.json");
+        let mut overrides = std::collections::BTreeMap::new();
+        overrides.insert("DISPLAY-A".into(), DockPosition::Left);
+        overrides.insert("display-b".into(), DockPosition::Right);
+        overrides.insert(" \n ".into(), DockPosition::Left);
+        let config = Config {
+            dock_position: DockPosition::Bottom,
+            dock_all_displays: true,
+            dock_position_by_display: overrides,
+            ..Config::default()
+        };
+        save(&path, &config)?;
+        let Some(loaded) = load(&path)? else {
+            return Err(ConfigError::Io {
+                path,
+                source: io::Error::new(io::ErrorKind::NotFound, "missing saved config"),
+            });
+        };
+        assert_eq!(loaded.dock_position_by_display.len(), 2);
+        assert_eq!(
+            loaded.dock_position_for(Some("display-a")),
+            DockPosition::Left
+        );
+        assert_eq!(
+            loaded.dock_position_for(Some("DISPLAY-B")),
+            DockPosition::Right
+        );
+        assert_eq!(
+            loaded.dock_position_for(Some("display-c")),
+            DockPosition::Bottom
+        );
+
+        let single = Config {
+            dock_all_displays: false,
+            ..loaded.clone()
+        };
+        assert_eq!(
+            single.dock_position_for(Some("display-a")),
+            DockPosition::Bottom
+        );
+
+        let patch = serde_json::Map::from_iter([(
+            "dockPositionByDisplay".into(),
+            serde_json::json!({ "DISPLAY-A": "right" }),
+        )]);
+        let updated = update_preferences(&path, patch)?;
+        assert_eq!(
+            updated.dock_position_for(Some("display-a")),
+            DockPosition::Right
+        );
+        assert_eq!(
+            updated.dock_position_for(Some("display-b")),
+            DockPosition::Bottom
+        );
+        let _ = fs::remove_dir_all(&dir);
         Ok(())
     }
 }

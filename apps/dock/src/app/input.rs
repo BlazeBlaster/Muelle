@@ -262,6 +262,11 @@ impl App {
         // itself, `on_click` then leaves it closed.
         self.group_was_open = self.group_view.as_ref().map(|view| view.group_id.clone());
         self.close_group_view();
+        self.folder_stack_was_open = self
+            .folder_stack
+            .as_ref()
+            .map(|view| view.root_folder.clone());
+        self.close_folder_stack();
         let Some(at) = self.pointer_at_click()? else {
             return Ok(());
         };
@@ -334,6 +339,7 @@ impl App {
     /// taskbar does; the next click brings it back.
     pub(super) fn on_click(&mut self, pressed_id: &str) -> Result<Option<Outside>> {
         let group_was_open = self.group_was_open.take();
+        let folder_was_open = self.folder_stack_was_open.take();
         if self.pointer_at_click()?.is_none() {
             return Ok(None);
         }
@@ -359,6 +365,13 @@ impl App {
             Role::Start => Some(Outside::OpenStart),
             Role::Window => window_of(&id).and_then(|hwnd| self.activating(vec![hwnd])),
             Role::Shortcuts => self.folder_menu(id)?,
+            Role::PinnedFolder => {
+                if folder_was_open.as_deref() != Some(id.as_str()) {
+                    self.open_folder_stack(&id)?
+                } else {
+                    None
+                }
+            }
             Role::Folder | Role::Trash => Some(Outside::Open(id)),
             Role::Separator => None,
         })

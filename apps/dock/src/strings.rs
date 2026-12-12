@@ -71,6 +71,10 @@ pub struct Strings {
     pub remove_from_dock: &'static str,
     pub shell_operation_failed: &'static str,
     pub keyboard_settings: &'static str,
+    /// The island's context menu: hide the part right-clicked, or open its page.
+    pub island_hide_player: &'static str,
+    pub island_hide_usage: &'static str,
+    pub island_settings: &'static str,
     pub keyboard: &'static str,
     pub jump_pinned: &'static str,
     pub jump_frequent: &'static str,
@@ -98,6 +102,18 @@ pub struct Strings {
     /// The Dock clock's menu (issue #159).
     pub date_time_settings: &'static str,
     pub hide_clock: &'static str,
+    /// Pinned dock folder stacks (issue #176).
+    pub add_folder_to_dock: &'static str,
+    pub open_in_explorer: &'static str,
+    pub folder_sort_by: &'static str,
+    pub folder_sort_name: &'static str,
+    pub folder_sort_date_added: &'static str,
+    pub folder_sort_date_modified: &'static str,
+    pub folder_sort_kind: &'static str,
+    pub folder_view_as: &'static str,
+    pub folder_view_grid: &'static str,
+    pub folder_view_fan: &'static str,
+    pub folder_view_list: &'static str,
 }
 
 /// 0 = not chosen yet (follow Windows). Nonzero values identify static catalogs.

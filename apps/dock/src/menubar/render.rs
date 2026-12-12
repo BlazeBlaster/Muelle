@@ -24,10 +24,10 @@ use crate::{
 };
 
 use super::{
-    Action, CIRCLE_GAP, CIRCLE_LINE, HEIGHT, HIT_SLOP, ICON_DIP, ISLAND_EXPANDED_WIDTH, ITEM_GAP,
-    Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP, MONITOR_FONT, MONITOR_TUCK, MenuBar,
-    PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN, PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP,
-    Span, animate_scale,
+    Action, CIRCLE_GAP, CIRCLE_LINE, HEIGHT, HIT_SLOP, ICON_DIP, ICON_MARGIN, ICON_PRESSED_INSET,
+    ISLAND_EXPANDED_WIDTH, ITEM_GAP, Island, IslandAction, IslandHit, Look, MONITOR_COLUMN_GAP,
+    MONITOR_FONT, MONITOR_TUCK, MenuBar, PANEL_GAP, PANEL_RADIUS, PANEL_SHADOW_MARGIN,
+    PLAYER_CARD_WIDTH, SIDE_MARGIN, SQUARES_GAP, Span, animate_scale,
     controls::{volume_popover_layout, volume_span_under},
     glyph, icon_side, icon_time,
     island::{
@@ -36,7 +36,7 @@ use super::{
         island_providers, island_surface, move_triggers, panel_span, popup_surface,
         prepare_bubble_music, prepare_notch_music_width, track_title, trigger_layout_sized,
     },
-    merged::{MergedClip, Reveal, content_span, merged_span, merged_surface, tint_of},
+    merged::{MergedClip, Reveal, content_span, merged_span, merged_surface},
     paint::{add_rounded_box, add_visual, retained_rounded_box, rgba},
     pressed_fill,
     usage_capsules::{draw_groups, draw_ring_usage, groups_width, resize_usage, usage_groups},
@@ -215,7 +215,11 @@ impl MenuBar {
         };
 
         self.zones.clear();
-        let mut left_end = px(SIDE_MARGIN);
+        let mut left_end = px(if look.widgets.circle {
+            ICON_MARGIN
+        } else {
+            SIDE_MARGIN
+        });
         let slop = px(HIT_SLOP);
         // The right edge of the icon, while it shows.
         let mut icon_end = None;
@@ -228,7 +232,7 @@ impl MenuBar {
             };
             let side = px(icon_side(shown));
             if look.held == Some(Action::SystemMenu) {
-                let inset = px(8.0);
+                let inset = px(ICON_PRESSED_INSET);
                 add_rounded_box(
                     c,
                     &layers,
@@ -461,7 +465,11 @@ impl MenuBar {
         // From the screen's edge, as macOS's Apple menu, so a flick of the
         // pointer into the corner finds it.
         if let Some(end) = icon_end.filter(|_| look.widgets.circle_menu) {
-            self.zones.push((0.0, end + slop, Action::SystemMenu));
+            self.zones.push((
+                0.0,
+                end + px(ICON_PRESSED_INSET).max(slop),
+                Action::SystemMenu,
+            ));
         }
 
         self.island_hits.clear();
@@ -785,7 +793,12 @@ impl MenuBar {
                     // As far right as it fits, by the status icons.
                     (IslandStyle::Bubble, _) => (room.right, f32::MAX),
                 };
-                move_triggers(resize_usage(triggers, wide), room.left, end, middle)
+                move_triggers(
+                    resize_usage(triggers, wide, (end - room.left).max(0.0)),
+                    room.left,
+                    end,
+                    middle,
+                )
             }
             None => triggers,
         };
@@ -946,9 +959,7 @@ impl MenuBar {
             if look.panel != Some(kind) {
                 continue;
             }
-            let card = kind == Island::Music
-                && look.widgets.player_style == PlayerStyle::Card
-                && !look.library_open;
+            let card = kind == Island::Music && look.widgets.player_style == PlayerStyle::Card;
             let desired = px(match kind {
                 Island::Music if card => PLAYER_CARD_WIDTH,
                 Island::Music => 360.0,
@@ -958,21 +969,14 @@ impl MenuBar {
                 let height = px(look.panel_height());
                 self.panel_span = merged_span(row_span, desired, width, look.scale);
                 let panel_group = c.CreateContainerVisual()?;
-                let cover = if kind == Island::Music {
-                    look.track
-                        .as_ref()
-                        .and_then(|track| track.artwork.as_deref())
-                } else {
-                    None
-                };
                 let (content, group, clip) = merged_surface(
                     gfx,
                     look,
+                    look.popup_theme(),
                     &panel_group.Children()?,
                     self.panel_span,
                     bar_height,
                     height,
-                    tint_of(cover, look.light),
                 )?;
                 let inner = content_span(self.panel_span, look.scale);
                 let geometry = IslandGeometry::new(inner, bar_height, look);
@@ -985,9 +989,10 @@ impl MenuBar {
                                     gfx,
                                     &content,
                                     geometry,
+                                    height,
+                                    look,
                                     track,
                                     cover.as_ref(),
-                                    false,
                                 )?;
                             } else {
                                 self.draw_player(
@@ -1054,9 +1059,10 @@ impl MenuBar {
                                 gfx,
                                 &content,
                                 geometry,
+                                height,
+                                look,
                                 track,
                                 popup_cover.as_ref(),
-                                true,
                             )?;
                         } else {
                             self.draw_player(

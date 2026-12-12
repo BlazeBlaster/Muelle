@@ -53,7 +53,7 @@ function* elements(node) {
   else if (React.isValidElement(node)) { yield node; yield* elements(node.props.children); }
 }
 
-function fixture(section = "menubar", config = {}, save = async () => {}, galleryNative = {}) {
+function fixture(section = "menubar", config = {}, save = async () => { }, galleryNative = {}) {
   const states = [], refs = [], effects = [], timers = new Map(), calls = [], listeners = new Map(), nativeEvents = new Map();
   let settingsTarget = galleryNative.settingsTarget ?? null;
   let stateIndex = 0, refIndex = 0, nextTimer = 0, now = 0, close;
@@ -82,46 +82,52 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
   };
   const nativeWindow = {
     themes: [],
-    onCloseRequested(callback) { close = callback; return Promise.resolve(() => {}); },
+    onCloseRequested(callback) { close = callback; return Promise.resolve(() => { }); },
     setTheme(theme) { this.themes.push(theme); return Promise.resolve(); },
   };
   const mocks = {
     "@tauri-apps/api/app": { getVersion: async () => "0.1.26" },
-    "@tauri-apps/api/event": { listen: async (event, callback) => {
-      nativeEvents.set(event, callback);
-      return () => nativeEvents.delete(event);
-    } },
-    "@tauri-apps/api/window": { getCurrentWindow: () => nativeWindow },
-    "@tauri-apps/api/core": { Channel: class { onmessage = () => {}; }, invoke: async (command, args) => {
-      switch (command) {
-        case "search_weather_cities": weatherCalls.push({ search: args.query, language: args.language }); return galleryNative.searchCities?.(args.query);
-        case "locate_weather": weatherCalls.push("locate"); return galleryNative.locateWeather?.();
-        case "cancel_weather_location": weatherCalls.push("cancel"); return;
-        case "open_weather_location_settings": weatherCalls.push("privacy"); return;
-        case "open_weather_attribution": weatherCalls.push("source"); return;
-        case "get_config": return { ...loaded };
-        case "settings_target": { const target = settingsTarget; settingsTarget = null; return target; }
-        case "get_autostart": return false;
-        case "windows_preferences": return { animations: true,
-          displays: typeof galleryNative.displays === "function" ? galleryNative.displays() : galleryNative.displays ?? [] };
-        case "wallpaper_preview": return galleryNative.preview?.() ?? null;
-        case "initial_section": return galleryNative.section ?? null;
-        case "menu_icon_preview": return null;
-        case "pick_menu_icon": iconPicks.push({ ...args }); if (galleryNative.iconProblem) throw galleryNative.iconProblem; return galleryNative.icon ?? null;
-        case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
-        case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
-        case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
-        case "set_wallpaper_slideshow": {
-          const { progress, ...request } = args;
-          slideshowCalls.push(request);
-          return galleryNative.setSlideshow?.(request, (value) => progress.onmessage(value)) ?? { ...request };
-        }
-        case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
-        case "default_config": return { ...base, autoHide: false, smartHide: true };
-        case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
-        default: throw new Error(`Unexpected native call: ${command}`);
+    "@tauri-apps/api/event": {
+      listen: async (event, callback) => {
+        nativeEvents.set(event, callback);
+        return () => nativeEvents.delete(event);
       }
-    } },
+    },
+    "@tauri-apps/api/window": { getCurrentWindow: () => nativeWindow },
+    "@tauri-apps/api/core": {
+      Channel: class { onmessage = () => { }; }, invoke: async (command, args) => {
+        switch (command) {
+          case "search_weather_cities": weatherCalls.push({ search: args.query, language: args.language }); return galleryNative.searchCities?.(args.query);
+          case "locate_weather": weatherCalls.push("locate"); return galleryNative.locateWeather?.();
+          case "cancel_weather_location": weatherCalls.push("cancel"); return;
+          case "open_weather_location_settings": weatherCalls.push("privacy"); return;
+          case "open_weather_attribution": weatherCalls.push("source"); return;
+          case "get_config": return { ...loaded };
+          case "settings_target": { const target = settingsTarget; settingsTarget = null; return target; }
+          case "get_autostart": return false;
+          case "windows_preferences": return {
+            animations: true,
+            displays: typeof galleryNative.displays === "function" ? galleryNative.displays() : galleryNative.displays ?? []
+          };
+          case "wallpaper_preview": return galleryNative.preview?.() ?? null;
+          case "initial_section": return galleryNative.section ?? null;
+          case "menu_icon_preview": return null;
+          case "pick_menu_icon": iconPicks.push({ ...args }); if (galleryNative.iconProblem) throw galleryNative.iconProblem; return galleryNative.icon ?? null;
+          case "wallpaper_selection": return typeof galleryNative.selection === "function" ? galleryNative.selection() : galleryNative.selection ?? null;
+          case "apply_wallpaper": wallpaperCalls.push({ ...args }); return galleryNative.apply?.(args.id);
+          case "wallpaper_slideshow": return typeof galleryNative.slideshow === "function" ? galleryNative.slideshow() : galleryNative.slideshow ?? { enabled: false, intervalMinutes: 4 };
+          case "set_wallpaper_slideshow": {
+            const { progress, ...request } = args;
+            slideshowCalls.push(request);
+            return galleryNative.setSlideshow?.(request, (value) => progress.onmessage(value)) ?? { ...request };
+          }
+          case "pick_clock_target": clockPicks.push({ ...args }); return galleryNative.clockTarget ?? null;
+          case "default_config": return { ...base, autoHide: false, smartHide: true };
+          case "set_config": calls.push({ ...args.patch }); mascotPreviews.push(args.previewMascot ?? false); return save(args.patch);
+          default: throw new Error(`Unexpected native call: ${command}`);
+        }
+      }
+    },
   };
   const modules = new Map();
   function load(filename) {
@@ -157,12 +163,12 @@ function fixture(section = "menubar", config = {}, save = async () => {}, galler
     change(label, value) { find((node) => node.props.label === label && typeof node.props.onChange === "function").props.onChange(value); },
     button(text) { find((node) => node.type === "button" && node.props.children === text).props.onClick(); },
     input(label, value) { find((node) => node.type === "input" && node.props["aria-label"] === label).props.onChange({ target: { value } }); },
-    submit() { find((node) => node.type === "form").props.onSubmit({ preventDefault() {} }); },
+    submit() { find((node) => node.type === "form").props.onSubmit({ preventDefault() { } }); },
     body() { return gallery || weather ? render() : find((node) => node.props.className === "content-body"); },
     fire(delay) { for (const [id, timer] of [...timers]) if (timer.delay === delay) { timers.delete(id); timer.callback(); } },
     async advance(ms) {
       const until = now + ms;
-      for (;;) {
+      for (; ;) {
         const next = [...timers].filter(([, timer]) => timer.due <= until).sort((a, b) => a[1].due - b[1].due)[0];
         if (!next) break;
         const [id, timer] = next;
@@ -287,10 +293,12 @@ test("preparing rotation serializes rapid changes and only shows the confirmed s
 
 test("rotation failure reads back Windows and offers retry without pretending it was enabled", async () => {
   let fail = true;
-  const view = fixture("gallery", {}, undefined, { setSlideshow: () => {
-    if (fail) throw new Error("offline");
-    return { enabled: true, intervalMinutes: 4 };
-  } });
+  const view = fixture("gallery", {}, undefined, {
+    setSlideshow: () => {
+      if (fail) throw new Error("offline");
+      return { enabled: true, intervalMinutes: 4 };
+    }
+  });
   await view.mount();
   view.change(texts.en.wallpaperAutomatic, true);
   await settle();
@@ -331,10 +339,12 @@ test("a failed command recovered by native readback shows the actual state witho
 
 test("gallery preparation reports verified image progress and ignores a finished operation's channel", async () => {
   let finish, report;
-  const view = fixture("gallery", {}, undefined, { setSlideshow: (_, progress) => {
-    report = progress;
-    return new Promise((resolve) => { finish = resolve; });
-  } });
+  const view = fixture("gallery", {}, undefined, {
+    setSlideshow: (_, progress) => {
+      report = progress;
+      return new Promise((resolve) => { finish = resolve; });
+    }
+  });
   const cleanup = await view.mount();
   view.change(texts.en.wallpaperAutomatic, true);
   report({ completed: 12, total: 24 });
@@ -366,10 +376,12 @@ test("a manual gallery choice stops rotation and an interval change does not cha
 
 test("an unavailable system read keeps rotation unknown and recovers with the retry button", async () => {
   let fail = true;
-  const view = fixture("gallery", {}, undefined, { slideshow: () => {
-    if (fail) throw new Error("COM unavailable");
-    return { enabled: false, intervalMinutes: 3 };
-  } });
+  const view = fixture("gallery", {}, undefined, {
+    slideshow: () => {
+      if (fail) throw new Error("COM unavailable");
+      return { enabled: false, intervalMinutes: 3 };
+    }
+  });
   await view.mount();
   assert.equal(rotationToggle(view).props.checked, undefined);
   assert.ok(renderToStaticMarkup(view.body()).includes(texts.en.wallpaperSlideshowError));
@@ -384,9 +396,11 @@ test("an unavailable system read keeps rotation unknown and recovers with the re
 test("a late rotation snapshot cannot override a newer manual wallpaper choice", async () => {
   let finish;
   let reads = 0;
-  const view = fixture("gallery", {}, undefined, { slideshow: () => ++reads === 1
-    ? new Promise((resolve) => { finish = resolve; })
-    : { enabled: false, intervalMinutes: 3 } });
+  const view = fixture("gallery", {}, undefined, {
+    slideshow: () => ++reads === 1
+      ? new Promise((resolve) => { finish = resolve; })
+      : { enabled: false, intervalMinutes: 3 }
+  });
   await view.mount();
   await wallpaperButtons(view)[2].props.onClick();
   finish({ enabled: true, intervalMinutes: 10 });
@@ -472,23 +486,27 @@ test("Bluetooth has no duplicate setting even with an old saved visibility overr
 
 test("retired Windows status-item overrides expose no controls and create no save", async () => {
   for (const language of Object.keys(texts)) for (const old of [null, false, true]) {
-    const view = fixture("menubar", { language, menuBarSearch: old, menuBarTaskView: old,
-      menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old });
+    const view = fixture("menubar", {
+      language, menuBarSearch: old, menuBarTaskView: old,
+      menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old
+    });
     const unmount = await view.mount();
     try {
       const controls = [...elements(view.body())].filter((node) => "checked" in node.props);
       assert.deepEqual(controls.map((node) => node.props.label), [texts[language].menuBarShow,
-        texts[language].menuBarMusic, texts[language].aiUsage,
-        texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
-        texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
-        texts[language].menuBarDimInactive,
-        texts[language].menuBarLocalMusic,
-        texts[language].menuBarCircle, texts[language].menuBarCircleMenu]);
-      const island = fixture("island", { language, menuBarMusic: true, aiUsage: true, menuBarSearch: old, menuBarTaskView: old,
-        menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old });
+      texts[language].menuBarMusic, texts[language].aiUsage,
+      texts[language].accessoryBattery, texts[language].menuBarSystemMonitor,
+      texts[language].menuBarNotifications, texts[language].menuBarAllDisplays,
+      texts[language].menuBarDimInactive,
+      texts[language].menuBarLocalMusic,
+      texts[language].menuBarCircle, texts[language].menuBarCircleMenu]);
+      const island = fixture("island", {
+        language, menuBarMusic: true, aiUsage: true, menuBarSearch: old, menuBarTaskView: old,
+        menuBarWidgets: old, menuBarBatteryPercent: old, menuBarIconAnimation: old, menuBarIslandShadow: old
+      });
       assert.deepEqual([...elements(island.body())].filter((node) => "checked" in node.props).map((node) => node.props.label),
         [texts[language].islandShow, texts[language].menuBarIslandAiNotices, texts[language].menuBarUsageSeparate, texts[language].islandHoverExpand,
-          texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarIslandShadow, texts[language].menuBarUsageManualSpacing]);
+        texts[language].musicVisualizer, texts[language].menuBarIslandMerged, texts[language].menuBarUsageManualSpacing]);
       view.fire(32);
       await settle();
       assert.deepEqual(view.calls, []);
@@ -529,10 +547,8 @@ test("the Island section explains what it needs instead of going blank", () => {
           shown ? [t.groupBehavior, t.appearance] : [t.groupBehavior]);
         if (shown) {
           assert.equal(open(t.islandStyle), true);
-          assert.equal(open(t.menuBarIslandShadow), menuBarIslandStyle === "notch");
         } else {
           assert.equal(row(t.islandStyle), undefined);
-          assert.equal(row(t.menuBarIslandShadow), undefined);
         }
         assert.equal(open(t.islandHoverExpand), shown);
         assert.equal(open(t.musicVisualizer), menuBar && menuBarMusic);
@@ -547,8 +563,10 @@ test("the AI usage controls show only where they apply, with or without the isla
     for (const menuBarIsland of [false, true]) for (const menuBarUsageSeparate of [false, true])
       for (const menuBarUsageGrouping of ["together", "capsules"])
         for (const menuBarUsageGauge of ["classic", "ring", "border"]) {
-          const config = { menuBar, aiUsage, menuBarMusic: true, menuBarIsland,
-            menuBarUsageSeparate, menuBarUsageGrouping, menuBarUsageGauge };
+          const config = {
+            menuBar, aiUsage, menuBarMusic: true, menuBarIsland,
+            menuBarUsageSeparate, menuBarUsageGrouping, menuBarUsageGauge
+          };
           const state = JSON.stringify(config);
           const view = fixture("island", config);
           const nodes = [...elements(view.body())];
@@ -602,6 +620,46 @@ test("the AI usage choices start separate off, on the right, together and classi
     await change(t.menuBarUsageGrouping, "capsules", { menuBarUsageGrouping: "capsules" });
     assert.equal(control(t.menuBarUsageGauge).props.value, "border");
   } finally { unmount(); }
+});
+
+test("percentage design previews match the dock order and shape in notch and capsule modes", () => {
+  const snippet = (html, gauge) => {
+    const start = html.indexOf(`data-gauge="${gauge}"`);
+    assert.notEqual(start, -1, `missing preview for ${gauge}`);
+    const end = html.indexOf('</span></span>', start);
+    return html.slice(start, end);
+  };
+  const notchHtml = renderToStaticMarkup(fixture("island", {
+    menuBar: true, aiUsage: true, menuBarIsland: true, menuBarIslandStyle: "notch", menuBarUsageSeparate: false,
+  }).body());
+  const notchClassic = snippet(notchHtml, "classic");
+  assert.match(notchHtml, /class="island-notch gauge-notch" data-gauge="classic"/);
+  assert.ok(
+    notchClassic.indexOf("<img ") < notchClassic.indexOf("<b>40%</b>")
+    && notchClassic.indexOf("<b>40%</b>") < notchClassic.indexOf('class="bar-ring"'),
+    "notch classic shows logo, percentage, then ring",
+  );
+  const notchRing = snippet(notchHtml, "ring");
+  assert.match(notchHtml, /class="island-notch gauge-notch" data-gauge="ring"/);
+  assert.equal(notchRing.includes("<img "), false, "ring omits provider logo");
+  assert.ok(
+    notchRing.indexOf('class="bar-ring"') < notchRing.indexOf("<b>40%</b>"),
+    "ring shows circle before percentage, matching the dock",
+  );
+
+  for (const config of [
+    { menuBar: true, aiUsage: true, menuBarIsland: true, menuBarIslandStyle: "bubble", menuBarUsageSeparate: false },
+    { menuBar: true, aiUsage: true, menuBarIsland: true, menuBarIslandStyle: "notch", menuBarUsageSeparate: true, menuBarUsageGrouping: "capsules" },
+  ]) {
+    const html = renderToStaticMarkup(fixture("island", config).body());
+    const classic = snippet(html, "classic");
+    assert.match(html, /class="island-bubble gauge-capsule" data-gauge="classic"/);
+    assert.equal(classic.includes('class="bar-ring"'), false, "capsule classic omits the ring");
+    assert.ok(classic.indexOf("<img ") < classic.indexOf("<b>40%</b>"), "capsule classic shows logo then percentage");
+    const ring = snippet(html, "ring");
+    assert.equal(ring.includes("<img "), false, "capsule ring omits provider logo");
+    assert.ok(ring.indexOf('class="bar-ring"') < ring.indexOf("<b>40%</b>"), "capsule ring shows circle before percentage");
+  }
 });
 
 test("the AI spacing sliders show only when adjusted by hand, and each choice saves only itself", async () => {
@@ -693,7 +751,7 @@ test("music visualizer previews only the equalizer bars and follows the toggle",
 
 test("the menu bar icon starts as Windows and a refused picture says why without saving", async () => {
   const native = { icon: "C:\\kept\\icon-1.png" };
-  const view = fixture("menubar", {}, async () => {}, native);
+  const view = fixture("menubar", {}, async () => { }, native);
   const unmount = await view.mount();
   try {
     const style = () => [...elements(view.body())].find((node) =>
@@ -732,7 +790,7 @@ test("the menu bar icon starts as Windows and a refused picture says why without
 test("the notifications button is opt-in and the clock target can be chosen and reset", async () => {
   const picked = "C:\\Apps\\Calendar.lnk";
   const native = { clockTarget: picked };
-  const view = fixture("menubar", { menuBarNotifications: undefined, menuBarClockTarget: undefined }, async () => {}, native);
+  const view = fixture("menubar", { menuBarNotifications: undefined, menuBarClockTarget: undefined }, async () => { }, native);
   const bell = () => [...elements(view.body())].find((node) =>
     node.props.label === texts.en.menuBarNotifications && "checked" in node.props).props.checked;
   const markup = () => renderToStaticMarkup(view.body());
@@ -1089,8 +1147,10 @@ test("dock choices save only the selected preferences and preserve icon size", a
     view.change(texts.en.dockAutoHideSpeed, "fast");
     view.fire(32);
     await settle();
-    assert.deepEqual(view.calls, [{ showStart: false, pinExplorer: false, showTrash: false, showDownloads: false,
-      dockDensity: "compact", dockAutoHideSpeed: "fast" }]);
+    assert.deepEqual(view.calls, [{
+      showStart: false, pinExplorer: false, showTrash: false, showDownloads: false,
+      dockDensity: "compact", dockAutoHideSpeed: "fast"
+    }]);
     const controls = [...elements(view.body())];
     for (const label of [texts.en.showStart, texts.en.pinExplorer, texts.en.showTrash, texts.en.showDownloads]) {
       assert.equal(controls.find((node) => node.props.label === label && "checked" in node.props).props.checked, false);
@@ -1298,7 +1358,7 @@ test("reset keeps the folders and keywords the user added to search", async () =
 
 test("Settings opens at the search page only when asked to", async () => {
   for (const [wanted, title] of [["search", "search"], ["elsewhere", "dock"], [null, "dock"]]) {
-    const view = fixture("dock", {}, async () => {}, { section: wanted });
+    const view = fixture("dock", {}, async () => { }, { section: wanted });
     const cleanup = await view.mount();
     assert.equal(view.body().key, title, String(wanted));
     cleanup();
@@ -1358,7 +1418,7 @@ test("weather temperature dropdown saves only the unit without location or netwo
 });
 
 test("enabled-by-default weather obtains its first automatic fix once without timers", async () => {
-  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now()/1000) };
+  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now() / 1000) };
   const city = { label: "Abancay", latitudeE2: fix.latitudeE2, longitudeE2: fix.longitudeE2 };
   const view = fixture("weather", { weather: true }, undefined, { locateWeather: async () => ({ ...fix, city }) });
   const unmount = await view.mount();
@@ -1373,7 +1433,7 @@ test("weather waits for a foreground window before requesting its first location
   const previousDocument = globalThis.document;
   let focused = false;
   globalThis.document = { hasFocus: () => focused };
-  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now()/1000) };
+  const fix = { latitudeE2: -1363, longitudeE2: -7288, updatedAt: Math.floor(Date.now() / 1000) };
   const view = fixture("weather", { weather: true }, undefined, { locateWeather: async () => fix });
   const unmount = await view.mount();
   try {
@@ -1435,7 +1495,7 @@ test("quick weather off/on serializes location prompts and keeps only the latest
     resolvers[0]({ latitudeE2: 100, longitudeE2: 100, updatedAt: 123 });
     await settle();
     assert.equal(resolvers.length, 2);
-    const latest = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now()/1000) };
+    const latest = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now() / 1000) };
     resolvers[1](latest);
     await settle();
     assert.deepEqual(view.calls.at(-1), { weatherLocation: latest, weatherAutoCity: null });
@@ -1460,11 +1520,13 @@ test("weather permission denial has recovery controls and never invents a locati
 });
 
 test("fresh weather locations are reused and old fixes refresh only while Settings is open", async () => {
-  const now = Math.floor(Date.now()/1000);
-  for (const age of [0, 7*3600]) {
-    const location = { latitudeE2: 3872, longitudeE2: -914, updatedAt: now-age };
-    const view = fixture("weather", { weather: true, weatherLocation: location,
-      weatherAutoCity: { label: "Lisboa", latitudeE2: 3872, longitudeE2: -914 } }, undefined,
+  const now = Math.floor(Date.now() / 1000);
+  for (const age of [0, 7 * 3600]) {
+    const location = { latitudeE2: 3872, longitudeE2: -914, updatedAt: now - age };
+    const view = fixture("weather", {
+      weather: true, weatherLocation: location,
+      weatherAutoCity: { label: "Lisboa", latitudeE2: 3872, longitudeE2: -914 }
+    }, undefined,
       { locateWeather: async () => ({ ...location, updatedAt: now }) });
     const unmount = await view.mount();
     try {
@@ -1477,7 +1539,7 @@ test("fresh weather locations are reused and old fixes refresh only while Settin
 
 test("manual weather searches only on submit, saves a city and reuses the automatic fix", async () => {
   const city = { label: "Lima, Perú", latitudeE2: -1205, longitudeE2: -7704 };
-  const fix = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now()/1000) };
+  const fix = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now() / 1000) };
   let finish;
   const view = fixture("weather", { weather: true, weatherLocationMode: "city", weatherLocation: fix }, undefined,
     { searchCities: () => new Promise((done) => { finish = done; }) });
@@ -1558,7 +1620,7 @@ test("city search can retry after a network failure without changing the saved c
 
 test("automatic weather saves and displays the resolved city without the removed helper/footer", async () => {
   const city = { label: "Lima", latitudeE2: -1205, longitudeE2: -7704 };
-  const fix = { latitudeE2: city.latitudeE2, longitudeE2: city.longitudeE2, updatedAt: Math.floor(Date.now()/1000) };
+  const fix = { latitudeE2: city.latitudeE2, longitudeE2: city.longitudeE2, updatedAt: Math.floor(Date.now() / 1000) };
   const view = fixture("weather", {}, undefined, { locateWeather: async () => ({ ...fix, city }) });
   const unmount = await view.mount();
   try {
@@ -1573,7 +1635,7 @@ test("automatic weather saves and displays the resolved city without the removed
 });
 
 test("old automatic fixes without city names are resolved once and failures keep valid weather", async () => {
-  const fix = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now()/1000) };
+  const fix = { latitudeE2: 3872, longitudeE2: -914, updatedAt: Math.floor(Date.now() / 1000) };
   const view = fixture("weather", { weather: true, weatherLocation: fix }, undefined,
     { locateWeather: async () => ({ ...fix, city: null }) });
   const unmount = await view.mount();
@@ -1617,8 +1679,10 @@ test("one placement dropdown replaces the mirror toggle and saves compatible cho
   ];
   for (const language of Object.keys(texts)) {
     const t = texts[language];
-    const view = fixture("dock", { language, dockMonitor: "monitor-b", dockAllDisplays: true,
-      dockApps: "display", showOtherWorkspaces: true, menuBarAllDisplays: false }, undefined, { displays });
+    const view = fixture("dock", {
+      language, dockMonitor: "monitor-b", dockAllDisplays: true,
+      dockApps: "display", showOtherWorkspaces: true, menuBarAllDisplays: false
+    }, undefined, { displays });
     const cleanup = await view.mount();
     const placement = () => [...elements(view.body())].filter((node) => node.props.label === t.dockMonitor && node.props.onChange);
     try {
@@ -1646,10 +1710,55 @@ test("one placement dropdown replaces the mirror toggle and saves compatible cho
   }
 });
 
+test("per-display dock position overrides show only with all displays and save cleanly", async () => {
+  const t = texts.en;
+  const displays = [
+    { id: "display-1", name: "Dell", width: 2560, height: 1440, primary: true },
+    { id: "display-2", name: "LG", width: 1920, height: 1080, primary: false },
+    { id: "display-3", name: "Laptop", width: 1920, height: 1200, primary: false },
+  ];
+  const rowOpen = (view) => Boolean([...elements(view.body())].find(
+    (node) => node.props.label === t.dockPositionByDisplay && "open" in node.props,
+  )?.props.open);
+
+  // Hidden when all-displays is off or only a single display is connected.
+  assert.equal(rowOpen(fixture("dock", { dockAllDisplays: false }, undefined, { displays })), false);
+  assert.equal(rowOpen(fixture("dock", { dockAllDisplays: true }, undefined, { displays: [displays[0]] })), false);
+
+  const view = fixture("dock", {
+    dockPosition: "bottom",
+    dockAllDisplays: true,
+    dockPositionByDisplay: { "DISPLAY-1": "right", "disconnected-4": "left" },
+  }, undefined, { displays });
+  const unmount = await view.mount();
+  try {
+    assert.equal(rowOpen(view), true);
+    const label1 = `${t.dockPositionByDisplay}: 1 · Dell`;
+    const label2 = `${t.dockPositionByDisplay}: 2 · LG`;
+    const control = (label) => [...elements(view.body())].find(
+      (node) => node.props.label === label && typeof node.props.onChange === "function",
+    );
+    assert.equal(control(label1).props.value, "right");
+    assert.equal(control(label2).props.value, "default");
+
+    view.change(label2, "left");
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls.at(-1), {
+      dockPositionByDisplay: { "DISPLAY-1": "right", "disconnected-4": "left", "display-2": "left" },
+    });
+
+    view.change(label1, "default");
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls.at(-1), {
+      dockPositionByDisplay: { "disconnected-4": "left", "display-2": "left" },
+    });
+  } finally { unmount(); }
+});
+
 test("the app display filter hides for one screen unless a saved local choice needs to stay editable", async () => {
   const one = [{ id: "a", name: "Panel", width: 1920, height: 1080, primary: true }];
   for (const [displays, dockApps, visible] of [[one, undefined, false], [one, "all", false], [one, "display", true],
-    [[...one, { ...one[0], id: "b" }], "all", true], [[], "all", true]]) {
+  [[...one, { ...one[0], id: "b" }], "all", true], [[], "all", true]]) {
     const view = fixture("dock", { dockApps }, undefined, { displays });
     const cleanup = await view.mount();
     try {

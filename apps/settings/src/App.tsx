@@ -183,13 +183,13 @@ export function App() {
           .catch(() => alive && setUpdateState({ kind: "error" }));
       })
       .catch((error) => alive && setFailed(String(error)));
-    // The search window's "settings" result opens this app at its page.
-    initialSection()
-      .then((wanted) => { if (alive && wanted === "search") setSection("search"); })
-      .catch(() => { });
-    const shown = listen<string>("show-section", ({ payload }) => {
-      if (alive && payload === "search") setSection("search");
-    });
+    // The search window's "settings" result opens this app at its page, and
+    // the island's menu at the Island page.
+    const openSection = (wanted: string | null) => {
+      if (alive && (wanted === "search" || wanted === "island")) setSection(wanted);
+    };
+    initialSection().then(openSection).catch(() => { });
+    const shown = listen<string>("show-section", ({ payload }) => openSection(payload));
     getVersion()
       .then((current) => alive && setVersion(current))
       .catch(logError("version"));
@@ -395,6 +395,7 @@ export function App() {
   const usageGauge = savedGauge === "border" && !borderOffered ? "classic" : savedGauge;
   const gaugeChoices: readonly UsageGauge[] = borderOffered ? ["classic", "ring", "border"] : ["classic", "ring"];
   const usageShown = usageAvailable && (usageSeparate || islandShown);
+  const usageInNotch = !usageSeparate && config.menuBarIslandStyle !== "bubble";
   const usageManualSpacing = config.menuBarUsageManualSpacing ?? false;
   const playerShown = islandShown && config.menuBarMusic;
   const displays = windowsPreferences?.displays ?? [];
@@ -569,6 +570,44 @@ export function App() {
                   ]}
                   onChange={(dockPosition) => update({ dockPosition })}
                 />
+                <SubRow
+                  label={t.dockPositionByDisplay}
+                  hint={t.dockPositionByDisplayHint}
+                  stacked
+                  open={Boolean(config.dockAllDisplays && displays.length > 1)}
+                >
+                  <div className="display-positions">
+                    {displays.map((display, index) => {
+                      const title = `${index + 1} · ${display.name}`;
+                      const meta = `${display.width} × ${display.height}${display.primary ? ` · ${t.dockMonitorPrimary}` : ""}`;
+                      return (
+                        <div className="display-position-row" key={display.id}>
+                          <div className="display-position-info">
+                            <span className="display-position-name">{title}</span>
+                            <span className="display-position-meta">{meta}</span>
+                          </div>
+                          <Segmented<DisplayPositionChoice>
+                            label={`${t.dockPositionByDisplay}: ${title}`}
+                            value={displayPositionOf(config.dockPositionByDisplay, display.id)}
+                            options={[
+                              { value: "default", label: t.dockPositionDefault },
+                              { value: "left", label: t.dockPositionLeft },
+                              { value: "bottom", label: t.dockPositionBottom },
+                              { value: "right", label: t.dockPositionRight },
+                            ]}
+                            onChange={(choice) => update({
+                              dockPositionByDisplay: withDisplayPosition(
+                                config.dockPositionByDisplay,
+                                display.id,
+                                choice,
+                              ),
+                            })}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </SubRow>
                 <Row label={t.dockMonitor}>
                   <Select label={t.dockMonitor} value={config.dockAllDisplays ? allDisplaysValue : selectedDisplay?.id ?? config.dockMonitor ?? ""}
                     options={monitorChoices} onChange={(dockMonitor) => update(dockMonitor === allDisplaysValue
@@ -889,7 +928,7 @@ export function App() {
                 >
                   <Toggle
                     label={t.menuBarLocalMusic}
-                    checked={config.menuBarLocalMusic ?? false}
+                    checked={config.menuBarLocalMusic ?? true}
                     onChange={(menuBarLocalMusic) => update({ menuBarLocalMusic })}
                   />
                 </SubRow>
@@ -1078,17 +1117,6 @@ export function App() {
                       onChange={(menuBarIslandMerged) => update({ menuBarIslandMerged })}
                     />
                   </SubRow>
-                  <SubRow
-                    label={t.menuBarIslandShadow}
-                    hint={t.menuBarIslandShadowHint}
-                    open={islandShown && config.menuBarIslandStyle === "notch"}
-                  >
-                    <Toggle
-                      label={t.menuBarIslandShadow}
-                      checked={config.menuBarIslandShadow ?? true}
-                      onChange={(menuBarIslandShadow) => update({ menuBarIslandShadow })}
-                    />
-                  </SubRow>
                   <SubRow label={t.menuBarPlayerStyle} stacked open={playerShown}>
                     <VisualChoices<PlayerStyle>
                       label={t.menuBarPlayerStyle}
@@ -1120,7 +1148,7 @@ export function App() {
                       options={gaugeChoices.map((gauge) => ({
                         value: gauge,
                         label: gaugeName(t, gauge),
-                        preview: <UsageGaugePreview gauge={gauge} wallpaper={wallpaper} />,
+                        preview: <UsageGaugePreview gauge={gauge} notch={usageInNotch} wallpaper={wallpaper} />,
                       }))}
                       onChange={(menuBarUsageGauge) => update({ menuBarUsageGauge })}
                     />
@@ -1291,6 +1319,32 @@ function themeName(t: Texts, theme: Appearance): string {
     case "liquidGlass":
       return t.themeLiquidGlass;
   }
+}
+
+type DisplayPositionChoice = "default" | DockPosition;
+
+function displayPositionOf(
+  overrides: Record<string, DockPosition> | undefined,
+  displayId: string,
+): DisplayPositionChoice {
+  if (!overrides) return "default";
+  const target = displayId.toLowerCase();
+  const match = Object.entries(overrides).find(([id]) => id.toLowerCase() === target);
+  return match ? match[1] : "default";
+}
+
+function withDisplayPosition(
+  overrides: Record<string, DockPosition> | undefined,
+  displayId: string,
+  choice: DisplayPositionChoice,
+): Record<string, DockPosition> {
+  const target = displayId.toLowerCase();
+  const next: Record<string, DockPosition> = {};
+  for (const [id, position] of Object.entries(overrides ?? {})) {
+    if (id.toLowerCase() !== target) next[id] = position;
+  }
+  if (choice !== "default") next[displayId] = choice;
+  return next;
 }
 
 function gaugeName(t: Texts, gauge: UsageGauge): string {

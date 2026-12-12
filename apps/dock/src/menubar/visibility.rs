@@ -257,7 +257,7 @@ impl MenuBar {
         }
         if let Some(span) = self.volume_drag {
             let y = (point.y - self.bounds.top) as f32;
-            self.queue_volume(span, y);
+            self.queue_volume(span, x, y);
             // A nonactivating background window may not receive mouse-up
             // outside its visible bounds. Reuse the existing popup pointer
             // check to finish the gesture without ever stealing app focus.
@@ -265,7 +265,7 @@ impl MenuBar {
             if pressed {
                 return self.paint_volume_preview(gfx);
             }
-            self.release_volume(Some(y))?;
+            self.release_volume(Some((x, y)))?;
         }
         // A menu hanging from the bar keeps it on screen until it closes.
         if self.held.is_some() {
@@ -305,7 +305,7 @@ impl MenuBar {
             return Ok(());
         }
         if let Some(span) = self.volume_drag {
-            self.queue_volume(span, y);
+            self.queue_volume(span, x, y);
             return self.paint_volume_preview(gfx);
         }
         let span = if y >= (self.bounds.bottom - self.bounds.top) as f32 {
@@ -626,7 +626,10 @@ impl MenuBar {
         if let Some(monitor) = &self.accessories {
             monitor.set_visible(on_screen && !hidden);
         }
-        self.sync_monitor(self.visible && !hidden);
+        let bar_shown = self.visible && !hidden;
+        self.sync_monitor(bar_shown);
+        let has_input = self.look.as_ref().is_some_and(|look| look.input.is_some());
+        self.sync_input_timer(bar_shown, has_input);
         if !on_screen {
             // Keep the hidden tree transparent. Restoring opacity here races
             // HWND hiding and flashes its last opaque frame on the next show.

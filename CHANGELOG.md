@@ -12,6 +12,15 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - The card player shows a row to switch between sources when more than one
   app is playing.
+- The card player has a second row with what the classic player has: the
+  music library, the volume (click the speaker to mute), shuffle and repeat
+  (off, all, one). The library now opens under the card instead of switching
+  to the classic player.
+- Right-click the player or AI usage in the island to hide it there, or to
+  open the Island page of Settings. Settings can show it again.
+- Fixed on Windows 10: the search window's icons (the magnifier, System
+  Settings results, web search) were drawn as empty boxes, because it asked
+  for Segoe Fluent Icons, which only Windows 11 has (#192).
 
 - New option "Match the window colour" in Settings → Appearance, off by default.
   With the bar always visible and a window maximized on the primary display,
@@ -45,6 +54,17 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - La tarjeta del reproductor muestra una fila para cambiar de fuente cuando
   hay más de una aplicación reproduciendo.
+- La tarjeta del reproductor tiene una segunda fila con lo que ya tenía el
+  clásico: la biblioteca de música, el volumen (clic en el altavoz para
+  silenciar), aleatorio y repetición (desactivada, todo, una). La biblioteca
+  ahora se abre bajo la tarjeta en vez de cambiar al reproductor clásico.
+- Clic derecho sobre el reproductor o el uso de IA de la isla para ocultarlo
+  ahí mismo, o para abrir la página Isla de Ajustes. Desde Ajustes se puede
+  volver a mostrar.
+- Corregido en Windows 10: los iconos de la ventana de búsqueda (la lupa,
+  los resultados de Configuración de Windows, la búsqueda web) salían como
+  cuadros vacíos, porque pedía Segoe Fluent Icons, que solo trae Windows 11
+  (#192).
 
 - Nueva opción «Teñir con el color de la ventana» en Ajustes → Apariencia,
   desactivada por defecto. Con la barra siempre visible y una ventana

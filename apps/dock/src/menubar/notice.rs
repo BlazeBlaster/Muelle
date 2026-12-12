@@ -11,7 +11,7 @@ use windows::{
 use super::{
     Island, IslandAction, Look, MenuBar, NOTICE_HEIGHT, NOTICE_TIMER, NOTICE_WIDTH, Span,
     island::IslandGeometry,
-    merged::{Reveal, content_span, merged_span, merged_surface, tint_of},
+    merged::{Reveal, content_span, merged_span, merged_surface},
     paint::{add_rounded_box, add_visual, rgba},
 };
 use crate::{
@@ -133,11 +133,11 @@ impl MenuBar {
         let (content, shape, clip) = merged_surface(
             gfx,
             look,
+            look.popup_theme(),
             &group.Children()?,
             self.panel_span,
             bar_height,
             height,
-            tint_of(None, look.light),
         )?;
         let geometry =
             IslandGeometry::new(content_span(self.panel_span, look.scale), bar_height, look);

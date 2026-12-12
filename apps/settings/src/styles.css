@@ -228,10 +228,15 @@ input:focus-visible {
   background: var(--content);
   min-width: 0;
   min-height: 0;
+  /* The pane's content stops at 760px and centres in a wider window, as in
+     the system Settings apps: past that, cards and their previews would only
+     stretch. The gutter is a share of the pane, so the scrollbar stays at the
+     window's edge. */
+  --gutter: max(24px, (100% - 760px) / 2);
 }
 
 .content-title {
-  padding: 16px 24px 10px;
+  padding: 16px var(--gutter) 10px;
   font-size: 15px;
   font-weight: 600;
 }
@@ -239,7 +244,7 @@ input:focus-visible {
 .content-body {
   flex: 1;
   min-height: 0;
-  padding: 4px 24px 24px;
+  padding: 4px var(--gutter) 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1012,11 +1017,16 @@ input:focus-visible {
 .preview-screen-island .island-window { left: 24%; top: 36%; width: 52%; height: 50%; opacity: .8; }
 .preview-screen-island .preview-album { width: 12px; height: 12px; }
 
-/* One AI's capsule, in a taller bar, for each design of its percentage. */
+/* One AI's usage, in the notch or in a taller bar capsule, for each percentage design. */
 .preview-gauge { height: 56px; }
 .preview-gauge .mini-bar { height: 25px; }
+.preview-gauge[data-notch] .mini-bar { height: 15px; }
 .gauge-capsule { position: absolute; top: 3px; left: 50%; justify-content: center; width: 52px; height: 19px; padding: 0; border-radius: 10px; transform: translateX(-50%); }
-.gauge-capsule .bar-ring { width: 11px; height: 11px; }
+.gauge-capsule img { margin-left: 0; }
+.gauge-notch { width: 84px; height: 26px; color: #fff; font-size: 8px; font-weight: 600; line-height: 1; }
+.gauge-notch .island-content { gap: 4px; }
+.gauge-notch img { width: 10px; height: 10px; flex: none; }
+.gauge-capsule .bar-ring, .gauge-notch .bar-ring { width: 11px; height: 11px; flex: none; }
 .gauge-rim { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #ffffff38; stroke-width: 2; }
 .gauge-rim rect + rect { stroke: #d97757; stroke-linecap: round; }
 
@@ -1024,7 +1034,7 @@ input:focus-visible {
 .preview-player { height: 84px; }
 .player-panel { position: absolute; display: grid; align-items: center; color: #fff; }
 .player-panel[data-style="classic"] { inset: 5px 18%; grid-template: "art song" "controls controls" "progress progress" / 18px 1fr; gap: 4px 6px; align-content: center; padding: 0 8px; border: 1px solid #ffffff24; border-radius: 8px; background: #1c1e23e8; }
-.player-panel[data-style="card"] { inset: 18px 6px; grid-template: "art song controls" "art progress controls" / 30px minmax(0, 1fr) auto; align-content: center; gap: 5px 7px; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 14px; background: #0d1b34ee; }
+.player-panel[data-style="card"] { inset: 18px 6px; grid-template: "art song controls" "art progress controls" / 30px minmax(0, 1fr) auto; align-content: center; gap: 5px 7px; padding: 0 7px; border: 1px solid #ffffff24; border-radius: 14px; background: #1c1e23e8; }
 .player-art { grid-area: art; width: 18px; height: 18px; border-radius: 3px; background: linear-gradient(145deg, #d58761, #80649a); }
 .player-panel[data-style="card"] .player-art { width: 30px; height: 30px; border-radius: 50%; }
 .player-song { grid-area: song; display: grid; gap: 3px; }
@@ -1037,6 +1047,16 @@ input:focus-visible {
 .player-progress { grid-area: progress; height: 3px; border-radius: 2px; background: #ffffff38; }
 .player-progress i { display: block; width: 40%; height: 100%; border-radius: inherit; background: currentColor; }
 .player-panel[data-style="card"] .player-progress i { background: #7dd3fc; }
+/* The card's second row: library under the cover, volume under the track,
+   shuffle and repeat under previous and next. */
+.player-panel[data-style="card"] { inset: 9px 6px; grid-template-areas: "art song controls" "art progress controls" "library volume modes"; row-gap: 4px; }
+.player-line { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.player-library { grid-area: library; justify-self: center; width: 8px; height: 8px; opacity: .85; }
+.player-volume { grid-area: volume; display: flex; align-items: center; gap: 4px; opacity: .85; }
+.player-volume svg { flex: none; width: 8px; height: 8px; fill: currentColor; }
+.player-volume i { flex: 1; height: 3px; border-radius: 2px; background: linear-gradient(90deg, currentColor 60%, #ffffff38 0); }
+.player-modes { grid-area: modes; display: flex; justify-content: space-between; }
+.player-modes svg { width: 8px; height: 8px; opacity: .72; }
 
 /* Only the island's equalizer, at the proportions the dock draws it
    (island.rs: 2px bars, 2px gaps, 12px tall), enlarged. Dim while off. */
@@ -1058,6 +1078,12 @@ input:focus-visible {
  .window[dir="rtl"] .row-hint { line-height: 1.6; }
 
 .weather-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.display-positions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.display-position-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--card-border); border-radius: 8px; background: color-mix(in srgb, var(--card) 65%, transparent); }
+.display-position-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.display-position-name { font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.display-position-meta { font-size: 11px; color: var(--text-dim); }
 .weather-city-search { display: flex; gap: 8px; width: 100%; }
 .weather-city-search input { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--hover); color: inherit; font: inherit; }
 .weather-city-results { list-style: none; margin: 8px 0 0; padding: 0; width: 100%; }

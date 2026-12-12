@@ -88,11 +88,15 @@ use paint::{rgba, usage_row_height};
 const HEIGHT: f32 = 28.0;
 const SIDE_MARGIN: f32 = 14.0;
 const ITEM_GAP: f32 = 16.0;
+/// Left margin and spacing for the system-menu icon before the app's name,
+/// tuned to match macOS's Apple menu spacing (issue #177).
+const ICON_MARGIN: f32 = 24.0;
+const ICON_PRESSED_INSET: f32 = 9.0;
 /// The hollow circle before the app's name: its size, the thickness of its
 /// line and the room after it.
 const CIRCLE: f32 = 12.0;
 const CIRCLE_LINE: f32 = 1.5;
-const CIRCLE_GAP: f32 = 10.0;
+const CIRCLE_GAP: f32 = 17.0;
 /// The other looks' sizes: Windows' squares, with the room between them, and
 /// the user's picture.
 const SQUARES: f32 = 13.0;
@@ -142,13 +146,14 @@ const TRACK_GAP: Duration = Duration::from_secs(4);
 const ISLAND_HOVER_TIMER: usize = 9;
 const ISLAND_HOVER_DELAY_MS: u32 = 150;
 const PANEL_CLOSE_TIMER: usize = 10;
-/// An IME's input mode ("KO:한" to "KO:A") changes without a window or
-/// layout event, so while the language in front has an IME the bar reads it
-/// again this often and redraws only when it changed.
+/// Keyboard layout switches via Alt+Shift / Win+Space do not reliably fire
+/// `HSHELL_LANGUAGE` on Windows 11, and IME mode toggles ("KO:한" to "KO:A")
+/// fire no layout event at all. While the bar is visible and shows a language
+/// indicator, re-check on this timer and redraw only on change.
 const INPUT_TIMER: usize = 11;
 /// Rereads the Claude Code notices while one shows.
 const NOTICE_TIMER: usize = 12;
-const INPUT_EVERY_MS: u32 = 500;
+const INPUT_EVERY_MS: u32 = 250;
 const PANEL_CLOSE_MS: u32 = 140;
 const PANEL_CLOSE_FALLBACK_MS: u32 = PANEL_CLOSE_MS + 140;
 const PANEL_CLOSE_DONE: u32 = WM_APP + 36;
@@ -173,8 +178,13 @@ const BUBBLE_USAGE_PADDING: f32 = 16.0;
 const PANEL_GAP: f32 = 5.0;
 /// The window's height at 100 % scale, whether a popup is open or not.
 const WINDOW_HEIGHT: f32 = 620.0;
-const PLAYER_CARD_HEIGHT: f32 = 84.0;
+/// The card's first row: artwork, track, progress and transport.
+const PLAYER_CARD_ROW: f32 = 84.0;
+/// The whole card: that row, then the library, volume, shuffle and repeat.
+const PLAYER_CARD_HEIGHT: f32 = 124.0;
 const PLAYER_CARD_WIDTH: f32 = 430.0;
+/// What the music library adds under either player while it is open.
+const LIBRARY_HEIGHT: f32 = 248.0;
 const NOTICE_WIDTH: f32 = 380.0;
 const NOTICE_HEIGHT: f32 = 46.0;
 /// Row the card adds to switch between players, when there are several.
@@ -267,8 +277,6 @@ pub struct MenuBarWidgets {
     pub icon: MenuBarIcon,
     /// Takes the colour of the maximized window (`Config::menu_bar_window_tint`).
     pub window_tint: bool,
-    /// A shadow under the island (`Config::menu_bar_island_shadow`).
-    pub island_shadow: bool,
     /// Whether the island shows (`Config::menu_bar_island`).
     pub island: bool,
     pub island_position: IslandPosition,
@@ -297,7 +305,6 @@ impl Default for MenuBarWidgets {
             circle_menu: true,
             icon: MenuBarIcon::Ring,
             window_tint: false,
-            island_shadow: true,
             island: true,
             island_position: IslandPosition::Auto,
             usage_separate: false,
@@ -449,7 +456,7 @@ impl Look {
 
     fn panel_content_height(&self) -> f32 {
         match self.panel {
-            Some(Island::Music) if self.library_open => 428.0,
+            Some(Island::Music) if self.library_open => self.player_height() + LIBRARY_HEIGHT,
             Some(Island::Music) => self.player_height(),
             Some(Island::Volume) => 180.0,
             Some(Island::Notice) => NOTICE_HEIGHT,
@@ -526,11 +533,16 @@ impl SeekGesture {
     }
 }
 
+/// A volume slider in window pixels, from `start` (0 %) to `end` (100 %):
+/// upwards for the speaker's capsule, rightwards for the player card's.
+/// `across` is its centre on the other axis: a slider that moved sideways is
+/// another slider, and a redraw ends a drag on the old one.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct VolumeTrack {
-    center_x: f32,
-    top: f32,
-    bottom: f32,
+    start: f32,
+    end: f32,
+    across: f32,
+    horizontal: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -652,9 +664,11 @@ struct ExitAnimation {
 /// track labels and the rest of the menu bar keep their existing visual tree.
 struct VolumeControls {
     fill: CompositionRoundedRectangleGeometry,
-    value: SpriteVisual,
+    /// The capsule's percentage; the player card shows none.
+    value: Option<SpriteVisual>,
     geometry: IslandGeometry,
-    height: f32,
+    length: f32,
+    horizontal: bool,
     position_percent: Option<u8>,
     label_percent: u8,
 }
@@ -723,19 +737,27 @@ impl VolumeControls {
             return Ok(());
         }
         let px = |v| self.geometry.px(v);
-        let filled = self.height * f32::from(percent) / 100.0;
-        self.fill.SetSize(Vector2::new(px(4.0), filled))?;
-        self.fill
-            .SetOffset(Vector2::new(0.0, self.height - filled))?;
-        self.fill
-            .SetCornerRadius(Vector2::new(px(2.0), px(2.0).min(filled / 2.0)))?;
+        let filled = self.length * f32::from(percent) / 100.0;
+        if self.horizontal {
+            self.fill.SetSize(Vector2::new(filled, px(4.0)))?;
+            self.fill
+                .SetCornerRadius(Vector2::new(px(2.0).min(filled / 2.0), px(2.0)))?;
+        } else {
+            self.fill.SetSize(Vector2::new(px(4.0), filled))?;
+            self.fill
+                .SetOffset(Vector2::new(0.0, self.length - filled))?;
+            self.fill
+                .SetCornerRadius(Vector2::new(px(2.0), px(2.0).min(filled / 2.0)))?;
+        }
         self.position_percent = Some(percent);
         Ok(())
     }
 
     fn paint(&mut self, gfx: &Gfx, percent: u8) -> Result<()> {
         self.move_to(percent)?;
-        if self.label_percent != percent {
+        if let Some(value) = &self.value
+            && self.label_percent != percent
+        {
             let label = gfx.text_brush_sized(
                 &format!("{percent}%"),
                 self.geometry.scale,
@@ -743,11 +765,9 @@ impl VolumeControls {
                 false,
                 self.geometry.ink(),
             )?;
-            self.value
-                .SetBrush(&label.brush.cast::<CompositionBrush>()?)?;
-            self.value
-                .SetSize(Vector2::new(label.width, label.height))?;
-            self.value.SetOffset(Vector3::new(
+            value.SetBrush(&label.brush.cast::<CompositionBrush>()?)?;
+            value.SetSize(Vector2::new(label.width, label.height))?;
+            value.SetOffset(Vector3::new(
                 (self.geometry.width - label.width) / 2.0,
                 self.geometry.px(12.0),
                 0.0,
@@ -930,6 +950,8 @@ pub struct MenuBar {
     /// The display of the window in front, when known: the app name is
     /// dimmed on the bars of the other displays.
     active_display: Option<RECT>,
+    /// Tracks whether `INPUT_TIMER` is currently armed on this window.
+    input_timer_active: bool,
 }
 
 /// What a copy of the bar on another display needs of its own.
@@ -939,6 +961,15 @@ struct Mirror {
     /// What it last drew, from the primary bar's look: redrawn as is when
     /// it shows again, without reading anything.
     source: Option<Look>,
+}
+
+/// A part of the island that its context menu can hide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IslandSection {
+    /// The music player.
+    Player,
+    /// AI usage, in the island or in its own capsules.
+    Usage,
 }
 
 /// What reaches a copy of the bar on another display (see `mirror_proc`).

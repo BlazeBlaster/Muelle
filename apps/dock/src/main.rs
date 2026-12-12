@@ -23,6 +23,7 @@ mod drop;
 mod edge_watch;
 mod flight;
 mod folder_menu;
+mod folder_stack_view;
 mod gfx;
 mod group_view;
 mod guard;
@@ -142,6 +143,32 @@ fn run_dock(recovered: bool) -> Result<()> {
         env!("CARGO_PKG_VERSION"),
         launch_delay_ms().map_or_else(|| "?".to_owned(), |ms| ms.to_string())
     ));
+    // Wait for Explorer (`Local\ShellReadyEvent`, `Progman`, `Shell_TrayWnd`)
+    // before spawning the watchdog, allocating D3D/D2D/Compositor resources or
+    // touching the taskbar. Uses 0% CPU during logon and returns immediately on
+    // warm launches (issue #189).
+    let (shell_state, shell_wait) = muelle_shell::system::wait_for_shell_ready();
+    match shell_state {
+        muelle_shell::system::ShellWaitOutcome::ShuttingDown => {
+            muelle_shell::log::line("sesión cerrándose durante la espera al shell; salida limpia");
+            muelle_shell::log::flush();
+            return Ok(());
+        }
+        muelle_shell::system::ShellWaitOutcome::Ready => {
+            if shell_wait.as_millis() >= 20 {
+                muelle_shell::log::line(&format!(
+                    "inicio: shell de Windows listo tras {} ms",
+                    shell_wait.as_millis()
+                ));
+            }
+        }
+        muelle_shell::system::ShellWaitOutcome::TimedOut => {
+            muelle_shell::log::line(&format!(
+                "inicio: espera al shell agotada tras {} ms; se continúa",
+                shell_wait.as_millis()
+            ));
+        }
+    }
     // Keep the recovery channel alive through startup errors and final cleanup.
     let _recovery_event = guard::spawn(recovered)?;
     let result = initialize_dock();

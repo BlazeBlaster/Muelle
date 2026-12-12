@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use muelle_config::{Glass, Material};
+use muelle_shell::system::icon_font;
 use windows::System::DispatcherQueueController;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -343,8 +344,9 @@ impl Renderer {
                 name: text(w!("Segoe UI"), 14.5, DWRITE_FONT_WEIGHT_NORMAL)?,
                 detail: text(w!("Segoe UI"), 11.5, DWRITE_FONT_WEIGHT_NORMAL)?,
                 aside: text(w!("Segoe UI"), 11.5, DWRITE_FONT_WEIGHT_NORMAL)?,
-                glyph: text(w!("Segoe Fluent Icons"), 20.0, DWRITE_FONT_WEIGHT_NORMAL)?,
-                search_glyph: text(w!("Segoe Fluent Icons"), 22.0, DWRITE_FONT_WEIGHT_NORMAL)?,
+                // Windows 10 has no Segoe Fluent Icons: its glyphs were boxes (#192).
+                glyph: text(icon_font(), 20.0, DWRITE_FONT_WEIGHT_NORMAL)?,
+                search_glyph: text(icon_font(), 22.0, DWRITE_FONT_WEIGHT_NORMAL)?,
                 word: make_paragraph(&dwrite, 20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
                 part: make_paragraph(&dwrite, 12.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false)?,
                 similar: make_paragraph(&dwrite, 11.5, DWRITE_FONT_WEIGHT_NORMAL, false)?,
@@ -1058,6 +1060,21 @@ impl Painter<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The icons are glyphs of a system font: one that is not installed
+    /// draws boxes (#192, Segoe Fluent Icons on Windows 10).
+    #[test]
+    fn the_icon_font_is_installed() -> Result<()> {
+        use windows::Win32::Graphics::DirectWrite::IDWriteFontCollection;
+        let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
+        let mut fonts: Option<IDWriteFontCollection> = None;
+        unsafe { dwrite.GetSystemFontCollection(&mut fonts, false)? };
+        let fonts = fonts.ok_or_else(windows::core::Error::from_thread)?;
+        let (mut index, mut found) = (0, windows::core::BOOL::default());
+        unsafe { fonts.FindFamilyName(icon_font(), &mut index, &mut found)? };
+        assert!(found.as_bool(), "{}", unsafe { icon_font().to_string() }?);
+        Ok(())
+    }
 
     fn sample_look(glass: Glass) -> Look {
         Look {
