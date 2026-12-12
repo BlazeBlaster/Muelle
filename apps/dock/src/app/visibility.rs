@@ -142,7 +142,7 @@ impl App {
     }
 
     /// Brings a hidden dock out for `seconds`, while an app's icon bounces
-    /// for attention, then lets it hide again. Not over a full-screen app or
+    /// for attention or a window minimizes into it, then lets it hide again. Not over a full-screen app or
     /// during Alt+Tab, and only on its own display: it does not move.
     pub(super) fn peek_for_attention(&mut self, seconds: f32) -> Result<()> {
         let shows = self.slide.target == 0.0;

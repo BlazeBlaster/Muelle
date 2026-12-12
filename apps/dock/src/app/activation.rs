@@ -30,6 +30,10 @@ use super::{
     window_id,
 };
 
+/// How long a dock that came out for a minimize stays after the genie has
+/// landed, so the window is seen arriving in it.
+const MINIMIZE_PEEK_HOLD: f32 = 0.8;
+
 fn record_created_window(pending: &mut Vec<isize>, hwnd: isize) {
     if hwnd == 0 || pending.len() >= MAX_PENDING_CREATED || pending.contains(&hwnd) {
         return;
@@ -340,7 +344,27 @@ impl App {
         // here held the genie on its stand-in (issue #120).
         self.refresh_dock()?;
         self.aim_flights();
-        Ok(())
+        self.peek_for_minimize(hwnd)
+    }
+
+    /// As on macOS, a hidden dock comes out to take in a window minimized on
+    /// its display, then hides again once the genie has landed.
+    fn peek_for_minimize(&mut self, hwnd: isize) -> Result<()> {
+        let flight = self.flights.iter().find(|flight| flight.hwnd == hwnd);
+        let screen = flight.map(Flight::screen).or_else(|| window_screen(hwnd));
+        let on_dock_display = self
+            .stage
+            .as_ref()
+            .is_some_and(|stage| Some(stage.key.screen) == screen);
+        if !on_dock_display {
+            return Ok(());
+        }
+        let landing = if flight.is_some() {
+            self.config.genie_speed.seconds()
+        } else {
+            0.0
+        };
+        self.peek_for_attention(landing + MINIMIZE_PEEK_HOLD)
     }
 
     /// Live thumbnails exist only for minimized windows shown in the dock:
