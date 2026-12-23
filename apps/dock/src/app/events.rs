@@ -1207,6 +1207,9 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_WTSSESSION_CHANGE if w.0 == WTS_SESSION_UNLOCK as usize => {
             with_app("desbloqueo", |app| {
+                // Re-reserve AppBar work area immediately after unlock even if
+                // Explorer has not finished showing/hiding the taskbar yet.
+                app.invalidate_appbars();
                 app.companion_locked(false);
                 app.weather_locked(false);
                 app.weather_resumed()?;
