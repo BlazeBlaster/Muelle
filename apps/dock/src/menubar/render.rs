@@ -43,6 +43,10 @@ use super::{
     window::{HitZones, set_hit_zones},
 };
 
+/// The widest a phrase of the user gets, and the least room worth showing it
+/// in, in DIPs.
+const QUOTE_WIDTH: f32 = 420.0;
+const QUOTE_LEAST: f32 = 90.0;
 /// How far the app's name rises above the middle of the bar, in DIPs: the
 /// letters sit about this low in their line box at the bar's 13 DIP size.
 const NAME_LIFT: f32 = 1.2;
@@ -496,6 +500,10 @@ impl MenuBar {
             ));
         }
 
+        // Under the island: a grown notch covers the phrase, never the reverse.
+        let quote_layer = c.CreateContainerVisual()?;
+        layers.InsertAtTop(&quote_layer)?;
+
         self.island_hits.clear();
         self.volume_controls = None;
         self.progress_controls = None;
@@ -534,6 +542,45 @@ impl MenuBar {
             from = span.right;
         }
         gaps.push((from, right));
+        // The phrase goes beside the status icons, or in the next stretch
+        // where it fits whole; only when none is long enough is it cut short.
+        if let Some(quote) = &look.quote {
+            let text = |widest: f32| {
+                gfx.text_brush_fitted(
+                    quote,
+                    scale * f32::from(look.widgets.clock_size) / 13.0,
+                    13.0,
+                    false,
+                    ink,
+                    widest,
+                )
+            };
+            // `right` already keeps the icons' gap; the other ends need one.
+            let edge = |to: f32| if to == right { to } else { to - clear };
+            let room = |&(from, to): &(f32, f32)| edge(to) - from - clear;
+            let whole = text(px(QUOTE_WIDTH))?;
+            let place_at = gaps
+                .iter()
+                .rposition(|gap| room(gap) >= whole.width)
+                .or_else(|| {
+                    (0..gaps.len())
+                        .max_by(|&a, &b| room(&gaps[a]).total_cmp(&room(&gaps[b])))
+                        .filter(|&widest| room(&gaps[widest]) >= px(QUOTE_LEAST))
+                });
+            if let Some(index) = place_at {
+                let space = room(&gaps[index]);
+                let label = if whole.width > space {
+                    text(space)?
+                } else {
+                    whole
+                };
+                let end = edge(gaps[index].1);
+                let left = end - label.width;
+                place(&quote_layer.Children()?, &label, left, 0.0)?;
+                self.zones.push((left - reach, end + reach, Action::Quote));
+                gaps[index].1 = left;
+            }
+        }
         self.walk_span = gaps
             .into_iter()
             .map(|(from, to)| Span {

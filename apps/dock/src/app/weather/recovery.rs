@@ -42,6 +42,7 @@ impl App {
         // Wake, unlock and system time changes must recover the Dock clock
         // even when the weather card itself is disabled.
         self.clock_resumed();
+        self.dock_quote_tick()?;
         if !self.config.weather {
             return Ok(());
         }

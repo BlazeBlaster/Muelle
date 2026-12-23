@@ -772,3 +772,40 @@ fn display_scope_preserves_older_defaults_and_round_trips_without_changing_other
     );
     Ok(())
 }
+
+#[test]
+fn quotes_are_off_by_default_and_kept_short_and_clean() -> Result<(), serde_json::Error> {
+    let older: Config = serde_json::from_str("{}")?;
+    assert!(!older.menu_bar_quote && older.quotes.is_empty());
+    let mut quotes = vec![
+        "  You got this!\n".to_owned(),
+        " \t".into(),
+        "é".repeat(200),
+    ];
+    quotes.extend((0..9).map(|n| format!("Quote {n}")));
+    let kept = Config {
+        quotes,
+        ..Config::default()
+    }
+    .sanitized()
+    .quotes;
+    assert_eq!(kept.len(), crate::MAX_QUOTES);
+    assert_eq!(kept[0], "You got this!");
+    assert_eq!(kept[1].chars().count(), crate::MAX_QUOTE_CHARS);
+    Ok(())
+}
+
+#[test]
+fn the_dock_quote_is_opt_in_and_takes_no_room_without_phrases() {
+    use DockWidget::{Clock, Quote, Weather};
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    assert!(!read("{}").dock_quote);
+    assert_eq!(read(r#"{"dockQuote":true}"#).dock_widgets(), [Weather]);
+    let shown = read(
+        r#"{"dockQuote":true,"quotes":["Hi"],"dockClock":true,"dockWidgetOrder":["quote","clock"]}"#,
+    );
+    // The bar's own switch stays apart.
+    assert!(!shown.menu_bar_quote);
+    assert_eq!(shown.dock_widgets()[0], Quote);
+    assert!(shown.dock_widgets().contains(&Clock));
+}

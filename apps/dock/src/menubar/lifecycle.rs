@@ -189,6 +189,7 @@ impl MenuBar {
             },
             widgets,
             clock_target: None,
+            quotes: crate::quote::Quotes::default(),
             usage: None,
             usage_anchors: Vec::new(),
             cue: None,
@@ -885,6 +886,16 @@ impl MenuBar {
         };
         // SAFETY: `track` describes our live window.
         unsafe { TrackMouseEvent(&mut track)? };
+        self.refresh(gfx)
+    }
+
+    /// The user's phrases. The copies draw the primary bar's look, so only it
+    /// needs them.
+    pub fn set_quotes(&mut self, gfx: &Gfx, quotes: crate::quote::Quotes) -> Result<()> {
+        if self.quotes == quotes {
+            return Ok(());
+        }
+        self.quotes = quotes;
         self.refresh(gfx)
     }
 

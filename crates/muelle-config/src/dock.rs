@@ -155,6 +155,7 @@ pub enum DockWidget {
     Usage,
     Monitor,
     Shelf,
+    Quote,
     /// A card from a newer version; ignored.
     #[serde(other)]
     Unknown,
@@ -162,13 +163,14 @@ pub enum DockWidget {
 
 impl DockWidget {
     /// Every card, in the order they first appear.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Clock,
         Self::Weather,
         Self::Media,
         Self::Usage,
         Self::Monitor,
         Self::Shelf,
+        Self::Quote,
         Self::Status,
     ];
 }

@@ -804,6 +804,9 @@ impl App {
         if matches!(&target, MenuTarget::Shelf) {
             return self.dock_shelf_command(command, point);
         }
+        if matches!(&target, MenuTarget::Quote) {
+            return self.dock_quote_command(command, point);
+        }
         if matches!(&target, MenuTarget::Usage) {
             return self.dock_usage_command(command, point);
         }

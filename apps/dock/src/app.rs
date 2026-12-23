@@ -24,6 +24,7 @@ mod display_apps;
 mod dock_media;
 mod dock_moments;
 mod dock_monitor;
+mod dock_quote;
 mod dock_shelf;
 mod dock_status;
 mod dock_usage;
@@ -341,6 +342,8 @@ const DOCK_NOTICE_TIMER: usize = 32;
 const DOCK_SHELF_TIMER: usize = 33;
 /// Another try after the accessories' reader failed.
 const DOCK_ACCESSORIES_TIMER: usize = 34;
+/// The next of the user's phrases, on the hour or at midnight.
+const DOCK_QUOTE_TIMER: usize = 35;
 const DRAG_POLL_MS: u32 = 16;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.
@@ -641,6 +644,7 @@ enum MenuTarget {
     Monitor,
     Shelf,
     Status,
+    Quote,
     Entry {
         id: String,
         role: Role,
@@ -1044,6 +1048,7 @@ pub(crate) struct App {
     dock_media: dock_media::State,
     dock_usage: dock_usage::State,
     dock_shelf: dock_shelf::State,
+    dock_quote: dock_quote::State,
     dock_moments: dock_moments::State,
     /// The display whose Dock the cards' open popup or menu belongs to; none
     /// is the main Dock.

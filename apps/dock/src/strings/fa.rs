@@ -38,6 +38,7 @@ pub(super) const TEXT: Strings = Strings {
     sound_input: "ورودی",
     sound_settings: "تنظیمات صدا…",
     volume_mixer: "میکسر صدا…",
+    edit_quotes: "ویرایش جمله‌ها…",
     power_mode: "حالت توان",
     power_modes: ["بهترین بهره‌وری انرژی", "متعادل", "بهترین عملکرد"],
     battery_saver: "بهینه‌سازی باتری",

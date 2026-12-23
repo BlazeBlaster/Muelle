@@ -19,6 +19,7 @@ use super::Context;
 use crate::{
     appearance::{Glass, Look, Material},
     dock_notice::NoticePopup,
+    dock_quote::QuoteFace,
     dock_shelf::{Outcome, PopupEvent, ShelfFace, ShelfPopup},
     dock_status::{StatusFace, StatusSnapshot, columns},
     gfx::Gfx,
@@ -28,6 +29,9 @@ use crate::{
 
 /// Left of any monitor.
 const OFF_SCREEN: i32 = -20_000;
+/// As long as a phrase gets.
+const LONG: &str =
+    "Pequeños pasos cada día llevan más lejos que un gran salto que nunca se da, ánimo";
 
 fn shelf(count: u64) -> Snapshot {
     Snapshot {
@@ -116,7 +120,9 @@ fn native_shelf_status_and_notice_draw_every_layout() -> Result<()> {
         let mut left = OFF_SCREEN + 40;
         for (edge, compact) in [(DockEdge::Bottom, false), (DockEdge::Left, true)] {
             let (plain, full) = (status(false), status(true));
-            let faces: [(DockWidget, u8, &dyn Face); 4] = [
+            let faces: [(DockWidget, u8, &dyn Face); 6] = [
+                (DockWidget::Quote, 0, &QuoteFace("¡Haz que hoy cuente!")),
+                (DockWidget::Quote, 0, &QuoteFace(LONG)),
                 (DockWidget::Shelf, 0, &ShelfFace(&empty)),
                 (DockWidget::Shelf, 0, &ShelfFace(&filled)),
                 (
@@ -167,7 +173,7 @@ fn native_shelf_status_and_notice_draw_every_layout() -> Result<()> {
             }
         }
     }
-    assert_eq!(cards.len(), 16);
+    assert_eq!(cards.len(), 24);
 
     let context = Context {
         anchor: RECT {

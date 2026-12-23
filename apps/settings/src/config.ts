@@ -23,13 +23,15 @@ export type IslandPosition = "left" | "center" | "right";
 export type UsageGrouping = "together" | "capsules";
 /** What the menu bar clock shows. */
 export type ClockFormat = "full" | "day" | "time";
+/** When the bar moves on to the next of the user's phrases. */
+export type QuoteChange = "never" | "hourly" | "daily";
 /** How a quota's percentage is drawn. */
 export type UsageGauge = "classic" | "ring" | "border";
 export type GenieSpeed = "normal" | "fast" | "faster";
 /** Which apps open their window previews while hovered. */
 export type WindowPreviews = "always" | "multiple" | "never";
 /** A card at the Dock's end, after the apps. */
-export type DockWidget = "weather" | "clock" | "media" | "usage" | "monitor" | "shelf" | "status";
+export type DockWidget = "weather" | "clock" | "media" | "usage" | "monitor" | "shelf" | "quote" | "status";
 export type MascotCharacter =
   | "crab"
   | "cat"
@@ -220,6 +222,8 @@ export interface Config {
   dockStatus?: boolean;
   /** A card that keeps copies of the files dropped on it (issue #314). */
   dockShelf?: boolean;
+  /** One of the user's own phrases as a card. */
+  dockQuote?: boolean;
   /** The cards' order, as dragged in the Dock. */
   dockWidgetOrder?: string[];
   weatherTemperatureUnit?: WeatherTemperatureUnit;
@@ -254,6 +258,11 @@ export interface Config {
   menuBarIconSpacing?: number;
   menuBarClockFormat?: ClockFormat;
   menuBarClockSize?: number;
+  /** One of the user's own phrases beside the bar's status icons. */
+  menuBarQuote?: boolean;
+  /** The phrases, for the bar and the Dock's card. */
+  quotes?: string[];
+  quoteChange?: QuoteChange;
   /** The two AI spacings below apply; off, the bar keeps its own. */
   menuBarUsageManualSpacing?: boolean;
   /** Pixels between one AI and the next. */

@@ -2614,3 +2614,69 @@ fn dark_island_popup_theme_matches_island_obsidian_surface_in_glass_and_solid() 
     assert_eq!(solid.popup_fill(), rgba(10, 12, 17, 255));
     assert!(!solid.has_backdrop());
 }
+
+#[test]
+#[ignore = "Hidden compositor fixture; no live bar"]
+fn native_quote_keeps_clear_of_the_island_and_the_icons() -> Result<()> {
+    use anyhow::Context;
+    use windows::Win32::System::WinRT::{
+        CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT,
+        DispatcherQueueOptions,
+    };
+    let _queue = unsafe {
+        CreateDispatcherQueueController(DispatcherQueueOptions {
+            dwSize: size_of::<DispatcherQueueOptions>() as u32,
+            threadType: DQTYPE_THREAD_CURRENT,
+            apartmentType: DQTAT_COM_STA,
+        })?
+    };
+    let gfx = Gfx::new()?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
+    bar.set_visible(false)?;
+    let mut look = bar.look.clone().context("initial look")?;
+    look.usage_enabled = false;
+    for (width, position) in [
+        (1920, IslandPosition::Auto),
+        (1920, IslandPosition::Right),
+        (1920, IslandPosition::Left),
+        (1100, IslandPosition::Auto),
+        (300, IslandPosition::Auto),
+    ] {
+        look.screen = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: 1080,
+        };
+        look.widgets.island_position = position;
+        for quote in ["You got this!", &"long ".repeat(16)] {
+            look.quote = Some(quote.to_owned());
+            bar.apply_look(&gfx, look.clone())?;
+            let zone = |quote| {
+                let found = move |a: &Action| (*a == Action::Quote) == quote;
+                bar.zones.iter().copied().filter(move |z| found(&z.2))
+            };
+            let Some((left, right, _)) = zone(true).next() else {
+                assert_eq!(width, 300, "{position:?} {quote}");
+                continue;
+            };
+            assert!(right > left && left >= 0.0);
+            for (other_left, other_right, action) in zone(false) {
+                assert!(
+                    right <= other_left + 0.5 || left >= other_right - 0.5,
+                    "{width} {position:?} {action:?}"
+                );
+            }
+            for span in [bar.triggers_span, bar.usage_span, bar.shelf_span] {
+                assert!(
+                    span.width() <= 0.0 || right <= span.left || left >= span.right,
+                    "{width} {position:?} over the island"
+                );
+            }
+        }
+    }
+    look.quote = None;
+    bar.apply_look(&gfx, look)?;
+    assert!(bar.zones.iter().all(|zone| zone.2 != Action::Quote));
+    Ok(())
+}

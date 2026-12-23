@@ -85,6 +85,7 @@ pub(super) const TEXT: Strings = Strings {
     sound_input: "输入",
     sound_settings: "声音设置…",
     volume_mixer: "音量合成器…",
+    edit_quotes: "编辑短句…",
     power_mode: "电源模式",
     power_modes: ["最佳能效", "平衡", "最佳性能"],
     battery_saver: "节电模式",

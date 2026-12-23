@@ -536,6 +536,7 @@ impl App {
                 .then(|| self.dock_usage.monitor.clone())
                 .flatten();
             bar.set_clock_target(self.config.menu_bar_clock_target.as_deref());
+            let quotes = crate::quote::Quotes::in_menu_bar(&self.config);
             let applied = bar
                 .set_auto_hide(self.config.menu_bar_auto_hide)
                 .and_then(|()| bar.set_smart_hide(self.config.menu_bar_smart_hide))
@@ -549,6 +550,7 @@ impl App {
                     )
                 })
                 .and_then(|()| bar.set_widgets(&self.gfx, widgets))
+                .and_then(|()| bar.set_quotes(&self.gfx, quotes))
                 .and_then(|()| {
                     let picture = self
                         .config

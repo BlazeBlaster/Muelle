@@ -161,6 +161,7 @@ impl Fixture {
             dock_monitor: super::super::dock_monitor::State::default(),
             dock_status: super::super::dock_status::State::default(),
             dock_shelf: super::super::dock_shelf::State::default(),
+            dock_quote: super::super::dock_quote::State::default(),
             dock_moments: super::super::dock_moments::State::default(),
             popup_screen: None,
             // Initial registration notifications establish the baseline after

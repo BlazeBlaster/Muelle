@@ -62,6 +62,7 @@ import { type SectionId, SectionIcon } from "./icons";
 import { SearchSection } from "./SearchSection";
 import { UpdateBanner } from "./UpdateBanner";
 import { WallpaperGallery } from "./WallpaperGallery";
+import { DockQuoteRows, QuotesCard } from "./QuotesCard";
 import { WeatherSettings } from "./WeatherSettings";
 import { type Texts, LANGUAGE_OPTIONS, resolveLanguage, textsFor } from "./i18n";
 
@@ -101,6 +102,7 @@ export function App() {
   const animations = windowsPreferences?.animations ?? true;
   const [section, setSection] = useState<SectionId>("dock");
   const [weatherTarget, setWeatherTarget] = useState(0);
+  const [quotesTarget, setQuotesTarget] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState("");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "checking" });
@@ -194,9 +196,15 @@ export function App() {
       })
       .catch((error) => alive && setFailed(String(error)));
     // The search window's "settings" result opens this app at its page, and
-    // the island's menu at the Island page.
+    // the island's menu at the Island page. The phrases' menus open the menu
+    // bar or the Dock page, at the phrases.
     const openSection = (wanted: string | null) => {
-      if (alive && (wanted === "search" || wanted === "island")) setSection(wanted);
+      if (!alive) return;
+      if (wanted === "search" || wanted === "island") setSection(wanted);
+      if (wanted === "menubar" || wanted === "dock") {
+        setSection(wanted);
+        setQuotesTarget(true);
+      }
     };
     initialSection().then(openSection).catch(() => { });
     const shown = listen<string>("show-section", ({ payload }) => openSection(payload));
@@ -253,6 +261,12 @@ export function App() {
       close.then((unlisten) => unlisten()).catch(() => { });
     };
   }, [flushSettings]);
+
+  useEffect(() => {
+    if (!config || !quotesTarget) return;
+    document.getElementById("quotes-settings")?.scrollIntoView({ block: "center" });
+    setQuotesTarget(false);
+  }, [config, section, quotesTarget]);
 
   useEffect(() => {
     if (config && section === "dock" && weatherTarget) {
@@ -1000,6 +1014,7 @@ export function App() {
                     onChange={(dockShelf) => update({ dockShelf })}
                   />
                 </Row>
+                <DockQuoteRows t={t} config={config} update={update} />
                 <Row label={t.dockStatus} hint={t.dockStatusHint}>
                   <Toggle
                     label={t.dockStatus}
@@ -1237,6 +1252,7 @@ export function App() {
                       />
                     </Row>
                   </Card>
+                  <QuotesCard t={t} config={config} update={update} />
                   <Card title={t.menuBarExtras}>
                     <Row label={t.menuBarCircle}>
                       <Toggle

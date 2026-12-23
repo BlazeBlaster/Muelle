@@ -122,7 +122,7 @@ fn civil_date_to_winrt(year: i32, month: u32, day: u32) -> Option<DateTime> {
 }
 
 /// Days since 1970-01-01 (Howard Hinnant's proleptic Gregorian algorithm).
-fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = year - i64::from(month <= 2);
     let era = y.div_euclid(400);
     let yoe = y - era * 400;

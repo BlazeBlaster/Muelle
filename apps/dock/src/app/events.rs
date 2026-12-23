@@ -295,9 +295,11 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 placement: crate::menu::Placement::Below,
             }));
         }
-        // The battery's power modes, as macOS's battery menu.
-        if let Some((kind @ StatusMenu::Power, anchor)) = bar.status_menu_at(x, y)
-            && super::status_menus::battery_has_menu()
+        // The battery's power modes, as macOS's battery menu, and the user's
+        // phrases; the speaker's click opens its slider instead.
+        if let Some((kind, anchor)) = bar.status_menu_at(x, y)
+            && kind != StatusMenu::Sound
+            && super::status_menus::has_menu(kind)
         {
             bar.dismiss_island(&gfx)?;
             return Ok(Some(Outside::StatusMenu {
@@ -356,7 +358,7 @@ fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Opti
         }
         // The speaker's devices, and the battery's power modes.
         if let Some((kind, anchor)) = bar.status_menu_at(x, y)
-            && (kind == StatusMenu::Sound || super::status_menus::battery_has_menu())
+            && super::status_menus::has_menu(kind)
         {
             bar.dismiss_island(&gfx)?;
             return Ok(Some(Outside::StatusMenu {
@@ -1185,6 +1187,9 @@ pub(super) unsafe extern "system" fn wndproc(
         }
         WM_TIMER if w.0 == super::DOCK_SHELF_TIMER => {
             with_app("estantería del dock", App::dock_shelf_tick)
+        }
+        WM_TIMER if w.0 == super::DOCK_QUOTE_TIMER => {
+            with_app("frase del dock", App::dock_quote_tick)
         }
         crate::shelf::CHANGED => with_app("estantería del dock", App::dock_shelf_changed),
         WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del Dock", App::clock_tick),

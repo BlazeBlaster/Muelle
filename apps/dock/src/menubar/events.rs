@@ -485,7 +485,8 @@ impl MenuBar {
                 let _ = launcher::open_from("taskmgr.exe", origin);
             }
             Some(Action::HiddenIcons) => launcher::toggle_hidden_icons(anchor),
-            Some(Action::InputLanguage) => {} // Opened outside the app borrow.
+            // Opened outside the app borrow.
+            Some(Action::InputLanguage | Action::Quote) => {}
             // Windows' own pages list which apps use each device.
             Some(Action::Microphone) => {
                 let _ = launcher::open_from("ms-settings:privacy-microphone", origin);
@@ -738,6 +739,7 @@ impl MenuBar {
                     .active_display
                     .is_some_and(|display| display != monitor.screen),
             clock: super::clock::text(self.widgets.clock_format, self.status.clock_seconds),
+            quote: self.quotes.text().map(str::to_owned),
             input,
             battery: system::battery(),
             status: self.status,

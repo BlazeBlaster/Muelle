@@ -15,6 +15,7 @@ use crate::{
     dock_media::{MediaFace, ProgressSlot},
     dock_monitor::MonitorFace,
     dock_popup::Context,
+    dock_quote::QuoteFace,
     dock_shelf::{DropZone, ShelfFace},
     dock_status::StatusFace,
     dock_usage::UsageFace,
@@ -92,6 +93,7 @@ impl App {
             DockWidget::Usage => self.dock_usage_model()?.0,
             DockWidget::Monitor => self.dock_monitor_model().0,
             DockWidget::Shelf => self.dock_shelf_model().0,
+            DockWidget::Quote => self.dock_quote_model().0,
             DockWidget::Status => self.dock_status_model().0,
             DockWidget::Unknown => return None,
         };
@@ -138,6 +140,7 @@ impl App {
             }
             DockWidget::Monitor => draw(&MonitorFace(self.dock_monitor_model().1))?,
             DockWidget::Shelf => draw(&ShelfFace(self.dock_shelf_model().1))?,
+            DockWidget::Quote => draw(&QuoteFace(self.dock_quote_model().1))?,
             DockWidget::Status => {
                 let mut snapshot = self.dock_status_model().1.clone();
                 snapshot.edge = edge;

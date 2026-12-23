@@ -38,6 +38,7 @@ pub(super) const TEXT: Strings = Strings {
     sound_input: "입력",
     sound_settings: "소리 설정…",
     volume_mixer: "볼륨 믹서…",
+    edit_quotes: "문구 편집…",
     power_mode: "전원 모드",
     power_modes: ["최고의 전원 효율성", "균형 조정", "최고 성능"],
     battery_saver: "배터리 절약 모드",

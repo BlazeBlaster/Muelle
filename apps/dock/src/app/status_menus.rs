@@ -8,18 +8,19 @@ use muelle_shell::{
 };
 use windows::Win32::Foundation::POINT;
 
-use super::{App, lifecycle::main_window, with_app};
+use super::{App, dock_quote::QUOTE, events::with_app_value, lifecycle::main_window, with_app};
 use crate::{
     gfx::Gfx,
     menu::{self, MenuItem},
     menubar::StatusMenu,
-    shell_work::{self, Action as ShellAction},
+    quote::Quotes,
+    shell_work::{self, Action as ShellAction, SettingsPage},
     strings,
 };
 
 /// The menus' commands: Windows' settings page, its volume mixer, then one
 /// per choice.
-const SETTINGS: u32 = 1;
+pub(super) const SETTINGS: u32 = 1;
 const MIXER: u32 = 2;
 const OUTPUT: u32 = 100;
 const INPUT: u32 = 200;
@@ -34,6 +35,11 @@ pub(super) fn battery_has_menu() -> bool {
     power_mode::current().is_some()
 }
 
+/// Whether `kind` has a menu to open now.
+pub(super) fn has_menu(kind: StatusMenu) -> bool {
+    kind != StatusMenu::Power || battery_has_menu()
+}
+
 pub(super) fn show(
     gfx: &Gfx,
     anchor: POINT,
@@ -41,7 +47,16 @@ pub(super) fn show(
     kind: StatusMenu,
     placement: menu::Placement,
 ) {
+    let mut quotes = Quotes::default();
     let (items, outputs, inputs) = match kind {
+        StatusMenu::Quotes => {
+            quotes = with_app_value("frases de la barra", |app| Ok(Quotes::new(&app.config)));
+            (
+                super::dock_quote::menu_items(&quotes),
+                Vec::new(),
+                Vec::new(),
+            )
+        }
         StatusMenu::Sound => {
             let outputs = audio_devices::devices(Flow::Output);
             let inputs = audio_devices::devices(Flow::Input);
@@ -77,7 +92,19 @@ pub(super) fn show(
             .map(|device| device.id.clone())
     };
     match command {
+        SETTINGS if kind == StatusMenu::Quotes => {
+            let page = ShellAction::Settings {
+                page: SettingsPage::MenuBar,
+                point: (anchor.x, anchor.y),
+            };
+            if let Err(error) = shell_work::dispatch(page) {
+                eprintln!("muelle: operación no iniciada: {error:#}");
+            }
+        }
         SETTINGS => open(kind),
+        command if command >= QUOTE => {
+            with_app("cambiar la frase", |app| app.choose_quote(&quotes, command))
+        }
         MIXER => open_page("ms-settings:apps-volume"),
         SAVER => {
             let Some(saver) = power_mode::saver() else {
@@ -116,6 +143,8 @@ fn open(kind: StatusMenu) {
     open_page(match kind {
         StatusMenu::Sound => "ms-settings:sound",
         StatusMenu::Power => "ms-settings:powersleep",
+        // Its settings are Muelle's own.
+        StatusMenu::Quotes => return,
     });
 }
 

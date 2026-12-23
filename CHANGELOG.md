@@ -35,6 +35,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   not enough room for all of them.
 - Settings → Dock gathers every card in one section, with a single preview of
   the ones that are on and each card's options under it.
+- Accessory battery now reads the Razer BlackShark V3 Pro through its
+  HyperSpeed dongle (#316).
+- Your own phrases in the menu bar, beside the status icons, as a card in the
+  Dock, or in both: write up to six in Settings, keep one or let them change
+  every hour or every day, and click the phrase to choose another. In the bar
+  it takes the size of the date and only the room left free. Off by default
+  (#320).
 
 ### Español
 
@@ -64,6 +71,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   caben todas.
 - Ajustes → Dock reúne todas las tarjetas en una sola sección, con una única
   vista previa de las que están activas y las opciones de cada una debajo.
+- La batería de accesorios lee ahora los Razer BlackShark V3 Pro a través de
+  su receptor HyperSpeed (#316).
+- Tus propias frases en la barra superior, junto a los iconos de estado, en
+  una tarjeta del Dock o en los dos sitios: escribe hasta seis en Ajustes,
+  deja una fija o haz que cambien cada hora o cada día, y haz clic en la frase
+  para elegir otra. En la barra usa el tamaño de la fecha y sólo el espacio
+  que quede libre. Viene desactivado (#320).
 
 ## [0.1.49]
 

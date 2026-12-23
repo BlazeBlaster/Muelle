@@ -6,9 +6,10 @@ use crate::{
     Appearance, ClockFormat, DEFAULT_ICON_TILE_SCALE, DOCK_EDGE_GAP_RANGE, DOCK_WINDOW_GAP_RANGE,
     DockApps, DockAutoHideSpeed, DockDensity, DockGroup, DockPosition, DockWidget, ExplorerIcon,
     GenieSpeed, ICON_SIZE_RANGE, ICON_TILE_SCALE_RANGE, IconPlate, IconTileStyle, IslandPosition,
-    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MascotCharacter, MenuBarIcon,
-    PinnedFolder, PlayerStyle, SearchConfig, StartIcon, UsageGauge, UsageGrouping, WeatherCity,
-    WeatherLocation, WeatherLocationMode, WeatherStyle, WeatherTemperatureUnit, WindowPreviews,
+    IslandStyle, MAX_ICON_TILE_COLORS, MAX_MAGNIFIED_SIZE, MAX_QUOTE_CHARS, MAX_QUOTES,
+    MascotCharacter, MenuBarIcon, PinnedFolder, PlayerStyle, QuoteChange, SearchConfig, StartIcon,
+    UsageGauge, UsageGrouping, WeatherCity, WeatherLocation, WeatherLocationMode, WeatherStyle,
+    WeatherTemperatureUnit, WindowPreviews,
 };
 
 pub const CURRENT_VERSION: u32 = 1;
@@ -224,6 +225,15 @@ pub struct Config {
     pub menu_bar_clock_format: ClockFormat,
     /// Font size of the clock, in logical pixels.
     pub menu_bar_clock_size: u8,
+    /// One of the user's own phrases beside the status icons (issue #320),
+    /// at the clock's size. Off by default.
+    pub menu_bar_quote: bool,
+    /// The phrases, for the menu bar and the Dock's card (`dock_quote`).
+    pub quotes: Vec<String>,
+    pub quote_change: QuoteChange,
+    /// Which phrase shows: its place in the list, counted on from the hour or
+    /// the day while they change by themselves (see the Dock's `quote`).
+    pub quote_offset: u8,
     /// The notch grows into its popup, as one piece.
     pub menu_bar_island_merged: bool,
     /// The grown notch takes the colour of what is playing, as a solid shape,
@@ -271,6 +281,9 @@ pub struct Config {
     /// copied there, to be dragged into another app later. The same shelf as
     /// the menu bar's (`menu_bar_shelf`). Off by default.
     pub dock_shelf: bool,
+    /// One of the user's own phrases (`quotes`) as a card in the Dock (issue
+    /// #320), apart from the menu bar's. Off by default.
+    pub dock_quote: bool,
     /// The order of the cards at the Dock's end, as dragged there. See
     /// `Config::dock_widgets`.
     pub dock_widget_order: Vec<DockWidget>,
@@ -383,6 +396,7 @@ impl Config {
                 DockWidget::Usage => self.dock_usage,
                 DockWidget::Monitor => self.dock_system_monitor,
                 DockWidget::Shelf => self.dock_shelf,
+                DockWidget::Quote => self.dock_quote && !self.quotes.is_empty(),
                 DockWidget::Status => self.dock_status,
                 DockWidget::Unknown => false,
             };
@@ -510,6 +524,17 @@ impl Config {
             .menu_bar_clock_target
             .map(|target| target.trim().to_owned())
             .filter(|target| !target.is_empty());
+        self.quotes = self
+            .quotes
+            .iter()
+            .map(|quote| {
+                let line = quote.replace(char::is_control, " ");
+                let kept: String = line.trim().chars().take(MAX_QUOTE_CHARS).collect();
+                kept.trim_end().to_owned()
+            })
+            .filter(|quote| !quote.is_empty())
+            .take(MAX_QUOTES)
+            .collect();
         self.menu_bar_music_folder = self
             .menu_bar_music_folder
             .map(|folder| folder.trim().to_owned())
@@ -645,6 +670,10 @@ impl Default for Config {
             menu_bar_icon_spacing: 16,
             menu_bar_clock_format: ClockFormat::Full,
             menu_bar_clock_size: 13,
+            menu_bar_quote: false,
+            quotes: Vec::new(),
+            quote_change: QuoteChange::Never,
+            quote_offset: 0,
             menu_bar_island_merged: false,
             menu_bar_island_cover_tint: false,
             menu_bar_island_dark_popups: true,
@@ -665,6 +694,7 @@ impl Default for Config {
             dock_usage: false,
             dock_system_monitor: false,
             dock_shelf: false,
+            dock_quote: false,
             dock_status: false,
             dock_widget_order: DockWidget::ALL.to_vec(),
             weather_temperature_unit: WeatherTemperatureUnit::Celsius,

@@ -22,7 +22,7 @@ for (const file of readdirSync(source).filter((name) => /\.tsx?$/.test(name))) {
   });
   compiled.set(filename, runInThisContext(`(function(require,module,exports){${code}\n})`, { filename }));
 }
-const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "hi", "ar", "bn", "pt", "ru", "ko", "fa", "tr"].map((language) => [
+const texts = Object.fromEntries(["en", "es", "fr", "de", "zh", "zh-TW", "hi", "ar", "bn", "pt", "ru", "ko", "fa", "tr"].map((language) => [
   language, JSON.parse(readFileSync(path.join(source, "i18n", `${language}.json`), "utf8")),
 ]));
 const base = {
@@ -2037,4 +2037,47 @@ test("dock shelf card is off by default and leaves the menu bar's own shelf alon
     view.fire(32); await settle();
     assert.deepEqual(view.calls, [{ dockShelf: true }]);
   } finally { cleanup(); }
+});
+
+test("the phrases start with samples, keep one per line and are shared by the bar and the Dock", () => {
+  for (const language of Object.keys(texts)) {
+    const t = texts[language];
+    const view = fixture("menubar", { language });
+    const { QuotesCard, DockQuoteRows, quotesFrom } = view.module("QuotesCard.tsx");
+    const samples = quotesFrom(t.quotesSample);
+    assert.equal(samples.length, 3, language);
+    for (const [Part, key, label] of [[QuotesCard, "menuBarQuote", t.quotesShow], [DockQuoteRows, "dockQuote", t.dockQuote]]) {
+      const part = (config) => {
+        const patches = [];
+        const props = { t, config, update: (patch) => patches.push(patch) };
+        const nodes = [...elements(Part(props))].flatMap((node) =>
+          node.type.name === "QuoteOptions" ? [...elements(node.type(node.props))] : [node]);
+        return { patches, by: (name, prop) => nodes.find((node) => node.props.label === name && prop in node.props) };
+      };
+      const off = part({ quotes: [] });
+      assert.equal(off.by(t.quotesList, "open").props.open, false);
+      off.by(label, "onChange").props.onChange(true);
+      assert.deepEqual(off.patches, [{ [key]: true, quotes: samples }]);
+
+      // The user's own are never replaced, and one alone has nothing to change to.
+      const own = part({ quotes: ["Mine"] });
+      own.by(label, "onChange").props.onChange(true);
+      own.by(label, "onChange").props.onChange(false);
+      assert.deepEqual(own.patches, [{ [key]: true }, { [key]: false }]);
+      assert.equal(part({ [key]: true, quotes: ["Mine"] }).by(t.quotesChange, "open").props.open, false);
+
+      const on = part({ [key]: true, quotes: ["a", "b"] });
+      assert.equal(on.by(t.quotesChange, "open").props.open, true);
+      on.by(t.quotesChange, "onChange").props.onChange("daily");
+      on.by(t.quotesList, "onSave").props.onSave(quotesFrom("  a \n\n" + "x".repeat(99) + "\n1\n2\n3\n4\n5"));
+      assert.deepEqual(on.patches, [{ quoteChange: "daily" }, { quotes: ["a", "x".repeat(80), "1", "2", "3", "4"] }]);
+    }
+  }
+});
+
+test("the Dock's phrase shows in the cards preview only when there is one", () => {
+  const html = (config) => renderToStaticMarkup(fixture("dock", config).body());
+  assert.ok(!html({ dockQuote: true, quotes: [] }).includes("mini-quote"));
+  assert.ok(!html({ menuBarQuote: true, quotes: ["Mine"] }).includes("mini-quote"));
+  assert.match(html({ dockQuote: true, quotes: ["Mine"] }), /mini-quote[^>]*><span>Mine</);
 });

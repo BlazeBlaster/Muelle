@@ -377,7 +377,7 @@ export function HidingPreview({ mode, target, wallpaper }: { mode: HidingMode; t
 /** The cards in the order the Dock shows them (`Config::dock_widgets`): the
  * saved order, then any card it lacks where that card first appears. */
 export function dockWidgets(saved: readonly string[] | undefined): DockWidget[] {
-  const all: DockWidget[] = ["clock", "weather", "media", "usage", "monitor", "shelf", "status"];
+  const all: DockWidget[] = ["clock", "weather", "media", "usage", "monitor", "shelf", "quote", "status"];
   const order = (saved ?? []).filter((w, i, list): w is DockWidget => all.includes(w as DockWidget) && list.indexOf(w) === i);
   all.forEach((w, i) => { if (!order.includes(w)) order.splice(Math.min(i, order.length), 0, w); });
   return order;
@@ -403,7 +403,7 @@ export function WeatherStylePreview({ style, wallpaper }: { style: WeatherStyle;
 
 /** Width of each mini card, for `DockCardsPreview` to fit them all. */
 const MINI_CARD_WIDTH: Record<DockWidget, number> = {
-  clock: 66, weather: 136, media: 128, usage: 128, monitor: 146, shelf: 78, status: 92,
+  clock: 66, weather: 136, media: 128, usage: 128, monitor: 146, shelf: 78, quote: 112, status: 92,
 };
 
 function MiniClock({ locale }: { locale: string }) {
@@ -497,7 +497,8 @@ export function DockCardsPreview({ config, locale, wallpaper }: {
 }) {
   const on: Record<DockWidget, boolean | undefined> = {
     clock: config.dockClock, weather: config.weather, media: config.dockMusic, usage: config.dockUsage,
-    monitor: config.dockSystemMonitor, shelf: config.dockShelf, status: config.dockStatus,
+    monitor: config.dockSystemMonitor, shelf: config.dockShelf,
+    quote: config.dockQuote && !!config.quotes?.length, status: config.dockStatus,
   };
   const compact = !!config.weatherCompact;
   const faces: Record<DockWidget, ReactNode> = {
@@ -505,6 +506,7 @@ export function DockCardsPreview({ config, locale, wallpaper }: {
     weather: <MiniWeather style={config.weatherStyle ?? "sky"} compact={compact}
       degrees={config.weatherTemperatureUnit === "fahrenheit" ? "64°" : "18°"} />,
     media: MINI_MEDIA, usage: MINI_USAGE, monitor: MINI_MONITOR, shelf: MINI_SHELF, status: MINI_STATUS,
+    quote: <span className="mini-quote" dir="auto"><span>{config.quotes?.[0]}</span></span>,
   };
   const cards = dockWidgets(config.dockWidgetOrder).filter((w) => on[w]);
   const width = cards.reduce((sum, w) => sum + 6 + (w === "weather" && compact ? 64 : MINI_CARD_WIDTH[w]), 12);

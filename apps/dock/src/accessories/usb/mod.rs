@@ -238,7 +238,7 @@ impl Sources {
                 id,
                 paths: BTreeSet::from([path]),
                 generation: self.generation,
-                next: Instant::now(),
+                next: Instant::now() + profile.settle(),
                 failures: 0,
                 devices: Vec::new(),
             },
@@ -533,6 +533,22 @@ mod tests {
         assert!(sources.complete(done(Ok(vec![reading]))).is_some());
         assert!(sources.complete(done(Ok(Vec::new()))).is_none());
         assert_eq!(sources.devices().count(), 0);
+    }
+
+    #[test]
+    fn blackshark_dongle_settles_before_its_first_query() {
+        let path = r"\\?\hid#vid_1532&pid_0577&mi_05&col03#7&1&0&0002#{hid}";
+        let other = r"\\?\hid#vid_1532&pid_0577&mi_03#7&1&0&0000#{hid}";
+        let mut sources = Sources::default();
+        sources.add(other.into(), "audio".into());
+        assert!(sources.entries.is_empty(), "only interface 5 is asked");
+        let start = Instant::now();
+        sources.add(path.into(), "headset".into());
+        assert!(
+            sources
+                .deadline()
+                .is_some_and(|next| next >= start + Duration::from_secs(10))
+        );
     }
 
     #[test]

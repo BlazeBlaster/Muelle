@@ -86,6 +86,7 @@ use crate::{
     usage::{ActiveProviders, Monitor as UsageMonitor, Provider, Snapshot},
 };
 
+pub(crate) use clock::days_from_civil;
 use controls::media_time;
 use island::IslandGeometry;
 use paint::rgba;
@@ -271,6 +272,8 @@ enum Action {
     Bluetooth,
     /// The system monitor: Task Manager, which lists what uses each.
     SystemMonitor,
+    /// The user's phrase: the menu to choose another.
+    Quote,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -391,6 +394,8 @@ struct Look {
     /// as macOS does on the menu bars of the other displays.
     dim_app: bool,
     clock: String,
+    /// The user's phrase that shows now.
+    quote: Option<String>,
     /// The input language indicator, when more than one is installed.
     input: Option<String>,
     battery: Option<Battery>,
@@ -957,6 +962,7 @@ pub struct MenuBar {
     /// What the clock opens (`Config::menu_bar_clock_target`). Not drawn, so
     /// it lives outside `widgets` and changing it redraws nothing.
     clock_target: Option<String>,
+    quotes: crate::quote::Quotes,
     /// Shared with the Dock's card; `App` owns it and is told of its changes.
     usage: Option<Rc<UsageMonitor>>,
     /// Where each provider sits in the closed island, as screen x.
