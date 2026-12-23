@@ -4,6 +4,7 @@ import es from "./i18n/es.json";
 import fr from "./i18n/fr.json";
 import de from "./i18n/de.json";
 import zh from "./i18n/zh.json";
+import zhTw from "./i18n/zh-TW.json";
 import hi from "./i18n/hi.json";
 import ar from "./i18n/ar.json";
 import bn from "./i18n/bn.json";
@@ -21,6 +22,7 @@ const TEXTS: Record<ResolvedLanguage, Texts> = {
   fr,
   de,
   zh,
+  "zh-TW": zhTw,
   hi,
   ar,
   bn,
@@ -41,6 +43,7 @@ export const LANGUAGE_OPTIONS: readonly {
   { value: "fr", label: "Français" },
   { value: "de", label: "Deutsch" },
   { value: "zh", label: "简体中文" },
+  { value: "zh-TW", label: "繁體中文" },
   { value: "hi", label: "हिन्दी" },
   { value: "ar", label: "العربية" },
   { value: "bn", label: "বাংলা" },
@@ -56,7 +59,11 @@ export function resolveLanguage(
   systemLanguage: string,
 ): ResolvedLanguage {
   if (language !== "auto") return language;
-  const primary = systemLanguage.toLowerCase().split(/[-_]/)[0];
+  const normalized = systemLanguage.toLowerCase().replace("_", "-");
+  if (normalized.startsWith("zh-tw") || normalized.startsWith("zh-hant") || normalized.startsWith("zh-hk") || normalized.startsWith("zh-mo")) {
+    return "zh-TW";
+  }
+  const primary = normalized.split("-")[0];
   return Object.hasOwn(TEXTS, primary) ? primary as ResolvedLanguage : "en";
 }
 

@@ -2140,7 +2140,7 @@ mod recovery_tests {
         for text in [
             "Muelle",
             "Claude Code (العربية)",
-            "简体中文",
+            "繁體中文",
             "हिन्दी",
             "বাংলা",
             "65%",

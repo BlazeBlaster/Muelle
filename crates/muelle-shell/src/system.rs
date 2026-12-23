@@ -752,7 +752,8 @@ pub enum UiLanguage {
     English,
     French,
     German,
-    Chinese,
+    ChineseSimplified,
+    ChineseTraditional,
     Hindi,
     Arabic,
     Bengali,
@@ -772,12 +773,17 @@ pub fn ui_language() -> UiLanguage {
 }
 
 fn ui_language_from_id(language: u16) -> UiLanguage {
+    match language {
+        0x0404 | 0x0C04 | 0x1404 | 0x7C04 => return UiLanguage::ChineseTraditional,
+        0x0804 | 0x1004 => return UiLanguage::ChineseSimplified,
+        _ => {}
+    }
     // PRIMARYLANGID: regional variants share the low ten bits.
     match language & 0x3FF {
         0x0A => UiLanguage::Spanish,
         0x0C => UiLanguage::French,
         0x07 => UiLanguage::German,
-        0x04 => UiLanguage::Chinese,
+        0x04 => UiLanguage::ChineseSimplified,
         0x39 => UiLanguage::Hindi,
         0x01 => UiLanguage::Arabic,
         0x45 => UiLanguage::Bengali,
@@ -980,8 +986,10 @@ mod language_tests {
             (0x0409, UiLanguage::English),
             (0x080A, UiLanguage::Spanish),
             (0x0C0C, UiLanguage::French),
-            (0x0804, UiLanguage::Chinese),
-            (0x1004, UiLanguage::Chinese),
+            (0x0804, UiLanguage::ChineseSimplified),
+            (0x1004, UiLanguage::ChineseSimplified),
+            (0x0404, UiLanguage::ChineseTraditional),
+            (0x0C04, UiLanguage::ChineseTraditional),
             (0x0439, UiLanguage::Hindi),
             (0x0401, UiLanguage::Arabic),
             (0x0C01, UiLanguage::Arabic),

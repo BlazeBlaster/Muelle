@@ -184,6 +184,7 @@ fn supported_languages_round_trip_without_changing_other_settings() -> Result<()
         ("fr", Language::Fr),
         ("de", Language::De),
         ("zh", Language::Zh),
+        ("zh-TW", Language::ZhTw),
         ("hi", Language::Hi),
         ("ar", Language::Ar),
         ("bn", Language::Bn),
