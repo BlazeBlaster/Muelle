@@ -21,6 +21,7 @@ pub fn text(language: Language) -> &'static Text {
         Language::Pt => &PT,
         Language::Ru => &RU,
         Language::Zh => &ZH,
+        Language::ZhTw => &ZH_TW,
         Language::Hi => &HI,
         Language::Ar => &AR,
         Language::Bn => &BN,
@@ -221,6 +222,30 @@ const ZH: Text = Text {
     stale: "较早数据",
     settings: "位置与天气…",
     disable: "关闭天气",
+};
+const ZH_TW: Text = Text {
+    conditions: [
+        "晴",
+        "局部多雲",
+        "陰",
+        "霧",
+        "毛毛雨",
+        "雨",
+        "凍雨",
+        "雪",
+        "陣雨",
+        "雷暴",
+        "天氣不可用",
+    ],
+    title: "天氣",
+    loading: "正在取得天氣…",
+    location_needed: "設定位置",
+    unavailable: "天氣不可用",
+    current_location: "目前位置",
+    saved_location: "已儲存的位置",
+    stale: "較早資料",
+    settings: "位置與天氣…",
+    disable: "關閉天氣",
 };
 const HI: Text = Text {
     conditions: [

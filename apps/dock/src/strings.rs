@@ -20,6 +20,7 @@ mod pt;
 mod ru;
 mod tr;
 mod zh;
+mod zh_tw;
 
 pub struct Strings {
     pub open: &'static str,
@@ -180,7 +181,8 @@ pub fn set_language(language: Language) {
         Language::En => UiLanguage::English,
         Language::Fr => UiLanguage::French,
         Language::De => UiLanguage::German,
-        Language::Zh => UiLanguage::Chinese,
+        Language::Zh => UiLanguage::ChineseSimplified,
+        Language::ZhTw => UiLanguage::ChineseTraditional,
         Language::Hi => UiLanguage::Hindi,
         Language::Ar => UiLanguage::Arabic,
         Language::Bn => UiLanguage::Bengali,
@@ -194,7 +196,8 @@ pub fn set_language(language: Language) {
         UiLanguage::Spanish => 1,
         UiLanguage::English => 2,
         UiLanguage::French => 3,
-        UiLanguage::Chinese => 4,
+        UiLanguage::ChineseSimplified => 4,
+        UiLanguage::ChineseTraditional => 14,
         UiLanguage::Hindi => 5,
         UiLanguage::Arabic => 6,
         UiLanguage::Bengali => 7,
@@ -223,6 +226,7 @@ pub fn text() -> &'static Strings {
         1 => &es::TEXT,
         3 => &fr::TEXT,
         4 => &zh::TEXT,
+        14 => &zh_tw::TEXT,
         5 => &hi::TEXT,
         6 => &ar::TEXT,
         7 => &bn::TEXT,
@@ -243,6 +247,7 @@ pub fn language() -> Language {
         1 => Language::Es,
         3 => Language::Fr,
         4 => Language::Zh,
+        14 => Language::ZhTw,
         5 => Language::Hi,
         6 => Language::Ar,
         7 => Language::Bn,

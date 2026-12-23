@@ -7,6 +7,7 @@ export type Language =
   | "fr"
   | "de"
   | "zh"
+  | "zh-TW"
   | "hi"
   | "ar"
   | "bn"

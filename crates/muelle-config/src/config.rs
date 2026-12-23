@@ -21,6 +21,8 @@ pub enum Language {
     Fr,
     De,
     Zh,
+    #[serde(rename = "zh-TW")]
+    ZhTw,
     Hi,
     Ar,
     Bn,

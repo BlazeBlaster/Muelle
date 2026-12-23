@@ -44,7 +44,7 @@ pub fn resolve(fix: WeatherLocation, language: &str) -> Option<WeatherCity> {
         return Some(city);
     }
     let language = match language {
-        "es" | "en" | "fr" | "de" | "pt" | "ru" | "zh" | "hi" | "ar" | "bn" | "ko" | "tr" => {
+        "es" | "en" | "fr" | "de" | "pt" | "ru" | "zh" | "zh-TW" | "hi" | "ar" | "bn" | "ko" | "tr" => {
             language
         }
         _ => "en",

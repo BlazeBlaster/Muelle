@@ -98,7 +98,7 @@
 - A shelf on the island: drop files on the menu bar to keep a copy, then drag
   them into any app. Up to 512 MB per file; it empties when Muelle quits.
 - Separate Settings app with live changes and a configurable Genie animation.
-  Thirteen languages: English, Spanish, French, German, Simplified Chinese, Hindi,
+  Fourteen languages: English, Spanish, French, German, Simplified Chinese, Traditional Chinese, Hindi,
   Arabic, Bengali, Portuguese, Russian, Korean, Persian and Turkish. Pick a language or follow Windows automatically.
 
 The Genie effect is **on by default** and can be turned off in Settings → Windows.
