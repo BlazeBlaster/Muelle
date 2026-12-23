@@ -827,6 +827,19 @@ impl App {
         self.refresh()
     }
 
+    /// Forces the primary dock and all display mirrors to re-reserve their
+    /// AppBar strips on the next layout pass.
+    pub(super) fn invalidate_appbars(&mut self) {
+        if let Some(appbar) = &mut self.appbar {
+            appbar.invalidate();
+        }
+        for mirror in &mut self.dock_mirrors {
+            if let Some(appbar) = &mut mirror.appbar {
+                appbar.invalidate();
+            }
+        }
+    }
+
     pub(super) fn is_animating(&self) -> bool {
         !self.amount.is_settled()
             || !self.slide.is_settled()
