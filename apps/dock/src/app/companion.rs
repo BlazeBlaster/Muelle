@@ -78,7 +78,7 @@ impl App {
             && !self.fullscreen
             && self.mascot.is_none()
             && !self.menu_open
-            && self.weather.popup.is_none();
+            && !self.card_popup_open();
         if self.switching {
             if wanted {
                 self.pause_companion();

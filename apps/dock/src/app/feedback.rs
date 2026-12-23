@@ -291,7 +291,7 @@ impl App {
     }
 
     /// The dock's inner rim from `from` to `to` along it, in dock pixels.
-    fn rim(&self, from: f32, to: f32) -> Option<mascot::Place> {
+    pub(super) fn rim(&self, from: f32, to: f32) -> Option<mascot::Place> {
         let frame = self.stage.as_ref()?.frame;
         // The rim is the dock's side away from the screen edge (dock
         // coordinate across = 0), and the walk runs along the dock.
@@ -499,8 +499,9 @@ impl App {
     pub(super) fn sync_taskband(&mut self) {
         let window = HWND(MAIN_WINDOW.load(Ordering::Relaxed) as *mut _);
         crate::overlays::start(window);
-        let need_watch =
-            self.attention_enabled || (self.config.menu_bar && self.config.menu_bar_notifications);
+        let need_watch = self.attention_enabled
+            || (self.config.menu_bar_notifications
+                && (self.config.menu_bar || self.config.dock_status));
         if need_watch {
             // The badges and active toasts Windows keeps in its notification
             // database (Outlook and other web apps, Chrome PWAs, Telegram...).

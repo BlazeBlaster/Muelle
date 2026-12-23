@@ -69,6 +69,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "&Gestionnaire des tâches",
     windows_settings: "&Paramètres de Windows",
     usage_title: "Utilisation de l'IA",
+    usage_session: "Session",
+    usage_weekly: "Semaine",
     usage_refresh: "Actualiser",
     claude_permission: "Claude demande une autorisation",
     claude_question: "Claude a une question",

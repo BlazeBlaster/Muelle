@@ -622,6 +622,84 @@ fn dock_clock_is_off_and_cards_keep_their_dragged_order() {
 }
 
 #[test]
+fn dock_music_is_opt_in_auto_hides_when_idle_and_keeps_dragged_order() {
+    use DockWidget::{Clock, Media, Weather};
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    assert!(!Config::default().dock_music);
+    assert!(!read("{}").dock_music);
+
+    let enabled = read(r#"{"dockMusic":true,"dockClock":true}"#);
+    assert!(enabled.dock_music);
+    assert_eq!(enabled.dock_widgets(), [Clock, Weather, Media]);
+    assert_eq!(
+        enabled.dock_widgets_showing(|widget| widget != Media),
+        [Clock, Weather]
+    );
+
+    let reordered = read(
+        r#"{"dockMusic":true,"dockClock":true,"dockWidgetOrder":["media","weather","clock"]}"#,
+    );
+    assert_eq!(reordered.dock_widgets(), [Media, Weather, Clock]);
+    assert_eq!(
+        reordered.dock_widgets_showing(|widget| widget != Media),
+        [Weather, Clock]
+    );
+}
+
+#[test]
+fn dock_usage_is_opt_in_apart_from_the_bar_and_can_go_anywhere() {
+    use DockWidget::{Clock, Media, Usage, Weather};
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    // The menu bar's own reader is on by default; the Dock's card is not.
+    assert!(read("{}").ai_usage && !read("{}").dock_usage);
+    let all = read(r#"{"dockUsage":true,"dockMusic":true,"dockClock":true}"#);
+    assert_eq!(all.dock_widgets(), [Clock, Weather, Media, Usage]);
+    let dragged = read(r#"{"dockUsage":true,"dockWidgetOrder":["usage","weather"]}"#);
+    assert_eq!(dragged.dock_widgets(), [Usage, Weather]);
+    assert_eq!(
+        dragged.dock_widgets_showing(|widget| widget != Usage),
+        [Weather]
+    );
+}
+
+#[test]
+fn dock_status_is_opt_in_and_keeps_dragged_order() {
+    use DockWidget::{Clock, Media, Status, Weather};
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    assert!(!Config::default().dock_status);
+    assert!(!read("{}").dock_status);
+
+    let enabled = read(r#"{"dockStatus":true,"dockClock":true,"dockMusic":true}"#);
+    assert!(enabled.dock_status);
+    assert_eq!(enabled.dock_widgets(), [Clock, Weather, Media, Status]);
+
+    let reordered = read(
+        r#"{"dockStatus":true,"dockClock":true,"dockWidgetOrder":["status","clock","weather"]}"#,
+    );
+    assert_eq!(reordered.dock_widgets(), [Status, Clock, Weather]);
+}
+
+#[test]
+fn dock_system_monitor_is_opt_in_and_keeps_dragged_order() {
+    use DockWidget::{Clock, Monitor, Status, Weather};
+    let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
+    assert!(!Config::default().dock_system_monitor);
+    assert!(!read("{}").dock_system_monitor);
+
+    let enabled = read(
+        r#"{"dockSystemMonitor":true,"dockMonitor":"display-1","dockClock":true,"dockStatus":true}"#,
+    );
+    assert!(enabled.dock_system_monitor);
+    assert_eq!(enabled.dock_monitor.as_deref(), Some("display-1"));
+    assert_eq!(enabled.dock_widgets(), [Clock, Weather, Monitor, Status]);
+
+    let reordered = read(
+        r#"{"dockSystemMonitor":true,"dockClock":true,"dockWidgetOrder":["monitor","clock","weather"]}"#,
+    );
+    assert_eq!(reordered.dock_widgets(), [Monitor, Clock, Weather]);
+}
+
+#[test]
 fn window_previews_default_to_multiple_windows_and_keep_saved_choices() {
     let read = |json: &str| serde_json::from_str::<Config>(json).unwrap_or_default();
     assert_eq!(read("{}").window_previews, WindowPreviews::Multiple);

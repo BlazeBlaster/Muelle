@@ -305,7 +305,7 @@ fn credentials_distinguish_absent_from_unreadable_invalid_or_oversized() -> anyh
 
 #[test]
 fn gemini_keeps_one_quota_source_and_does_not_reuse_the_other_clients_cache() {
-    let mut monitor = Monitor::new(0, 0);
+    let monitor = Monitor::new(0, 0);
     let mut clients = ActiveClients::default();
     clients.providers.0[Provider::Gemini as usize] = true;
     monitor.record_active(clients);

@@ -251,6 +251,24 @@ pub struct Config {
     /// The time and date in the Dock, beside the weather (issue #159). Off
     /// by default: the menu bar already shows them.
     pub dock_clock: bool,
+    /// A Now Playing media card at the Dock's end (issue #314). Off by
+    /// default; automatically hides when nothing is playing unless local music
+    /// is always visible.
+    pub dock_music: bool,
+    /// The AI plans' usage at the Dock's end (issue #314), apart from the menu
+    /// bar's (`ai_usage`). Off by default; it shows while an AI is running.
+    pub dock_usage: bool,
+    /// System status icons (network, volume, control center, hidden tray icons,
+    /// keyboard language, battery, privacy) grouped as a compact Control Center
+    /// card in the Dock (issue #314). Off by default.
+    pub dock_status: bool,
+    /// Live system monitor card (CPU %, RAM %, and network throughput) at the
+    /// Dock's end (issue #314). Off by default.
+    pub dock_system_monitor: bool,
+    /// The shelf as a card in the Dock (issue #314): files dropped on it are
+    /// copied there, to be dragged into another app later. The same shelf as
+    /// the menu bar's (`menu_bar_shelf`). Off by default.
+    pub dock_shelf: bool,
     /// The order of the cards at the Dock's end, as dragged there. See
     /// `Config::dock_widgets`.
     pub dock_widget_order: Vec<DockWidget>,
@@ -316,11 +334,34 @@ pub struct Config {
 }
 
 impl Config {
+    /// Whether Claude Code's notices have somewhere to show: the menu bar, or
+    /// the Dock's AI usage card without one.
+    #[must_use]
+    pub fn claude_notices(&self) -> bool {
+        self.menu_bar_island_ai_notices && (self.menu_bar || self.dock_usage)
+    }
+
+    /// Whether anything takes files for the shelf.
+    #[must_use]
+    pub fn shelf(&self) -> bool {
+        (self.menu_bar && self.menu_bar_shelf) || self.dock_shelf
+    }
+
     /// The cards shown at the Dock's end, in their saved order. A card the
     /// saved order lacks (added by a newer version, or never dragged) goes
     /// where it first appears; repeats and unknown cards are ignored.
     #[must_use]
     pub fn dock_widgets(&self) -> Vec<DockWidget> {
+        self.dock_widgets_showing(|_| true)
+    }
+
+    /// Same as [`Self::dock_widgets`], without the cards that have nothing to
+    /// show now: they reserve no Dock space (no music, no AI running).
+    #[must_use]
+    pub fn dock_widgets_showing(
+        &self,
+        has_content: impl Fn(DockWidget) -> bool,
+    ) -> Vec<DockWidget> {
         let mut order: Vec<DockWidget> = Vec::with_capacity(DockWidget::ALL.len());
         for &widget in &self.dock_widget_order {
             if widget != DockWidget::Unknown && !order.contains(&widget) {
@@ -332,10 +373,18 @@ impl Config {
                 order.insert(at.min(order.len()), widget);
             }
         }
-        order.retain(|widget| match widget {
-            DockWidget::Weather => self.weather,
-            DockWidget::Clock => self.dock_clock,
-            DockWidget::Unknown => false,
+        order.retain(|&widget| {
+            let on = match widget {
+                DockWidget::Weather => self.weather,
+                DockWidget::Clock => self.dock_clock,
+                DockWidget::Media => self.dock_music,
+                DockWidget::Usage => self.dock_usage,
+                DockWidget::Monitor => self.dock_system_monitor,
+                DockWidget::Shelf => self.dock_shelf,
+                DockWidget::Status => self.dock_status,
+                DockWidget::Unknown => false,
+            };
+            on && has_content(widget)
         });
         order
     }
@@ -610,6 +659,11 @@ impl Default for Config {
             weather_compact: false,
             weather_style: WeatherStyle::Sky,
             dock_clock: false,
+            dock_music: false,
+            dock_usage: false,
+            dock_system_monitor: false,
+            dock_shelf: false,
+            dock_status: false,
             dock_widget_order: DockWidget::ALL.to_vec(),
             weather_temperature_unit: WeatherTemperatureUnit::Celsius,
             weather_location: None,

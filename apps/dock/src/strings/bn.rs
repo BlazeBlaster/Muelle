@@ -22,6 +22,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "টাস্ক ম্যানেজার",
     windows_settings: "Windows সেটিংস",
     usage_title: "AI ব্যবহার",
+    usage_session: "সেশন",
+    usage_weekly: "সাপ্তাহিক",
     usage_refresh: "রিফ্রেশ করুন",
     claude_permission: "Claude অনুমতি চাইছে",
     claude_question: "Claude-এর একটি প্রশ্ন আছে",

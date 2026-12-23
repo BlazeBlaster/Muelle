@@ -1972,3 +1972,69 @@ test("segmented radios and outer window clip prevent focus-scrolling the sidebar
   assert.match(css, /\.segment\s*\{[^}]*position:\s*relative;/s);
   assert.match(css, /\.sr-only,\s*\.visual-choice input\s*\{[^}]*top:\s*0;[^}]*inset-inline-start:\s*0;/s);
 });
+
+test("dock usage card is off by default and does not touch the menu bar's own usage", async () => {
+  const view = fixture("dock", { menuBar: false, aiUsage: false });
+  const cleanup = await view.mount();
+  try {
+    view.change(texts.en.dockUsage, true);
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls, [{ dockUsage: true }]);
+    const notices = [...elements(view.body())].find((node) => node.props.label === texts.en.menuBarIslandAiNotices && "open" in node.props);
+    assert.equal(notices.props.open, true);
+  } finally { cleanup(); }
+});
+
+test("dock media card toggle works independently of the menu bar and exposes player controls", async () => {
+  const view = fixture("dock", { menuBar: false, dockMusic: false });
+  const cleanup = await view.mount();
+  const subRow = (label) =>
+    [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props);
+  try {
+    assert.equal(subRow(texts.en.menuBarPlayerStyle).props.open, false);
+    assert.equal(subRow(texts.en.menuBarLocalMusic).props.open, false);
+    view.change(texts.en.dockMusic, true);
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls, [{ dockMusic: true }]);
+    assert.equal(subRow(texts.en.menuBarPlayerStyle).props.open, true);
+    assert.equal(subRow(texts.en.menuBarIslandDarkPopups).props.open, true);
+    assert.equal(subRow(texts.en.menuBarLocalMusic).props.open, true);
+    assert.equal(subRow(texts.en.menuBarMusicFolder).props.open, true);
+  } finally { cleanup(); }
+});
+
+test("dock status card toggle works independently of the menu bar and exposes notifications option", async () => {
+  const view = fixture("dock", { menuBar: false, dockStatus: false });
+  const cleanup = await view.mount();
+  const subRow = (label) =>
+    [...elements(view.body())].find((node) => node.props.label === label && "open" in node.props);
+  try {
+    assert.equal(subRow(texts.en.menuBarNotifications).props.open, false);
+    assert.equal(subRow(texts.en.accessoryBattery).props.open, false);
+    view.change(texts.en.dockStatus, true);
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls, [{ dockStatus: true }]);
+    assert.equal(subRow(texts.en.menuBarNotifications).props.open, true);
+    assert.equal(subRow(texts.en.accessoryBattery).props.open, true);
+  } finally { cleanup(); }
+});
+
+test("dock system monitor card toggle works independently of the menu bar", async () => {
+  const view = fixture("dock", { menuBar: false, menuBarSystemMonitor: false, dockSystemMonitor: false });
+  const cleanup = await view.mount();
+  try {
+    view.change(texts.en.dockSystemMonitor, true);
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls, [{ dockSystemMonitor: true }]);
+  } finally { cleanup(); }
+});
+
+test("dock shelf card is off by default and leaves the menu bar's own shelf alone", async () => {
+  const view = fixture("dock", { menuBar: false });
+  const cleanup = await view.mount();
+  try {
+    view.change(texts.en.dockShelf, true);
+    view.fire(32); await settle();
+    assert.deepEqual(view.calls, [{ dockShelf: true }]);
+  } finally { cleanup(); }
+});

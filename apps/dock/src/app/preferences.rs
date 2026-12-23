@@ -454,9 +454,7 @@ impl App {
     pub(super) fn apply_menu_bar_setting(&mut self) {
         // Never from tests: it writes the real settings of Claude Code.
         if !cfg!(test) {
-            crate::claude::sync_settings(
-                self.config.menu_bar && self.config.menu_bar_island_ai_notices,
-            );
+            crate::claude::sync_settings(self.config.claude_notices());
         }
         let widgets = MenuBarWidgets {
             island_style: self.config.menu_bar_island_style,
@@ -499,17 +497,27 @@ impl App {
             usage_weekly: self.config.menu_bar_usage_weekly,
             usage_percent: self.config.menu_bar_usage_percent,
         };
-        // Turned off, or with no bar to drop files on, the shelf's copies go.
-        if !self.config.menu_bar || !self.config.menu_bar_shelf {
+        // With nowhere left to drop files on, the shelf's copies go.
+        if !self.config.shelf() {
             crate::shelf::clear();
         }
+        // Ensure the single shared media watcher is up to date before creating
+        // or updating the menu bar.
+        self.sync_media_watch();
+        self.sync_dock_status_watchers();
+        self.sync_usage_monitor();
+        self.sync_shelf_listener();
         if !self.config.menu_bar {
             self.menubar = None;
         } else if self.menubar.is_none() {
-            self.menubar = MenuBar::create(
+            let bar_media = self
+                .config
+                .menu_bar_music
+                .then(|| self.dock_media.watch.clone())
+                .flatten();
+            self.menubar = MenuBar::create_with_media(
                 &self.gfx,
-                self.config.ai_usage,
-                self.config.menu_bar_music,
+                bar_media,
                 self.config.menu_bar_auto_hide,
                 widgets,
             )
@@ -517,14 +525,24 @@ impl App {
             .ok();
         }
         if let Some(bar) = &mut self.menubar {
+            let bar_media = self
+                .config
+                .menu_bar_music
+                .then(|| self.dock_media.watch.clone())
+                .flatten();
+            let bar_usage = self
+                .config
+                .ai_usage
+                .then(|| self.dock_usage.monitor.clone())
+                .flatten();
             bar.set_clock_target(self.config.menu_bar_clock_target.as_deref());
             let applied = bar
                 .set_auto_hide(self.config.menu_bar_auto_hide)
                 .and_then(|()| bar.set_smart_hide(self.config.menu_bar_smart_hide))
-                .and_then(|()| bar.set_usage_enabled(&self.gfx, self.config.ai_usage))
-                .and_then(|()| bar.set_media_enabled(&self.gfx, self.config.menu_bar_music))
+                .and_then(|()| bar.set_usage_monitor(&self.gfx, bar_usage))
+                .and_then(|()| bar.set_media_watch(&self.gfx, bar_media))
                 .and_then(|()| {
-                    bar.set_local_music(
+                    bar.set_local_music_state(
                         &self.gfx,
                         self.config.menu_bar_local_music,
                         self.config.menu_bar_music_folder.as_deref(),
@@ -558,6 +576,9 @@ impl App {
                 eprintln!("muelle: barra superior: {error:#}");
             }
         }
+        // Whether the bar reads them for the Dock too is known only now.
+        self.sync_dock_accessories();
+        self.sync_dock_moments();
         self.sync_menu_bar_displays();
         self.apply_edge_settings();
     }

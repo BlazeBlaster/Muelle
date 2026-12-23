@@ -33,12 +33,14 @@ use super::{
     DRAG_CANCELLED, DRAG_TIMER, DROP_RUN, EDGE_TIMER, FULLSCREEN_TIMER, HEALTH_CHECK, HIDE_TIMER,
     HSHELL_FLASH, HSHELL_LANGUAGE, HSHELL_REDRAW, HSHELL_RUDEAPPACTIVATED, HSHELL_WINDOWACTIVATED,
     HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
-    MENU_BAR_START, Outside, PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC,
-    PBT_POWERSETTINGCHANGE, PINS_CHANGED, PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER,
-    REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER,
-    START_FROM_KEY, SWITCHER_TIMER, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED, TASKBAR_DELAY_MS,
-    TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER, UPDATE_TIMER, WELCOME_TIMER,
-    WM_MOUSELEAVE, WM_POWERBROADCAST, app_busy,
+    MEDIA_CHANGED, MEDIA_GAP_TIMER, MEDIA_PROGRESS_TIMER, MENU_BAR_START, Outside,
+    PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, PINS_CHANGED,
+    PINS_DELAY_MS, PINS_TIMER, PREVIEW_TIMER, REFRESH_DELAY_MS, REFRESH_TIMER, SHELL_HOOK,
+    SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER, START_FROM_KEY, STATUS_AUDIO_CHANGED,
+    STATUS_BLUETOOTH_CHANGED, STATUS_NETWORK_CHANGED, STATUS_REGISTRY_CHANGED, SWITCHER_TIMER,
+    SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED, TASKBAR_DELAY_MS, TASKBAR_PREFS_CHANGED,
+    TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER, UPDATE_TIMER, USAGE_CHANGED, USAGE_TIMER,
+    WELCOME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST, app_busy,
     feedback::query_bin_in_background,
     lifecycle::{is_tracked, main_window},
     with_app, with_app_then,
@@ -205,6 +207,39 @@ pub(super) fn with_app_value<T: Default>(
     value
 }
 
+pub fn dock_media_popup_event(hwnd: HWND, event: crate::dock_media::popup::PopupEvent) {
+    with_app("popup multimedia del dock", |app| {
+        app.handle_dock_media_popup_event(hwnd, event)
+    });
+}
+
+pub fn dock_usage_popup_event(hwnd: HWND, event: crate::dock_usage::popup::PopupEvent) {
+    with_app("panel de uso de IA del dock", |app| {
+        app.handle_dock_usage_popup_event(hwnd, event)
+    });
+}
+
+pub fn dock_shelf_popup_event(hwnd: HWND, event: crate::dock_shelf::PopupEvent) {
+    with_app("estantería del dock", |app| {
+        app.handle_dock_shelf_popup_event(hwnd, event)
+    });
+}
+
+pub fn dock_notice_event(hwnd: HWND, x: f32, y: f32) {
+    with_app("aviso de Claude Code en el dock", |app| {
+        app.handle_dock_notice_event(hwnd, x, y)
+    });
+}
+
+pub fn dock_status_volume_event(
+    hwnd: HWND,
+    event: crate::dock_status::volume_popup::VolumePopupEvent,
+) {
+    with_app("popup de volumen del dock", |app| {
+        app.handle_dock_status_volume_event(hwnd, event)
+    });
+}
+
 pub fn menu_bar_clicked(x: f32, y: f32) {
     with_app_then("barra superior", |app| {
         let Some(window) = app.menubar.as_ref().map(|bar| bar.window().0 as isize) else {
@@ -257,6 +292,7 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 gfx: gfx.clone(),
                 anchor,
                 look: crate::appearance::menu_bar(),
+                placement: crate::menu::Placement::Below,
             }));
         }
         // The battery's power modes, as macOS's battery menu.
@@ -269,6 +305,7 @@ fn press_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Option
                 anchor,
                 look: crate::appearance::menu_bar(),
                 kind,
+                placement: crate::menu::Placement::Below,
             }));
         }
         opened_notifications = bar.notifications_at(x, y);
@@ -327,6 +364,7 @@ fn context_menu_bar(app: &mut App, window: isize, x: f32, y: f32) -> Result<Opti
                 anchor,
                 look: crate::appearance::menu_bar(),
                 kind,
+                placement: crate::menu::Placement::Below,
             }));
         }
         bar.tray_context(x, y);
@@ -534,9 +572,12 @@ pub fn menu_bar_bluetooth_changed() {
 }
 
 pub fn menu_bar_accessories_changed() {
-    with_app("accesorios", |app| match &mut app.menubar {
-        Some(bar) => bar.accessories_changed(&app.gfx),
-        None => Ok(()),
+    with_app("accesorios", |app| {
+        if let Some(bar) = &mut app.menubar {
+            bar.accessories_changed(&app.gfx)?;
+        }
+        app.sync_dock_accessories();
+        Ok(())
     });
 }
 
@@ -792,7 +833,10 @@ pub fn menu_bar_island_hover_tick() {
 pub fn menu_bar_claude_changed() {
     with_app("avisos de Claude Code", |app| match &mut app.menubar {
         Some(bar) => bar.claude_changed(&app.gfx),
-        None => Ok(()),
+        None => {
+            app.show_claude_notice();
+            Ok(())
+        }
     });
 }
 
@@ -811,10 +855,13 @@ pub fn menu_bar_shelf_changed() {
     });
 }
 
-/// Files dragged over the menu bar whose window is `window`, or its copy on
-/// another display. Returns whether a drop there would keep a copy.
-pub fn menu_bar_shelf_drag(window: isize, event: crate::menubar::ShelfDrag) -> bool {
-    with_app_value("estantería de la isla", |app| {
+/// Files dragged over the Dock's shelf, or over the menu bar whose window is
+/// `window`, or its copy on another display. Returns whether a drop there would keep a copy.
+pub fn shelf_drag(window: isize, event: crate::menubar::ShelfDrag) -> bool {
+    with_app_value("estantería", |app| {
+        if app.takes_shelf_files(window) {
+            return app.dock_shelf_drag(window, event);
+        }
         let gfx = app.gfx.clone();
         match &mut app.menubar {
             Some(primary) => Ok(primary
@@ -1021,6 +1068,10 @@ pub(super) unsafe extern "system" fn wndproc(
             {
                 power_mode::restore_saver();
             }
+            with_app("energía del dock", |app| {
+                app.dock_status_power_changed();
+                Ok(())
+            });
             if w.0 == PBT_POWERSETTINGCHANGE {
                 BACKDROP_HOST_REBUILD.store(true, Ordering::Relaxed);
                 // SAFETY: Windows owns the setting payload for this message.
@@ -1094,6 +1145,48 @@ pub(super) unsafe extern "system" fn wndproc(
         super::weather::EVENT => with_app_then("tarjeta del Dock", |app| {
             app.card_event(HWND(l.0 as *mut _), w.0)
         }),
+        MEDIA_CHANGED => with_app("multimedia", App::media_changed),
+        WM_TIMER if w.0 == MEDIA_GAP_TIMER => {
+            unsafe {
+                let _ = KillTimer(Some(hwnd), MEDIA_GAP_TIMER);
+            }
+            with_app("multimedia", App::media_changed);
+        }
+        WM_TIMER if w.0 == MEDIA_PROGRESS_TIMER => {
+            with_app("progreso multimedia", App::dock_media_progress_tick)
+        }
+        USAGE_CHANGED => with_app("uso de IA", App::usage_changed),
+        WM_TIMER if w.0 == USAGE_TIMER => with_app("uso de IA en el dock", App::update_dock_usage),
+        WM_TIMER if w.0 == super::DOCK_MONITOR_TIMER => {
+            with_app("monitor del dock", App::dock_monitor_tick)
+        }
+        STATUS_AUDIO_CHANGED => with_app("volumen del dock", App::dock_status_audio_changed),
+        STATUS_NETWORK_CHANGED => with_app("red del dock", App::dock_status_network_changed),
+        STATUS_REGISTRY_CHANGED => with_app("estado del dock", App::dock_status_registry_changed),
+        STATUS_BLUETOOTH_CHANGED => {
+            with_app("bluetooth del dock", App::dock_status_bluetooth_changed)
+        }
+        super::STATUS_ACCESSORIES_CHANGED => with_app("accesorios del dock", |app| {
+            app.sync_dock_accessories();
+            Ok(())
+        }),
+        WM_TIMER if w.0 == super::DOCK_ACCESSORIES_TIMER => {
+            with_app("accesorios del dock", App::restart_dock_accessories)
+        }
+        WM_TIMER if w.0 == super::DOCK_NETWORK_TIMER => with_app("red del dock", |app| {
+            app.watch_dock_network();
+            Ok(())
+        }),
+        WM_TIMER if w.0 == super::DOCK_NOTICE_TIMER => {
+            with_app("aviso de Claude Code en el dock", |app| {
+                app.show_claude_notice();
+                Ok(())
+            })
+        }
+        WM_TIMER if w.0 == super::DOCK_SHELF_TIMER => {
+            with_app("estantería del dock", App::dock_shelf_tick)
+        }
+        crate::shelf::CHANGED => with_app("estantería del dock", App::dock_shelf_changed),
         WM_TIMER if w.0 == super::CLOCK_TIMER => with_app("reloj del Dock", App::clock_tick),
         WM_TIMER if w.0 == super::weather::TIMER => {
             with_app("actualización del clima", App::weather_tick)
@@ -1108,9 +1201,7 @@ pub(super) unsafe extern "system" fn wndproc(
             with_app("pausar mascota", |app| {
                 app.companion_locked(true);
                 app.weather_locked(true);
-                if let Some(bar) = &app.menubar {
-                    bar.pause_local_music();
-                }
+                app.pause_local_music();
                 Ok(())
             });
         }
@@ -1199,9 +1290,7 @@ pub(super) unsafe extern "system" fn wndproc(
             // PBT_APMSUSPEND
             with_app("suspender clima", |app| {
                 app.weather_suspended(true);
-                if let Some(bar) = &app.menubar {
-                    bar.pause_local_music();
-                }
+                app.pause_local_music();
                 Ok(())
             });
         }
@@ -1211,9 +1300,9 @@ pub(super) unsafe extern "system" fn wndproc(
                 app.taskbar_attempts = 0;
                 app.weather_suspended(false);
                 app.weather_resumed()?;
-                if let Some(bar) = &app.menubar {
-                    bar.resume_local_music();
-                }
+                app.resume_local_music();
+                app.refresh_dock_status_snapshot();
+                app.restart_dock_accessories()?;
                 // Asleep was a pause; awake may be the first time today.
                 app.suspend_companion();
                 app.sync_companion();
@@ -1239,7 +1328,11 @@ pub(super) unsafe extern "system" fn wndproc(
             }
             Ok(())
         }),
-        APP_BADGES_CHANGED => with_app("insignias de Windows", App::app_badges_changed),
+        APP_BADGES_CHANGED => with_app("insignias de Windows", |app| {
+            app.app_badges_changed()?;
+            app.refresh_dock_status_snapshot();
+            Ok(())
+        }),
         crate::overlays::OVERLAYS_CHANGED => {
             with_app("insignias de apps", |app| {
                 app.sync_badge_visuals()?;
@@ -1261,9 +1354,7 @@ pub(super) unsafe extern "system" fn wndproc(
         // WM_QUERYENDSESSION: proactively save local playback progress and allow shutdown immediately.
         0x0011 => {
             with_app("guardado previo al apagado", |app| {
-                if let Some(bar) = &app.menubar {
-                    bar.save_local_music();
-                }
+                app.save_local_music();
                 Ok(())
             });
             return LRESULT(1);
@@ -1271,17 +1362,13 @@ pub(super) unsafe extern "system" fn wndproc(
         // WM_ENDSESSION: Windows is shutting down or logging off; flush state and release local audio.
         0x0016 if w.0 != 0 => {
             with_app("apagado de sesión", |app| {
-                if let Some(bar) = &app.menubar {
-                    bar.stop_local_music();
-                }
+                app.stop_local_music();
                 Ok(())
             });
         }
         WM_DESTROY => {
             with_app("cierre del dock", |app| {
-                if let Some(bar) = &app.menubar {
-                    bar.stop_local_music();
-                }
+                app.stop_local_music();
                 Ok(())
             });
             unsafe { PostQuitMessage(0) };
@@ -1308,15 +1395,22 @@ pub(super) unsafe extern "system" fn wndproc(
                     });
                 }
             }
-            // The input language indicator of the menu bar.
-            HSHELL_LANGUAGE => menu_bar_refresh(),
+            // The input language indicator of the menu bar and Dock status card.
+            HSHELL_LANGUAGE => {
+                menu_bar_refresh();
+                with_app("idioma del teclado", |app| {
+                    app.dock_status_input_changed();
+                    Ok(())
+                });
+            }
             code => {
                 if code == HSHELL_FLASH {
                     with_app("aviso de atención", |app| app.on_attention(l.0));
                 } else if code == HSHELL_WINDOWCREATED {
                     with_app("ventana creada", |app| {
                         app.note_window_created(l.0);
-                        Ok(())
+                        // It may be an AI opening: no need to wait a minute.
+                        app.update_dock_usage()
                     });
                 } else if code == HSHELL_WINDOWDESTROYED {
                     with_app("ventana cerrada", |app| {

@@ -65,6 +65,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "작업 관리자(&M)",
     windows_settings: "Windows 설정(&W)",
     usage_title: "AI 사용량",
+    usage_session: "세션",
+    usage_weekly: "주간",
     usage_refresh: "새로고침",
     claude_permission: "Claude가 권한을 요청합니다",
     claude_question: "Claude의 질문이 있습니다",

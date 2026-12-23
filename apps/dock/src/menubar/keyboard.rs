@@ -15,13 +15,13 @@ use windows::Win32::{
     },
 };
 
-pub(super) struct MusicKeyboard {
+pub(crate) struct MusicKeyboard {
     owner: HWND,
     previous: HWND,
 }
 
 impl MusicKeyboard {
-    fn acquire(owner: HWND) -> Option<Self> {
+    pub(crate) fn acquire(owner: HWND) -> Option<Self> {
         // SetForegroundWindow is allowed after the user's explicit click.
         // WS_EX_NOACTIVATE continues protecting other bar/popup interactions.
         unsafe {
@@ -34,7 +34,7 @@ impl MusicKeyboard {
             Some(Self { owner, previous })
         }
     }
-    pub(super) fn owns_focus(&self) -> bool {
+    pub(crate) fn owns_focus(&self) -> bool {
         unsafe { GetForegroundWindow() == self.owner }
     }
 }

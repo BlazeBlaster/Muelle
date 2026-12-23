@@ -34,7 +34,13 @@ pub(super) fn battery_has_menu() -> bool {
     power_mode::current().is_some()
 }
 
-pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind: StatusMenu) {
+pub(super) fn show(
+    gfx: &Gfx,
+    anchor: POINT,
+    look: crate::appearance::Look,
+    kind: StatusMenu,
+    placement: menu::Placement,
+) {
     let (items, outputs, inputs) = match kind {
         StatusMenu::Sound => {
             let outputs = audio_devices::devices(Flow::Output);
@@ -59,7 +65,7 @@ pub(super) fn show(gfx: &Gfx, anchor: POINT, look: crate::appearance::Look, kind
         app.suspend_companion();
         Ok(())
     });
-    let chosen = menu::show_below(gfx, main_window(), &items, anchor, look);
+    let chosen = menu::show(gfx, main_window(), &items, anchor, look, placement);
     with_app("cerrar menú de estado", App::after_menu);
     let Some(command) = chosen else {
         return;

@@ -699,7 +699,7 @@ impl MenuBar {
         }
         let on_screen = self.visible && (!hidden || self.hide_until.is_some());
         if let Some(monitor) = &self.accessories {
-            monitor.set_visible(on_screen && !hidden);
+            monitor.set_visible(self.accessories_shared || (on_screen && !hidden));
         }
         let bar_shown = self.visible && !hidden;
         self.sync_monitor(bar_shown);

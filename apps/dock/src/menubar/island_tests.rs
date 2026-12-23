@@ -107,7 +107,7 @@ fn native_tray_icons_build_their_own_click_zones() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, false, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     let start = Instant::now();
     while bar
@@ -239,11 +239,13 @@ fn native_progress_gesture_previews_commits_and_cancels_without_player_io() -> R
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.audio = None;
     let track = Track::test_fixture();
-    bar.media = Some(media::Watch::test_snapshot(track.clone()));
+    bar.media = Some(std::sync::Arc::new(media::Watch::test_snapshot(
+        track.clone(),
+    )));
     let mut look = bar.look.clone().context("look")?;
     look.panel = Some(Island::Music);
     look.track = Some(track.clone());
@@ -324,7 +326,7 @@ fn native_status_items_follow_windows_preferences_without_overrides() -> Result<
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     let mut look = bar.look.clone().context("initial look")?;
     look.screen = RECT {
@@ -405,7 +407,7 @@ fn native_notification_bell_takes_the_right_end_only_when_chosen() -> Result<()>
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     let mut look = bar.look.clone().context("initial look")?;
     look.screen = RECT {
@@ -458,7 +460,7 @@ fn native_network_moments_wait_out_brief_drops_and_tell_once() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, false, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.cue = None;
     bar.online = None;
@@ -515,7 +517,7 @@ fn native_intelligent_bar_hides_only_while_covered_and_reserves_nothing() -> Res
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, false, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.set_visible(true)?;
     assert!(bar.reserved_strip().is_some());
@@ -563,7 +565,7 @@ fn native_system_monitor_sits_beside_the_app_name_and_samples_only_while_shown()
         system_monitor: true,
         ..MenuBarWidgets::default()
     };
-    let mut bar = MenuBar::create(&gfx, false, false, false, widgets)?;
+    let mut bar = MenuBar::create(&gfx, false, false, widgets)?;
     bar.set_visible(false)?;
     // Hidden, nothing is sampled.
     assert!(bar.monitor.is_none());
@@ -636,7 +638,7 @@ fn native_volume_slider_hangs_under_the_speaker_while_there_is_an_output() -> Re
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.audio = None;
     let volume = Volume {
@@ -728,7 +730,7 @@ fn native_bluetooth_indicator_appears_only_for_an_enabled_system_radio() -> Resu
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.bluetooth = None;
     let mut look = bar.look.clone().context("initial look")?;
@@ -780,7 +782,7 @@ fn native_popup_overflow_and_layout_changes_keep_input_in_sync() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.audio = None;
     let mut look = bar.look.clone().context("initial look")?;
@@ -1084,7 +1086,7 @@ fn native_music_artwork_and_volume_fit_both_styles_and_release_drag_state() -> R
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.audio = None; // This fixture can never change the user's audio.
     bar.status.volume = Some(Volume {
@@ -1271,7 +1273,7 @@ fn native_music_artwork_and_volume_fit_both_styles_and_release_drag_state() -> R
     let root = bar.surface.Children()?.First()?.Current()?;
     let mut update = look.track.clone().context("track for progress update")?;
     update.timeline = Track::test_fixture().timeline;
-    bar.media = Some(media::Watch::test_snapshot(update));
+    bar.media = Some(std::sync::Arc::new(media::Watch::test_snapshot(update)));
     bar.media_changed(&gfx)?;
     assert_eq!(
         bar.surface.Children()?.First()?.Current()?,
@@ -1421,7 +1423,7 @@ fn opencode_only_measured_go_appears_in_both_island_styles() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     let mut look = bar.look.clone().context("initial look")?;
     look.track = None;
@@ -1519,7 +1521,7 @@ fn accessory_opt_out_blocks_startup_resume_and_retry() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, true, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, true, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     assert!(!bar.accessories_enabled && bar.accessories.is_none());
     bar.restart_accessories(&gfx)?;
@@ -1602,7 +1604,7 @@ fn accessory_indicators_render_without_controls_or_popups() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, true, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, true, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.accessories = None;
     let mut look = bar.look.clone().context("missing initial menu bar")?;
@@ -1669,7 +1671,7 @@ fn changing_ui_language_redraws_unchanged_menu_bar_content() -> Result<()> {
     };
     let gfx = Gfx::new()?;
     strings::set_language(Language::Es);
-    let mut bar = MenuBar::create(&gfx, false, true, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, true, true, MenuBarWidgets::default())?;
     assert!(
         bar.look
             .as_ref()
@@ -1783,7 +1785,7 @@ fn auto_hidden_bar_can_reveal_and_hide_repeatedly() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, true, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, true, true, MenuBarWidgets::default())?;
     assert!(
         !unsafe { IsWindowVisible(bar.hwnd) }.as_bool(),
         "auto-hide must apply before the first frame"
@@ -1885,7 +1887,7 @@ fn compositor_completion_hides_only_the_current_exit() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, true, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, true, true, MenuBarWidgets::default())?;
     bar.set_app_name(&gfx, "Muelle animation test")?;
     bar.set_auto_hide(true)?;
     let inside = POINT {
@@ -2269,7 +2271,7 @@ fn hover_expand_arms_only_when_enabled_and_opens_when_pointer_stays_on_trigger()
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, false, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.bounds = RECT {
         left: 0,
@@ -2327,7 +2329,7 @@ fn native_the_icon_builds_in_every_look_and_opens_its_menu() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, false, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, false, MenuBarWidgets::default())?;
     bar.picture = Some((
         "picture".into(),
         muelle_shell::icons::IconImage {
@@ -2405,7 +2407,7 @@ fn native_card_player_has_every_control_and_opens_the_library_under_itself() -> 
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.set_visible(false)?;
     bar.audio = None; // This fixture can never change the user's audio.
     bar.status.volume = Some(Volume {
@@ -2541,7 +2543,7 @@ fn native_menu_bar_hwnd_height_matches_visible_strip_when_idle() -> Result<()> {
         })?
     };
     let gfx = Gfx::new()?;
-    let mut bar = MenuBar::create(&gfx, false, false, true, MenuBarWidgets::default())?;
+    let mut bar = MenuBar::create(&gfx, false, true, MenuBarWidgets::default())?;
     bar.audio = None;
     bar.appbar = None;
     bar.auto_hide = false;

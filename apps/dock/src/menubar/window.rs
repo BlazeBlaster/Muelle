@@ -26,8 +26,8 @@ use super::{
     MEDIA_CHANGED, MONITOR_TIMER, MUSIC_FOCUS_LOST, MUSIC_LEVELS_CHANGED, MirrorEvent,
     NOTICE_TIMER, PANEL_CLOSE_DONE, PANEL_CLOSE_TIMER, POINTER_TIMER, PROGRESS_TIMER,
     REGISTRY_CHANGED, SECONDS_TIMER, SHELF_DRAG, SHRINK_WINDOW, SPI_SETWORKAREA, STATUS_CHANGED,
-    TICK, TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, USAGE_CHANGED,
-    VOLUME_CAPTURE_LOST, VOLUME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST,
+    TICK, TICK_PENDING, TRACK_GAP_TIMER, TRAY_CHANGED, TRAY_REGISTRY_CHANGED, VOLUME_CAPTURE_LOST,
+    VOLUME_TIMER, WM_MOUSELEAVE, WM_POWERBROADCAST,
 };
 
 /// Where a bar's window takes the pointer and where its popup's hook sees a
@@ -323,8 +323,8 @@ pub(super) unsafe extern "system" fn bar_proc(
         // updating then was dropped. From the message loop the dock is never
         // busy, and a burst of them makes a single update.
         // WM_TIMECHANGE: the clock or time zone was changed.
-        WM_TIMER | WM_POWERBROADCAST | WM_TIMECHANGE | STATUS_CHANGED | USAGE_CHANGED
-        | WM_SETTINGCHANGE | WM_DPICHANGED => {
+        WM_TIMER | WM_POWERBROADCAST | WM_TIMECHANGE | STATUS_CHANGED | WM_SETTINGCHANGE
+        | WM_DPICHANGED => {
             if msg == WM_POWERBROADCAST && matches!(w.0, 7 | 18) {
                 app::menu_bar_accessories_reset();
             }

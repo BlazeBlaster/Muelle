@@ -22,6 +22,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "任务管理器",
     windows_settings: "Windows 设置",
     usage_title: "AI 用量",
+    usage_session: "会话",
+    usage_weekly: "每周",
     usage_refresh: "刷新",
     claude_permission: "Claude 请求权限",
     claude_question: "Claude 有个问题",

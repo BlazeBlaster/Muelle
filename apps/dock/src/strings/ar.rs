@@ -22,6 +22,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "مدير المهام",
     windows_settings: "إعدادات Windows",
     usage_title: "استخدام الذكاء الاصطناعي",
+    usage_session: "الجلسة",
+    usage_weekly: "أسبوعي",
     usage_refresh: "تحديث",
     claude_permission: "يطلب Claude إذنًا",
     claude_question: "لدى Claude سؤال",

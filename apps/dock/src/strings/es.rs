@@ -61,6 +61,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "Administrador de &tareas",
     windows_settings: "A&justes de Windows",
     usage_title: "Uso de IA",
+    usage_session: "Sesión",
+    usage_weekly: "Semanal",
     usage_refresh: "Actualizar",
     claude_permission: "Claude pide permiso",
     claude_question: "Claude tiene una pregunta",

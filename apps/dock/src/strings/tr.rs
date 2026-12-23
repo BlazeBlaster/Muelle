@@ -65,6 +65,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "Görev Yö&neticisi",
     windows_settings: "&Windows Ayarları",
     usage_title: "Yapay zekâ kullanımı",
+    usage_session: "Oturum",
+    usage_weekly: "Haftalık",
     usage_refresh: "Yenile",
     claude_permission: "Claude izin istiyor",
     claude_question: "Claude’un bir sorusu var",

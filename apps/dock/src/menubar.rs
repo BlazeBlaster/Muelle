@@ -17,18 +17,18 @@
 //! and volume changes arrive through separate notifications; nothing polls.
 
 mod clock;
-mod controls;
+pub(crate) mod controls;
 mod events;
-mod island;
-mod keyboard;
+pub(crate) mod island;
+pub(crate) mod keyboard;
 mod lifecycle;
 mod merged;
 mod music_visualizer;
-mod notice;
-mod paint;
-mod panels;
+pub(crate) mod notice;
+pub(crate) mod paint;
+pub(crate) mod panels;
 mod render;
-mod shelf_panel;
+pub(crate) mod shelf_panel;
 mod status_menu;
 mod status_tip;
 mod usage_capsules;
@@ -54,6 +54,7 @@ use muelle_shell::{
     watch::RegistryWatch,
 };
 use std::{
+    rc::Rc,
     sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
@@ -87,7 +88,7 @@ use crate::{
 
 use controls::media_time;
 use island::IslandGeometry;
-use paint::{rgba, usage_row_height};
+use paint::rgba;
 pub use shelf_panel::ShelfDrag;
 pub use status_menu::StatusMenu;
 
@@ -142,12 +143,12 @@ const MONITOR_COLUMN_GAP: f32 = 8.0;
 /// The network lost this long is worth a word from the mascot; shorter
 /// drops (Wi-Fi roaming, a router restarting) say nothing.
 const NETWORK_TIMER: usize = 7;
-const OFFLINE_GRACE: Duration = Duration::from_secs(8);
+pub(crate) const OFFLINE_GRACE: Duration = Duration::from_secs(8);
 /// A player between tracks (YouTube loading the next video, a browser tab
 /// navigating) drops its media session for a second or two. The last track
 /// stays shown that long, so Next and Previous keep the music popup open.
 const TRACK_GAP_TIMER: usize = 8;
-const TRACK_GAP: Duration = Duration::from_secs(4);
+pub(crate) const TRACK_GAP: Duration = Duration::from_secs(4);
 /// Brief dwell before hovering the notch/island expands its popup, so passing
 /// through the top edge does not flash it open.
 const ISLAND_HOVER_TIMER: usize = 9;
@@ -185,7 +186,7 @@ const HIDE_MS: u32 = 130;
 const HIDE_FALLBACK_MS: u32 = HIDE_MS + 250;
 const HIDE_ANIMATION_DONE: u32 = WM_APP + 29;
 const ISLAND_SINGLE_WIDTH: f32 = 145.0;
-const ISLAND_EXPANDED_WIDTH: f32 = 440.0;
+pub(crate) const ISLAND_EXPANDED_WIDTH: f32 = 440.0;
 const ISLAND_ROW_HEIGHT: f32 = 118.0;
 const BUBBLE_VERTICAL_INSET: f32 = 2.5;
 const BUBBLE_MUSIC_WIDTH: f32 = 164.0;
@@ -193,18 +194,18 @@ const BUBBLE_PROVIDER_WIDTH: f32 = 62.0;
 const BUBBLE_USAGE_PADDING: f32 = 16.0;
 const PANEL_GAP: f32 = 5.0;
 /// The card's first row: artwork, track, progress and transport.
-const PLAYER_CARD_ROW: f32 = 84.0;
+pub(crate) const PLAYER_CARD_ROW: f32 = 84.0;
 /// The whole card: that row, then the library, volume, shuffle and repeat.
-const PLAYER_CARD_HEIGHT: f32 = 124.0;
-const PLAYER_CARD_WIDTH: f32 = 430.0;
+pub(crate) const PLAYER_CARD_HEIGHT: f32 = 124.0;
+pub(crate) const PLAYER_CARD_WIDTH: f32 = 430.0;
 /// What the music library adds under either player while it is open.
-const LIBRARY_HEIGHT: f32 = 248.0;
-const NOTICE_WIDTH: f32 = 380.0;
-const NOTICE_HEIGHT: f32 = 46.0;
+pub(crate) const LIBRARY_HEIGHT: f32 = 248.0;
+pub(crate) const NOTICE_WIDTH: f32 = 380.0;
+pub(crate) const NOTICE_HEIGHT: f32 = 46.0;
 /// Row the card adds to switch between players, when there are several.
-const PLAYER_SOURCE_HEIGHT: f32 = 28.0;
-const PANEL_RADIUS: f32 = 18.0;
-const PANEL_SHADOW_MARGIN: f32 = 20.0;
+pub(crate) const PLAYER_SOURCE_HEIGHT: f32 = 28.0;
+pub(crate) const PANEL_RADIUS: f32 = 18.0;
+pub(crate) const PANEL_SHADOW_MARGIN: f32 = 20.0;
 const WM_POWERBROADCAST: u32 = 0x0218;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// AppBar notifications need a message id; the bar ignores them.
@@ -213,7 +214,6 @@ const APPBAR_CALLBACK: u32 = WM_APP + 20;
 const STATUS_CHANGED: u32 = WM_APP + 21;
 /// Posted by the bar to itself to update from the message loop.
 const TICK: u32 = WM_APP + 22;
-const USAGE_CHANGED: u32 = WM_APP + 23;
 const DISMISS_ISLAND: u32 = WM_APP + 24;
 /// Privacy activity or the user's taskbar preferences changed.
 const REGISTRY_CHANGED: u32 = WM_APP + 25;
@@ -420,9 +420,9 @@ struct Look {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct AccessoryReading {
-    kind: AccessoryKind,
-    percent: Option<u8>,
+pub(crate) struct AccessoryReading {
+    pub(crate) kind: AccessoryKind,
+    pub(crate) percent: Option<u8>,
 }
 
 /// How large each look of the icon is, in logical pixels.
@@ -462,7 +462,7 @@ fn pressed_fill(light: bool) -> Color {
 }
 
 // Compare only visible readings: unrelated names/devices do not redraw the bar.
-fn accessory_readings(snapshot: &AccessorySnapshot) -> [Option<AccessoryReading>; 3] {
+pub(crate) fn accessory_readings(snapshot: &AccessorySnapshot) -> [Option<AccessoryReading>; 3] {
     snapshot.compact().map(|device| {
         device.map(|device| AccessoryReading {
             kind: device.kind,
@@ -503,11 +503,7 @@ impl Look {
     }
 
     fn usage_content_height(&self) -> f32 {
-        74.0 + Provider::ALL
-            .into_iter()
-            .filter(|provider| self.active_providers.has(*provider))
-            .map(|provider| usage_row_height(self.usage.get(provider)))
-            .sum::<f32>()
+        panels::usage_panel_height(&island::usage_providers(&self.usage, self.active_providers))
     }
 
     fn panel_content_height(&self) -> f32 {
@@ -537,7 +533,7 @@ impl Look {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Island {
+pub(crate) enum Island {
     Music,
     Usage,
     /// The volume slider under the speaker icon (issue #55): not opened
@@ -557,30 +553,35 @@ impl Island {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Span {
-    left: f32,
-    right: f32,
+pub(crate) struct Span {
+    pub(crate) left: f32,
+    pub(crate) right: f32,
 }
 
 impl Span {
-    fn width(self) -> f32 {
+    pub(crate) fn width(self) -> f32 {
         self.right - self.left
     }
-    fn fraction(self, x: f32) -> Option<f64> {
+    pub(crate) fn fraction(self, x: f32) -> Option<f64> {
         (x.is_finite() && self.width() > 0.0)
             .then(|| f64::from(((x - self.left) / self.width()).clamp(0.0, 1.0)))
     }
 }
 
-struct SeekGesture {
-    span: Span,
-    track: Track,
-    fraction: f64,
-    pending: Option<(u64, Instant)>,
+pub(crate) struct SeekGesture {
+    pub(crate) span: Span,
+    pub(crate) track: Track,
+    pub(crate) fraction: f64,
+    pub(crate) pending: Option<(u64, Instant)>,
 }
 
 impl SeekGesture {
-    fn settled(&self, current: Option<&Track>, result: Option<bool>, now: Instant) -> bool {
+    pub(crate) fn settled(
+        &self,
+        current: Option<&Track>,
+        result: Option<bool>,
+        now: Instant,
+    ) -> bool {
         match result {
             None => false,
             Some(false) => true,
@@ -604,15 +605,15 @@ impl SeekGesture {
 /// `across` is its centre on the other axis: a slider that moved sideways is
 /// another slider, and a redraw ends a drag on the old one.
 #[derive(Clone, Copy, Default, PartialEq)]
-struct VolumeTrack {
-    start: f32,
-    end: f32,
-    across: f32,
-    horizontal: bool,
+pub(crate) struct VolumeTrack {
+    pub(crate) start: f32,
+    pub(crate) end: f32,
+    pub(crate) across: f32,
+    pub(crate) horizontal: bool,
 }
 
 #[derive(Clone, Copy)]
-enum IslandAction {
+pub(crate) enum IslandAction {
     Toggle(Island),
     Media(MediaControl),
     Player(u64),
@@ -635,13 +636,13 @@ enum IslandAction {
 /// Identifies a cached cover brush (either real embedded/SMTC artwork or one
 /// of the 12 deterministic gradient covers at a given pixel size).
 #[derive(Clone)]
-enum CoverKey {
+pub(crate) enum CoverKey {
     Artwork(Arc<muelle_shell::icons::IconImage>),
     Gradient { palette: usize, side: u32 },
 }
 
 impl CoverKey {
-    fn matches(&self, other: &Self) -> bool {
+    pub(crate) fn matches(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Artwork(a), Self::Artwork(b)) => Arc::ptr_eq(a, b),
             (
@@ -660,21 +661,21 @@ impl CoverKey {
 }
 
 /// Viewport hit geometry for the scrolled local song list.
-struct LibraryListHit {
-    bounds: (f32, f32, f32, f32),
-    row_stride: f32,
-    song_ids: Vec<u64>,
+pub(crate) struct LibraryListHit {
+    pub(crate) bounds: (f32, f32, f32, f32),
+    pub(crate) row_stride: f32,
+    pub(crate) song_ids: Vec<u64>,
 }
 
 #[derive(Clone, Copy)]
-struct IslandHit {
-    bounds: (f32, f32, f32, f32),
-    action: IslandAction,
+pub(crate) struct IslandHit {
+    pub(crate) bounds: (f32, f32, f32, f32),
+    pub(crate) action: IslandAction,
 }
 
 /// A retained, clipped body. Wheel/arrow input only changes its transform and
 /// arrow opacity; no quota queries or redraws.
-struct UsageViewport {
+pub(crate) struct UsageViewport {
     content: ContainerVisual,
     maximum: f32,
     scale: f32,
@@ -683,43 +684,68 @@ struct UsageViewport {
     down: SpriteVisual,
 }
 
+impl UsageViewport {
+    pub(crate) fn contains(&self, x: f32, y: f32) -> bool {
+        let (left, top, right, bottom) = self.bounds;
+        x >= left && x < right && y >= top && y < bottom
+    }
+
+    /// Moves the rows by `delta` from `scroll`, and returns where they are.
+    pub(crate) fn scroll(&self, scroll: f32, delta: f32) -> Result<f32> {
+        let next = (scroll + delta).clamp(0.0, self.maximum);
+        if next != scroll {
+            self.position(next)?;
+        }
+        Ok(next)
+    }
+
+    fn position(&self, scroll: f32) -> Result<()> {
+        let offset = (scroll * self.scale).round();
+        self.content.SetOffset(Vector3::new(0.0, -offset, 0.0))?;
+        let arrow = |more: bool| if more { 0.8 } else { 0.22 };
+        self.up.SetOpacity(arrow(scroll > 0.0))?;
+        self.down.SetOpacity(arrow(scroll < self.maximum))?;
+        Ok(())
+    }
+}
+
 /// Virtualized song list viewport + macOS-style pill scrollbar.
 /// Wheel and thumb drag move `content` and `thumb` on the GPU via `SetOffset`;
 /// only crossing the sliding window boundary rebuilds the small row window.
-struct LibraryViewport {
-    content: ContainerVisual,
-    thumb: ShapeVisual,
-    maximum: f32,
-    scale: f32,
-    bounds: (f32, f32, f32, f32),
-    track_bounds: (f32, f32, f32, f32),
-    thumb_x: f32,
-    track_top: f32,
-    track_height: f32,
-    thumb_height: f32,
-    window_track_top: f32,
-    viewport_logical: f32,
-    row_logical: f32,
-    window_start: usize,
-    window_end: usize,
-    total_rows: usize,
+pub(crate) struct LibraryViewport {
+    pub(crate) content: ContainerVisual,
+    pub(crate) thumb: ShapeVisual,
+    pub(crate) maximum: f32,
+    pub(crate) scale: f32,
+    pub(crate) bounds: (f32, f32, f32, f32),
+    pub(crate) track_bounds: (f32, f32, f32, f32),
+    pub(crate) thumb_x: f32,
+    pub(crate) track_top: f32,
+    pub(crate) track_height: f32,
+    pub(crate) thumb_height: f32,
+    pub(crate) window_track_top: f32,
+    pub(crate) viewport_logical: f32,
+    pub(crate) row_logical: f32,
+    pub(crate) window_start: usize,
+    pub(crate) window_end: usize,
+    pub(crate) total_rows: usize,
 }
 
 #[derive(Clone, Copy)]
-struct LibraryDrag {
-    grab_offset: f32,
+pub(crate) struct LibraryDrag {
+    pub(crate) grab_offset: f32,
 }
 
 #[derive(Clone, Copy)]
-struct LibrarySearchHit {
-    bounds: (f32, f32, f32, f32),
-    text_left: f32,
-    scroll_x: f32,
-    scale: f32,
+pub(crate) struct LibrarySearchHit {
+    pub(crate) bounds: (f32, f32, f32, f32),
+    pub(crate) text_left: f32,
+    pub(crate) scroll_x: f32,
+    pub(crate) scale: f32,
 }
 
 impl IslandHit {
-    fn at(&self, x: f32, y: f32) -> bool {
+    pub(crate) fn at(&self, x: f32, y: f32) -> bool {
         let (left, top, right, bottom) = self.bounds;
         x >= left && x < right && y >= top && y < bottom
     }
@@ -732,30 +758,35 @@ struct ExitAnimation {
 
 /// Only these retained visuals move during a volume gesture. Album artwork,
 /// track labels and the rest of the menu bar keep their existing visual tree.
-struct VolumeControls {
-    fill: CompositionRoundedRectangleGeometry,
+pub(crate) struct VolumeControls {
+    pub(crate) fill: CompositionRoundedRectangleGeometry,
     /// The capsule's percentage; the player card shows none.
-    value: Option<SpriteVisual>,
-    geometry: IslandGeometry,
-    length: f32,
-    horizontal: bool,
-    position_percent: Option<u8>,
-    label_percent: u8,
+    pub(crate) value: Option<SpriteVisual>,
+    pub(crate) geometry: IslandGeometry,
+    pub(crate) length: f32,
+    pub(crate) horizontal: bool,
+    pub(crate) position_percent: Option<u8>,
+    pub(crate) label_percent: u8,
 }
 
 /// Only the progress fill and time labels change while the popup is open.
-struct ProgressControls {
-    fill: CompositionRoundedRectangleGeometry,
-    elapsed: SpriteVisual,
-    total: SpriteVisual,
-    geometry: IslandGeometry,
-    width: f32,
-    elapsed_seconds: Option<u64>,
-    total_seconds: Option<u64>,
+pub(crate) struct ProgressControls {
+    pub(crate) fill: CompositionRoundedRectangleGeometry,
+    pub(crate) elapsed: SpriteVisual,
+    pub(crate) total: SpriteVisual,
+    pub(crate) geometry: IslandGeometry,
+    pub(crate) width: f32,
+    pub(crate) elapsed_seconds: Option<u64>,
+    pub(crate) total_seconds: Option<u64>,
 }
 
 impl ProgressControls {
-    fn paint(&mut self, gfx: &Gfx, timeline: media::Timeline, now: Instant) -> Result<()> {
+    pub(crate) fn paint(
+        &mut self,
+        gfx: &Gfx,
+        timeline: media::Timeline,
+        now: Instant,
+    ) -> Result<()> {
         let position = timeline.position_at(now);
         let px = |v| self.geometry.px(v);
         let filled = self.width * (position.as_secs_f64() / timeline.duration.as_secs_f64()) as f32;
@@ -802,7 +833,7 @@ impl ProgressControls {
 }
 
 impl VolumeControls {
-    fn move_to(&mut self, percent: u8) -> Result<()> {
+    pub(crate) fn move_to(&mut self, percent: u8) -> Result<()> {
         if self.position_percent == Some(percent) {
             return Ok(());
         }
@@ -823,7 +854,7 @@ impl VolumeControls {
         Ok(())
     }
 
-    fn paint(&mut self, gfx: &Gfx, percent: u8) -> Result<()> {
+    pub(crate) fn paint(&mut self, gfx: &Gfx, percent: u8) -> Result<()> {
         self.move_to(percent)?;
         if let Some(value) = &self.value
             && self.label_percent != percent
@@ -873,6 +904,9 @@ pub struct MenuBar {
     status_tip: Option<status_tip::StatusTip>,
     accessories: Option<accessories::Monitor>,
     accessories_enabled: bool,
+    /// The Dock's status card shows them too: they stay read while the bar
+    /// is hidden.
+    accessories_shared: bool,
     accessory_retry_at: Instant,
     /// The system monitor's counters, only while it samples (issue #64).
     monitor: Option<muelle_shell::monitor::Sampler>,
@@ -923,7 +957,8 @@ pub struct MenuBar {
     /// What the clock opens (`Config::menu_bar_clock_target`). Not drawn, so
     /// it lives outside `widgets` and changing it redraws nothing.
     clock_target: Option<String>,
-    usage: Option<UsageMonitor>,
+    /// Shared with the Dock's card; `App` owns it and is told of its changes.
+    usage: Option<Rc<UsageMonitor>>,
     /// Where each provider sits in the closed island, as screen x.
     usage_anchors: Vec<(Provider, i32)>,
     /// A moment for the crab, waiting for the dock (see `take_cue`).
@@ -933,7 +968,7 @@ pub struct MenuBar {
     online: Option<bool>,
     offline_since: Option<Instant>,
     offline_told: bool,
-    media: Option<media::Watch>,
+    media: Option<Arc<media::Watch>>,
     /// Since when the player has shown no track while the bar still shows
     /// its last one (see `TRACK_GAP`).
     track_gone_since: Option<Instant>,

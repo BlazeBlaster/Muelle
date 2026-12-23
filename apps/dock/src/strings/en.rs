@@ -56,6 +56,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "Task &Manager",
     windows_settings: "&Windows Settings",
     usage_title: "AI usage",
+    usage_session: "Session",
+    usage_weekly: "Weekly",
     usage_refresh: "Refresh",
     claude_permission: "Claude needs permission",
     claude_question: "Claude has a question",

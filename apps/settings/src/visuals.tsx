@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
-import type { Appearance, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, PlayerStyle, UsageGauge, WeatherStyle, WindowPreviews } from "./config";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
+import type { Appearance, Config, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, PlayerStyle, UsageGauge, WeatherStyle, WindowPreviews } from "./config";
 export { MascotPreview } from "./MascotPreview";
 import claudeLogo from "./assets/usage/claude.svg";
 import codexLogo from "./assets/usage/codex.svg";
@@ -377,14 +377,12 @@ export function HidingPreview({ mode, target, wallpaper }: { mode: HidingMode; t
 /** The cards in the order the Dock shows them (`Config::dock_widgets`): the
  * saved order, then any card it lacks where that card first appears. */
 export function dockWidgets(saved: readonly string[] | undefined): DockWidget[] {
-  const all: DockWidget[] = ["clock", "weather"];
+  const all: DockWidget[] = ["clock", "weather", "media", "usage", "monitor", "shelf", "status"];
   const order = (saved ?? []).filter((w, i, list): w is DockWidget => all.includes(w as DockWidget) && list.indexOf(w) === i);
   all.forEach((w, i) => { if (!order.includes(w)) order.splice(Math.min(i, order.length), 0, w); });
   return order;
 }
 
-/** The end of the Dock with the clock beside the weather, in their order,
- * reading the time now as the Dock does: "10:45" over "Mar, 8 dic". */
 /** The weather card as the Dock draws it: on its blue sky or on the Dock's
  * glass, with the place and the conditions or, compact, the degrees alone. */
 function MiniWeather({ style, compact = false, degrees = "18°" }: { style: WeatherStyle; compact?: boolean; degrees?: string }) {
@@ -392,16 +390,6 @@ function MiniWeather({ style, compact = false, degrees = "18°" }: { style: Weat
     {compact ? null : <span className="mini-weather-lines"><i /><i /></span>}
     <b>{degrees}</b>
     <i className="mini-weather-sun" />
-  </span>;
-}
-
-/** The weather card on a little Dock over the wallpaper, as the clock's. */
-export function WeatherCardPreview({ on, style, compact, degrees, wallpaper }: {
-  on: boolean; style: WeatherStyle; compact: boolean; degrees: string; wallpaper: string | null;
-}) {
-  return <span className="preview-screen preview-clock preview-weather" data-on={on ? "" : undefined}>
-    {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
-    <span className="clock-dock">{MINI_ICONS}<span className="clock-cards"><MiniWeather style={style} compact={compact} degrees={degrees} /></span></span>
   </span>;
 }
 
@@ -413,25 +401,121 @@ export function WeatherStylePreview({ style, wallpaper }: { style: WeatherStyle;
   </span>;
 }
 
-export function DockClockPreview({ on, weather, weatherStyle = "sky", order, locale, wallpaper }: {
-  on: boolean; weather: boolean; weatherStyle?: WeatherStyle; order: DockWidget[]; locale: string; wallpaper: string | null;
-}) {
+/** Width of each mini card, for `DockCardsPreview` to fit them all. */
+const MINI_CARD_WIDTH: Record<DockWidget, number> = {
+  clock: 66, weather: 136, media: 128, usage: 128, monitor: 146, shelf: 78, status: 92,
+};
+
+function MiniClock({ locale }: { locale: string }) {
   const now = new Date();
   const parts = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).formatToParts(now);
   const time = parts.filter((p) => p.type !== "dayPeriod").map((p) => p.value).join("").trim();
   const marker = parts.find((p) => p.type === "dayPeriod")?.value ?? "";
   const day = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" }).format(now).replace(/\./g, "");
   const date = day.charAt(0).toLocaleUpperCase(locale) + day.slice(1);
-  const cards = order.filter((w) => w === "clock" || weather).map((w) => w === "weather"
-    ? <MiniWeather key={w} style={weatherStyle} />
-    : <span key={w} className="mini-clock">
-        <span className="mini-time">{time}{marker ? <small>{marker}</small> : null}</span>
-        <span className="mini-date">{date}</span>
-        <svg className="mini-drag" viewBox="0 0 24 8" aria-hidden="true"><path d="M2 4h20M2 4l3-3M2 4l3 3M22 4l-3-3M22 4l-3 3" /></svg>
-      </span>);
-  return <span className="preview-screen preview-clock" data-on={on ? "" : undefined}>
+  return <span className="mini-clock">
+<span className="mini-time">{time}{marker ? <small>{marker}</small> : null}</span>
+<span className="mini-date">{date}</span>
+  </span>;
+}
+
+const MINI_MEDIA = <span className="mini-media">
+      <i className="mini-media-art" />
+      <span className="mini-media-info">
+        <i className="mini-media-title" />
+        <i className="mini-media-artist" />
+        <span className="mini-media-bar"><i /></span>
+      </span>
+      <span className="mini-media-controls">
+        <span className="mini-media-play" />
+        <span className="mini-media-next" />
+      </span>
+    </span>;
+
+const MINI_USAGE = <span className="mini-usage">
+      {([[claudeLogo, 41], [codexLogo, 78]] as const).map(([logo, used]) => (
+        <span key={logo} className="mini-usage-row">
+          <img src={logo} alt="" />
+          <span className="mini-usage-bar"><i data-high={used >= 75 ? "" : undefined} style={{ width: `${used}%` }} /></span>
+          <b>{used}%</b>
+        </span>
+      ))}
+    </span>;
+
+const MINI_MONITOR = <span className="mini-monitor">
+      <span className="mini-monitor-col">
+        <span className="mini-monitor-row">
+          <em>CPU</em>
+          <span className="mini-monitor-bar"><i className="is-cpu" style={{ width: "26%" }} /></span>
+          <b>26%</b>
+        </span>
+        <span className="mini-monitor-row">
+          <em>RAM</em>
+          <span className="mini-monitor-bar"><i className="is-ram" style={{ width: "64%" }} /></span>
+          <b>64%</b>
+        </span>
+      </span>
+      <i className="mini-monitor-sep" aria-hidden="true" />
+      <span className="mini-monitor-net">
+        <span className="mini-monitor-speed"><i className="dot is-up" /><b>12 KB/s</b></span>
+        <span className="mini-monitor-speed"><i className="dot is-down" /><b>1.2 MB/s</b></span>
+      </span>
+    </span>;
+
+const MINI_SHELF = <span className="mini-shelf">
+  <i className="mini-shelf-file" />
+  <span className="mini-shelf-lines"><b>3</b><i /></span>
+</span>;
+
+const MINI_STATUS = <span className="mini-status">
+      <span className="mini-status-row">
+        <span className="mini-status-pill" aria-hidden="true">
+          <svg viewBox="0 0 14 14"><path d="M2.2 6.2a7 7 0 0 1 9.6 0M4.2 8.4a4.2 4.2 0 0 1 5.6 0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /><circle cx="7" cy="10.8" r="1.1" fill="currentColor" /></svg>
+        </span>
+        <span className="mini-status-pill" aria-hidden="true">
+          <svg viewBox="0 0 14 14"><path d="M2.5 5.4h2.2L7.4 3v8L4.7 8.6H2.5z" fill="currentColor" /><path d="M9.6 5a3 3 0 0 1 0 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>
+        </span>
+        <span className="mini-status-pill" aria-hidden="true">
+          <svg viewBox="0 0 14 14"><rect x="2" y="3.2" width="10" height="3" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.1" /><circle cx="4.2" cy="4.7" r="1" fill="currentColor" /><rect x="2" y="7.8" width="10" height="3" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.1" /><circle cx="9.8" cy="9.3" r="1" fill="currentColor" /></svg>
+        </span>
+      </span>
+      <span className="mini-status-row">
+        <span className="mini-status-pill" aria-hidden="true">
+          <svg viewBox="0 0 14 14"><path d="M4 8.6 7 5.4l3 3.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+        <span className="mini-status-pill mini-status-lang">ES</span>
+        <span className="mini-status-pill" aria-hidden="true">
+          <svg viewBox="0 0 16 14"><rect x="1.6" y="4" width="11.2" height="6" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.1" /><rect x="3" y="5.4" width="7.2" height="3.2" rx=".8" fill="#4ade80" /><rect x="13.4" y="5.7" width="1.2" height="2.6" rx=".6" fill="currentColor" /></svg>
+        </span>
+      </span>
+    </span>;
+
+/** The Dock with every card that is on, in its order, as they will look
+ * together: smaller the more there are, so all of them fit. */
+export function DockCardsPreview({ config, locale, wallpaper }: {
+  config: Config; locale: string; wallpaper: string | null;
+}) {
+  const on: Record<DockWidget, boolean | undefined> = {
+    clock: config.dockClock, weather: config.weather, media: config.dockMusic, usage: config.dockUsage,
+    monitor: config.dockSystemMonitor, shelf: config.dockShelf, status: config.dockStatus,
+  };
+  const compact = !!config.weatherCompact;
+  const faces: Record<DockWidget, ReactNode> = {
+    clock: <MiniClock locale={locale} />,
+    weather: <MiniWeather style={config.weatherStyle ?? "sky"} compact={compact}
+      degrees={config.weatherTemperatureUnit === "fahrenheit" ? "64°" : "18°"} />,
+    media: MINI_MEDIA, usage: MINI_USAGE, monitor: MINI_MONITOR, shelf: MINI_SHELF, status: MINI_STATUS,
+  };
+  const cards = dockWidgets(config.dockWidgetOrder).filter((w) => on[w]);
+  const width = cards.reduce((sum, w) => sum + 6 + (w === "weather" && compact ? 64 : MINI_CARD_WIDTH[w]), 12);
+  // Fewer apps beside many cards: the cards are what this shows.
+  const apps = cards.length > 3 ? 2 : 5;
+  return <span className="preview-screen preview-clock" aria-hidden="true">
     {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
-    <span className="clock-dock">{MINI_ICONS}<span className="clock-cards">{cards}</span></span>
+    <span className="clock-dock" style={{ "--fit": Math.min(1, 520 / (width + apps * 39)).toFixed(3) } as CSSProperties}>
+      {Array.from({ length: apps }, (_, i) => <i key={i} />)}
+      {cards.length ? <span className="clock-cards">{cards.map((w) => <Fragment key={w}>{faces[w]}</Fragment>)}</span> : null}
+    </span>
   </span>;
 }
 

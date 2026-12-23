@@ -65,6 +65,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "مدیر &وظیفه",
     windows_settings: "تنظیمات &Windows",
     usage_title: "مصرف هوش مصنوعی",
+    usage_session: "نشست",
+    usage_weekly: "هفتگی",
     usage_refresh: "تازه‌سازی",
     claude_permission: "Claude به مجوز نیاز دارد",
     claude_question: "Claude پرسشی دارد",

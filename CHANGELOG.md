@@ -6,6 +6,65 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- A media player for the Dock, for those who hide the menu bar: a card like
+  the weather's with the cover, title, progress, play and next. A click on
+  the cover or title opens the same player as the menu bar, with volume and
+  your PC's music. It is off by default, in Settings → Dock, works with or
+  without the menu bar, and can be dragged beside the weather and the clock
+  (#314).
+- Your AI plans' usage in the Dock, also without the menu bar: one card whose
+  layout follows how many AIs are open. One shows its limits with the time
+  left until each resets; two share the card, a row each; three or more become
+  rings. Click it for the same panel as the menu bar's, or drag it to reorder
+  the cards. It is off by default, in Settings → Dock, and hides when no AI is
+  open (#314).
+- The rest of what the menu bar shows, in the Dock as cards, for those who
+  hide the bar: the system status (network, volume, hidden icons, language,
+  battery, and optionally notifications and the charge of your mouse,
+  keyboard and headset), a live system monitor, and a file shelf that keeps
+  a copy of what you drop on it until you drag it out. All are off by default
+  and work with or without the menu bar (#314).
+- Without the menu bar, Claude Code's notices now appear over the Dock, and
+  the mascot reacts there to the network and to your AI limits (#314).
+- The Dock's cards also show on the Docks of your other displays, their
+  popups open on the display you click, and they get shorter when there is
+  not enough room for all of them.
+- Settings → Dock gathers every card in one section, with a single preview of
+  the ones that are on and each card's options under it.
+
+### Español
+
+- Un reproductor multimedia para el Dock, para quien oculta la barra
+  superior: una tarjeta como la del clima con la carátula, el título, el
+  progreso, reproducir y siguiente. Un clic en la carátula o el título abre
+  el mismo reproductor de la barra superior, con el volumen y la música de tu
+  PC. Viene desactivado, en Ajustes → Dock, funciona con o sin la barra
+  superior y se puede arrastrar junto al clima y el reloj (#314).
+- El uso de tus planes de IA en el Dock, también sin la barra superior: una
+  tarjeta cuyo diseño depende de cuántas IA haya abiertas. Una sola muestra
+  sus límites con el tiempo que falta para que se reinicien; dos comparten la
+  tarjeta, una fila cada una; tres o más pasan a anillos. Un clic abre el
+  mismo panel de la barra superior y se puede arrastrar para reordenar las
+  tarjetas. Viene desactivado, en Ajustes → Dock, y se oculta si no hay
+  ninguna IA abierta (#314).
+- El resto de lo que muestra la barra superior, en el Dock y como tarjetas,
+  para quien la oculta: el estado del sistema (red, volumen, iconos ocultos,
+  idioma, batería y, si quieres, las notificaciones y la carga del ratón, el
+  teclado y los auriculares), un monitor del sistema en vivo y una estantería
+  que guarda una copia de los archivos que sueltes hasta que los arrastres
+  fuera. Vienen desactivados y funcionan con o sin la barra superior (#314).
+- Sin la barra superior, los avisos de Claude Code aparecen sobre el Dock, y
+  la mascota reacciona allí a la red y a tus límites de IA (#314).
+- Las tarjetas del Dock salen también en los Docks de tus otras pantallas, sus
+  paneles se abren en la pantalla donde haces clic y se acortan cuando no
+  caben todas.
+- Ajustes → Dock reúne todas las tarjetas en una sola sección, con una única
+  vista previa de las que están activas y las opciones de cada una debajo.
+
 ## [0.1.49]
 
 ### English

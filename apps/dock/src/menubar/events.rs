@@ -331,7 +331,7 @@ impl MenuBar {
                     }
                 }
                 IslandAction::Refresh => {
-                    if let Some(usage) = &mut self.usage {
+                    if let Some(usage) = &self.usage {
                         usage.refresh(true);
                     }
                 }
@@ -689,7 +689,7 @@ impl MenuBar {
         // process and runs on a worker (see `UsageMonitor::active`).
         let active_providers = self
             .usage
-            .as_ref()
+            .as_deref()
             .map_or_else(ActiveProviders::default, UsageMonitor::active_providers);
         let track = self.current_track();
         self.panel = available_panel(
@@ -699,12 +699,12 @@ impl MenuBar {
             self.status.volume.is_some(),
         );
         if !active_providers.any() {
-            if let Some(usage) = &mut self.usage {
+            if let Some(usage) = &self.usage {
                 usage.mark_inactive();
             }
         } else if self.visible
             && (!self.auto_hide || self.revealed)
-            && let Some(usage) = &mut self.usage
+            && let Some(usage) = &self.usage
         {
             usage.refresh(false);
         }
@@ -744,17 +744,20 @@ impl MenuBar {
             widgets: self.widgets,
             usage: self
                 .usage
-                .as_ref()
+                .as_deref()
                 .map_or_else(Snapshot::default, UsageMonitor::snapshot),
             usage_enabled: self.usage.is_some() && active_providers.any(),
             active_providers,
             panel: self.panel,
             notice: self.notice.clone(),
-            usage_refreshing: self.usage.as_ref().is_some_and(UsageMonitor::is_refreshing),
+            usage_refreshing: self
+                .usage
+                .as_deref()
+                .is_some_and(UsageMonitor::is_refreshing),
             track,
             library: self
                 .media
-                .as_ref()
+                .as_deref()
                 .map_or_else(media::LibrarySnapshot::default, media::Watch::library),
             library_open: self.library_open,
             library_search: self.library_search.clone(),
@@ -893,7 +896,7 @@ impl MenuBar {
         let track = self.current_track();
         let library = self
             .media
-            .as_ref()
+            .as_deref()
             .map_or_else(media::LibrarySnapshot::default, media::Watch::library);
         let timeline_only = look.library == library
             && look
@@ -922,7 +925,7 @@ impl MenuBar {
     /// The player's track, or the bar's last one while the player is between
     /// tracks for at most `TRACK_GAP`.
     fn current_track(&mut self) -> Option<Track> {
-        let track = self.media.as_ref().and_then(media::Watch::snapshot);
+        let track = self.media.as_deref().and_then(media::Watch::snapshot);
         let last = self.look.as_ref().and_then(|look| look.track.clone());
         if track.is_none()
             && self.media.is_some()

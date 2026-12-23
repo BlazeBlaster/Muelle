@@ -83,7 +83,7 @@ pub(crate) fn add_rounded_box(
     clippy::too_many_arguments,
     reason = "Same rectangle/color inputs as add_rounded_box; retain geometry for small UI updates"
 )]
-pub(super) fn retained_rounded_box(
+pub(crate) fn retained_rounded_box(
     compositor: &Compositor,
     layers: &VisualCollection,
     x: f32,

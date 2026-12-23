@@ -389,6 +389,13 @@ pub fn run() -> Result<()> {
             companion: super::companion::State::default(),
             weather: super::weather::State::default(),
             clock: super::clock::State::default(),
+            dock_media: super::dock_media::State::default(),
+            dock_usage: super::dock_usage::State::default(),
+            dock_shelf: super::dock_shelf::State::default(),
+            dock_moments: super::dock_moments::State::default(),
+            popup_screen: None,
+            dock_monitor: super::dock_monitor::State::default(),
+            dock_status: super::dock_status::State::default(),
             // Initial registration notifications establish the baseline after
             // the queue starts, without playing a startup charging/saver act.
             power_seen: None,

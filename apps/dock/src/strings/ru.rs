@@ -69,6 +69,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "&Диспетчер задач",
     windows_settings: "&Параметры Windows",
     usage_title: "Использование ИИ",
+    usage_session: "Сессия",
+    usage_weekly: "Неделя",
     usage_refresh: "Обновить",
     claude_permission: "Claude просит разрешение",
     claude_question: "У Claude есть вопрос",

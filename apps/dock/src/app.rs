@@ -21,6 +21,12 @@ mod clock;
 mod companion;
 pub(crate) use companion::companion_poke;
 mod display_apps;
+mod dock_media;
+mod dock_moments;
+mod dock_monitor;
+mod dock_shelf;
+mod dock_status;
+mod dock_usage;
 mod drag;
 mod events;
 mod feedback;
@@ -30,6 +36,7 @@ mod icon_tiles;
 mod input;
 mod lifecycle;
 mod menus;
+mod mirror_cards;
 mod mirrors;
 mod preferences;
 mod previews;
@@ -103,21 +110,22 @@ use crate::{
 use menus::run_outside;
 
 pub use events::{
-    drag_enter, drag_leave, drag_over, drop_files, folder_stack_menu, folder_stack_moved,
-    folder_stack_press, folder_stack_press_lost, folder_stack_release, folder_stack_scroll,
-    folder_stack_tick, group_view_menu, group_view_moved, group_view_press, group_view_press_lost,
-    group_view_release, group_view_tick, menu_bar_accessories_changed, menu_bar_accessories_reset,
-    menu_bar_audio_changed, menu_bar_bluetooth_changed, menu_bar_check_pointer,
-    menu_bar_claude_changed, menu_bar_clicked, menu_bar_dismiss_island, menu_bar_finish_hide,
-    menu_bar_finish_panel_close, menu_bar_finish_window_shrink, menu_bar_input_tick,
-    menu_bar_island_hover_tick, menu_bar_media_changed, menu_bar_mirror_event,
+    dock_media_popup_event, dock_notice_event, dock_shelf_popup_event, dock_status_volume_event,
+    dock_usage_popup_event, drag_enter, drag_leave, drag_over, drop_files, folder_stack_menu,
+    folder_stack_moved, folder_stack_press, folder_stack_press_lost, folder_stack_release,
+    folder_stack_scroll, folder_stack_tick, group_view_menu, group_view_moved, group_view_press,
+    group_view_press_lost, group_view_release, group_view_tick, menu_bar_accessories_changed,
+    menu_bar_accessories_reset, menu_bar_audio_changed, menu_bar_bluetooth_changed,
+    menu_bar_check_pointer, menu_bar_claude_changed, menu_bar_clicked, menu_bar_dismiss_island,
+    menu_bar_finish_hide, menu_bar_finish_panel_close, menu_bar_finish_window_shrink,
+    menu_bar_input_tick, menu_bar_island_hover_tick, menu_bar_media_changed, menu_bar_mirror_event,
     menu_bar_monitor_tick, menu_bar_music_char, menu_bar_music_focus_lost, menu_bar_music_key,
     menu_bar_music_levels_changed, menu_bar_pointer_moved, menu_bar_progress_tick,
     menu_bar_registry_changed, menu_bar_scrolled, menu_bar_seconds_tick, menu_bar_shelf_changed,
-    menu_bar_shelf_drag, menu_bar_slider_press, menu_bar_slider_release, menu_bar_tick,
-    menu_bar_tray_changed, menu_bar_tray_context, menu_bar_volume_flush, multi_window_view_dismiss,
+    menu_bar_slider_press, menu_bar_slider_release, menu_bar_tick, menu_bar_tray_changed,
+    menu_bar_tray_context, menu_bar_volume_flush, multi_window_view_dismiss,
     multi_window_view_middle_click, multi_window_view_press, multi_window_view_release,
-    multi_window_view_scroll, multi_window_view_tick,
+    multi_window_view_scroll, multi_window_view_tick, shelf_drag,
 };
 pub(crate) use input::primary_button_down;
 pub use lifecycle::{request_quit, run};
@@ -175,6 +183,17 @@ const APP_BADGES_CHANGED: u32 = WM_APP + 14;
 const MENU_BAR_START: u32 = WM_APP + 15;
 /// A tap of the Windows key, taken from Start (see `App::watch_win_key`).
 const START_FROM_KEY: u32 = WM_APP + 16;
+/// Posted by the shared `media::Watch` when playback, track, timeline, or
+/// local library changes (serves both Menu Bar and Dock Media Card).
+const MEDIA_CHANGED: u32 = WM_APP + 17;
+/// Posted by the shared `usage::Monitor`: another reading, or other AIs running.
+const USAGE_CHANGED: u32 = WM_APP + 19;
+/// Posted by the Dock Status Card's event-driven OS watchers.
+const STATUS_ACCESSORIES_CHANGED: u32 = WM_APP + 64;
+const STATUS_AUDIO_CHANGED: u32 = WM_APP + 60;
+const STATUS_NETWORK_CHANGED: u32 = WM_APP + 61;
+const STATUS_REGISTRY_CHANGED: u32 = WM_APP + 62;
+const STATUS_BLUETOOTH_CHANGED: u32 = WM_APP + 63;
 /// Shows the dock's window anyway if that word never comes.
 const DOCK_MOVED_LIMIT: std::time::Duration = std::time::Duration::from_millis(400);
 const TASKBAR_PREFS_CHANGED: u32 = WM_APP + 10;
@@ -306,6 +325,22 @@ const BREAK_CHECK_MS: u32 = 60_000;
 /// minimize, and the window going down must keep its waiting thumbnail.
 const STAND_IN_TIMER: usize = 25;
 const STAND_IN_DELAY_MS: u32 = 100;
+/// Inter-track grace deadline for the Dock Media Card.
+const MEDIA_GAP_TIMER: usize = 26;
+/// 1-second progress fill tick while the Dock Media Card is visible & playing.
+const MEDIA_PROGRESS_TIMER: usize = 27;
+/// Looks for running AIs and ages the usage card's times, once a minute.
+const USAGE_TIMER: usize = 29;
+/// Samples CPU, RAM, and network throughput while the Dock monitor card is visible.
+const DOCK_MONITOR_TIMER: usize = 30;
+/// The connection has been gone long enough to be told, with no menu bar.
+const DOCK_NETWORK_TIMER: usize = 31;
+/// Follows Claude Code's notice over the Dock while it shows.
+const DOCK_NOTICE_TIMER: usize = 32;
+/// Closes the shelf a file drag opened once the drag is gone.
+const DOCK_SHELF_TIMER: usize = 33;
+/// Another try after the accessories' reader failed.
+const DOCK_ACCESSORIES_TIMER: usize = 34;
 const DRAG_POLL_MS: u32 = 16;
 
 /// Screen-edge strip that reveals a hidden dock, in physical pixels.
@@ -515,6 +550,7 @@ pub(crate) enum Outside {
         gfx: Gfx,
         anchor: POINT,
         look: crate::appearance::Look,
+        placement: menu::Placement,
     },
     /// Hide the part of the island right-clicked, or open its Settings page.
     IslandMenu {
@@ -523,12 +559,13 @@ pub(crate) enum Outside {
         look: crate::appearance::Look,
         section: crate::menubar::IslandSection,
     },
-    /// The speaker's or the battery's menu on the menu bar.
+    /// The speaker's or the battery's menu on the menu bar or Dock status card.
     StatusMenu {
         gfx: Gfx,
         anchor: POINT,
         look: crate::appearance::Look,
         kind: crate::menubar::StatusMenu,
+        placement: menu::Placement,
     },
     QuitDock,
     OpenSettings {
@@ -599,6 +636,11 @@ impl PreviewOrder {
 enum MenuTarget {
     Weather,
     Clock,
+    Media,
+    Usage,
+    Monitor,
+    Shelf,
+    Status,
     Entry {
         id: String,
         role: Role,
@@ -703,8 +745,8 @@ struct StageKey {
     indicators: bool,
     /// The cards at the Dock's end, in order (`Config::dock_widgets`).
     widgets: Vec<muelle_config::DockWidget>,
-    /// The weather card without its place and conditions (#198).
-    weather_compact: bool,
+    /// How long the cards are drawn, before looking at the room there is.
+    card_sizes: crate::weather::Sizes,
     /// Every icon on a tile, with the colors chosen by hand (#195).
     tiles: Option<IconTiles>,
     explorer_icon: ExplorerIcon,
@@ -726,8 +768,10 @@ struct Stage {
     scene: Scene,
     reorder: Option<ReorderMotion>,
     layout: Layout,
-    weather_place: Option<crate::weather::Placement>,
-    clock_place: Option<crate::weather::Placement>,
+    /// Where its cards sit this frame.
+    places: clock::CardPlaces,
+    /// `StageKey::card_sizes`, tightened to the room there is.
+    sizes: crate::weather::Sizes,
     magnifier: Magnifier,
     icon: f32,
     gap: f32,
@@ -997,6 +1041,15 @@ pub(crate) struct App {
     companion: companion::State,
     weather: weather::State,
     clock: clock::State,
+    dock_media: dock_media::State,
+    dock_usage: dock_usage::State,
+    dock_shelf: dock_shelf::State,
+    dock_moments: dock_moments::State,
+    /// The display whose Dock the cards' open popup or menu belongs to; none
+    /// is the main Dock.
+    popup_screen: Option<RECT>,
+    dock_monitor: dock_monitor::State,
+    dock_status: dock_status::State,
     /// Charging and energy saver at the last power change.
     power_seen: Option<(Option<bool>, bool)>,
     /// When the charger act last played.
@@ -1033,7 +1086,7 @@ mod stage_key_tests {
             max_scale: 1.0,
             indicators: true,
             widgets: Vec::new(),
-            weather_compact: false,
+            card_sizes: crate::weather::Sizes::default(),
             tiles: None,
             explorer_icon,
             start_icon,

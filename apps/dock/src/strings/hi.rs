@@ -22,6 +22,8 @@ pub(super) const TEXT: Strings = Strings {
     task_manager: "टास्क मैनेजर",
     windows_settings: "Windows सेटिंग्स",
     usage_title: "AI उपयोग",
+    usage_session: "सत्र",
+    usage_weekly: "साप्ताहिक",
     usage_refresh: "रीफ़्रेश करें",
     claude_permission: "Claude अनुमति माँगता है",
     claude_question: "Claude का एक सवाल है",

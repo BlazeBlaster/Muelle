@@ -75,7 +75,12 @@ pub(super) fn run_outside(outside: Outside) {
             page,
             point: (point.x, point.y),
         }),
-        Outside::InputMenu { gfx, anchor, look } => {
+        Outside::InputMenu {
+            gfx,
+            anchor,
+            look,
+            placement,
+        } => {
             use muelle_shell::keyboard;
             let context = keyboard::Context::current();
             let layouts = keyboard::layouts(strings::text().keyboard);
@@ -139,7 +144,7 @@ pub(super) fn run_outside(outside: Outside) {
                 app.suspend_companion();
                 Ok(())
             });
-            let chosen = menu::show_below(&gfx, owner, &items, anchor, look);
+            let chosen = menu::show(&gfx, owner, &items, anchor, look, placement);
             with_app("cerrar selector de teclado", App::after_menu);
             if chosen == Some(SETTINGS) {
                 submit(ShellAction::Open {
@@ -162,8 +167,9 @@ pub(super) fn run_outside(outside: Outside) {
             anchor,
             look,
             kind,
+            placement,
         } => {
-            super::status_menus::show(&gfx, anchor, look, kind);
+            super::status_menus::show(&gfx, anchor, look, kind, placement);
             menu_bar_refresh();
         }
         Outside::IslandMenu {
@@ -785,6 +791,21 @@ impl App {
         }
         if matches!(&target, MenuTarget::Clock) {
             return self.clock_command(command);
+        }
+        if matches!(&target, MenuTarget::Media) {
+            return self.dock_media_command(command, point);
+        }
+        if matches!(&target, MenuTarget::Status) {
+            return self.dock_status_command(command, point);
+        }
+        if matches!(&target, MenuTarget::Monitor) {
+            return self.dock_monitor_command(command, point);
+        }
+        if matches!(&target, MenuTarget::Shelf) {
+            return self.dock_shelf_command(command, point);
+        }
+        if matches!(&target, MenuTarget::Usage) {
+            return self.dock_usage_command(command, point);
         }
         if let MenuTarget::IconColor { id } = target {
             return self.icon_color_command(id, command);
