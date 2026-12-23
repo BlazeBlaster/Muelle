@@ -193,7 +193,7 @@ fn native_usage_cards_and_panel_draw_every_layout() -> Result<()> {
             }
         }
     }
-    assert_eq!(cards.len(), 20);
+    assert_eq!(cards.len(), 30);
 
     let (usage, active) = running(Provider::COUNT);
     let context = Context {
