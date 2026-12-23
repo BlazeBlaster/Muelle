@@ -7,6 +7,8 @@
   Muelle replaces the Windows taskbar with a customizable dock and an optional
   macOS-style menu bar.
 
+  Linux support is under development. Read [our letter to Linux users](https://github.com/crafter-station/Muelle/blob/linux-port/LINUX.md).
+
   **English** · [Español](README.es.md) · [Français](README.fr.md) · [فارسی](README.fa.md) · [Deutsch](README.de.md)
 
 </div>
