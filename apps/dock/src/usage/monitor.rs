@@ -34,6 +34,10 @@ use super::{
 };
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Antigravity is queried through the official `agy usage --json` CLI at a
+/// lower cadence so background refreshes stay conservative while manual
+/// refreshes still run immediately.
+pub(super) const ANTIGRAVITY_REFRESH_INTERVAL: Duration = Duration::from_secs(15 * 60);
 /// How long a scan of the running clients stands. The menu bar refreshes on
 /// most window events (several times per minimize), and a scan walks every
 /// process: 8-23 ms each, which held the Dock's genie (issue #120).
@@ -87,11 +91,43 @@ pub(super) fn save_cache(path: &Path, snapshot: &Snapshot) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct RefreshPlan {
+    pub(super) run_worker: bool,
+    pub(super) query_antigravity: bool,
+}
+
+pub(super) fn plan_refresh(
+    active: ActiveClients,
+    last_active: ActiveClients,
+    last_started_elapsed: Option<Duration>,
+    last_antigravity_elapsed: Option<Duration>,
+    force: bool,
+) -> RefreshPlan {
+    let antigravity_changed = active.antigravity != last_active.antigravity
+        || (active.antigravity && !last_active.providers.has(Provider::Gemini));
+    let antigravity_due = active.antigravity
+        && (force
+            || antigravity_changed
+            || last_antigravity_elapsed
+                .is_none_or(|elapsed| elapsed >= ANTIGRAVITY_REFRESH_INTERVAL));
+    let other_providers = active.providers.count() > usize::from(active.antigravity);
+    let other_due = other_providers
+        && (force
+            || active != last_active
+            || last_started_elapsed.is_none_or(|elapsed| elapsed >= REFRESH_INTERVAL));
+    RefreshPlan {
+        run_worker: force || antigravity_due || other_due,
+        query_antigravity: antigravity_due,
+    }
+}
+
 pub struct Monitor {
     pub(super) current: Arc<Mutex<Snapshot>>,
     pub(super) running: Arc<AtomicBool>,
     pub(super) alive: Arc<AtomicBool>,
     pub(super) last_started: Cell<Option<Instant>>,
+    pub(super) last_antigravity_started: Cell<Option<Instant>>,
     pub(super) last_active: Cell<ActiveClients>,
     /// The last scan of the running clients, and when it was made.
     pub(super) clients: Arc<Mutex<(ActiveClients, Option<Instant>)>>,
@@ -109,6 +145,7 @@ impl Monitor {
             running: Arc::new(AtomicBool::new(false)),
             alive: Arc::new(AtomicBool::new(true)),
             last_started: Cell::new(None),
+            last_antigravity_started: Cell::new(None),
             last_active: Cell::new(ActiveClients::default()),
             clients: Arc::new(Mutex::new((ActiveClients::default(), None))),
             scanning: Arc::new(AtomicBool::new(false)),
@@ -219,17 +256,25 @@ impl Monitor {
             self.mark_inactive();
             return;
         }
-        if !force
-            && active == self.last_active.get()
-            && self
-                .last_started
+        let plan = plan_refresh(
+            active,
+            self.last_active.get(),
+            self.last_started.get().map(|then| then.elapsed()),
+            self.last_antigravity_started
                 .get()
-                .is_some_and(|then| then.elapsed() < REFRESH_INTERVAL)
-        {
+                .map(|then| then.elapsed()),
+            force,
+        );
+        if !plan.run_worker {
             self.running.store(false, Ordering::Release);
             return;
         }
-        self.last_started.set(Some(Instant::now()));
+        let skip_antigravity = active.antigravity && !plan.query_antigravity;
+        let now = Instant::now();
+        self.last_started.set(Some(now));
+        if plan.query_antigravity {
+            self.last_antigravity_started.set(Some(now));
+        }
         self.record_active(active);
         let current = Arc::clone(&self.current);
         let running = Arc::clone(&self.running);
@@ -237,12 +282,20 @@ impl Monitor {
         let hwnd = self.hwnd;
         let message = self.changed_message;
         thread::spawn(move || {
-            let fetched = fetch_in_child();
+            let fetched = fetch_in_child(skip_antigravity);
             {
                 let mut stored = current
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                for (previous, fetched) in stored.providers.iter_mut().zip(fetched.providers) {
+                for (index, (previous, fetched)) in stored
+                    .providers
+                    .iter_mut()
+                    .zip(fetched.providers)
+                    .enumerate()
+                {
+                    if skip_antigravity && index == Provider::Gemini as usize {
+                        continue;
+                    }
                     merge(previous, fetched);
                 }
                 if let Some(path) = cache_path() {
@@ -260,19 +313,23 @@ impl Monitor {
     }
 }
 
-pub fn worker_main() -> anyhow::Result<()> {
-    serde_json::to_writer(std::io::stdout().lock(), &fetch_all())?;
+pub fn worker_main(skip_antigravity: bool) -> anyhow::Result<()> {
+    serde_json::to_writer(std::io::stdout().lock(), &fetch_all(skip_antigravity))?;
     // This one-shot process exits before the Dock's normal log drain runs.
     muelle_shell::log::flush();
     Ok(())
 }
 
-pub(super) fn fetch_in_child() -> Snapshot {
+pub(super) fn fetch_in_child(skip_antigravity: bool) -> Snapshot {
     let Ok(executable) = env::current_exe() else {
         return unavailable_snapshot();
     };
-    let Ok(mut child) = Command::new(executable)
-        .arg("--usage-worker")
+    let mut command = Command::new(executable);
+    command.arg("--usage-worker");
+    if skip_antigravity {
+        command.arg("--skip-antigravity");
+    }
+    let Ok(mut child) = command
         .creation_flags(0x0800_0000)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -328,7 +385,7 @@ pub(super) fn merge(previous: &mut ProviderUsage, fetched: ProviderUsage) {
     }
 }
 
-pub(super) fn fetch_all() -> Snapshot {
+pub(super) fn fetch_all(skip_antigravity: bool) -> Snapshot {
     let Ok(client) = Client::builder().timeout(Duration::from_secs(6)).build() else {
         return unavailable_snapshot();
     };
@@ -343,6 +400,9 @@ pub(super) fn fetch_all() -> Snapshot {
                 Provider::Claude => fetch_claude(&client, active.claude_desktop),
                 Provider::Codex => fetch_codex(&client),
                 Provider::OpenCode => fetch_opencode(&client),
+                Provider::Gemini if active.antigravity && skip_antigravity => {
+                    ProviderUsage::default()
+                }
                 Provider::Gemini => fetch_gemini(&client, active.antigravity),
                 Provider::Zai => fetch_zai(&client),
             }
