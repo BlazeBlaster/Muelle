@@ -86,22 +86,23 @@ impl Model {
     pub fn new(usage: &Snapshot, active: ActiveProviders, now: DateTime<Utc>) -> Option<Self> {
         let shown: Vec<Provider> = Provider::ALL
             .into_iter()
-            .filter(|&provider| active.has(provider) && usage.get(provider).main_window().is_some())
+            .filter(|&provider| {
+                active.has(provider) && usage.get(provider).windows_at(now).next().is_some()
+            })
             .collect();
         let lines = if shown.len() == 1 { MAX_LINES } else { 1 };
         // The grid has no room for times; without them it is not redrawn
         // every minute either.
-        let now = (shown.len() <= 2).then_some(now);
+        let display_time = (shown.len() <= 2).then_some(now);
         let entries: Vec<Entry> = shown
             .into_iter()
             .map(|provider| Entry {
                 provider,
                 lines: usage
                     .get(provider)
-                    .windows
-                    .iter()
+                    .windows_at(now)
                     .take(lines)
-                    .map(|window| Line::new(window, now))
+                    .map(|window| Line::new(window, display_time))
                     .collect(),
             })
             .collect();

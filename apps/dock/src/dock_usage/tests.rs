@@ -77,6 +77,23 @@ fn an_ai_without_a_reading_or_not_running_has_no_place() {
 }
 
 #[test]
+fn a_held_antigravity_snapshot_drops_each_limit_at_reset() {
+    let (mut usage, mut active) = running(1);
+    let gemini = Provider::Gemini as usize;
+    usage.providers.swap(0, gemini);
+    active.0.swap(0, gemini);
+    let now = Utc::now();
+    let quota = &mut usage.providers[gemini];
+    quota.antigravity = true;
+    quota.windows[0].resets_at = Some(now + Duration::minutes(2));
+    quota.windows[1].resets_at = Some(now + Duration::minutes(1));
+    let at = |minutes| Model::new(&usage, active, now + Duration::minutes(minutes));
+    assert!(at(0).is_some_and(|model| model.0[0].lines.len() == 2));
+    assert!(at(1).is_some_and(|model| model.0[0].lines.len() == 1));
+    assert!(at(2).is_none());
+}
+
+#[test]
 fn a_grid_is_not_redrawn_every_minute_but_the_times_are() {
     let now = Utc::now();
     let later = now + Duration::minutes(1);

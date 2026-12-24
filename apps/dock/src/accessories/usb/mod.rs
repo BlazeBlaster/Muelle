@@ -24,7 +24,7 @@ use windows::{
     Devices::HumanInterfaceDevice::HidDevice,
     Win32::{
         Foundation::{HANDLE, WAIT_OBJECT_0},
-        System::{JobObjects::AssignProcessToJobObject, Threading::WaitForSingleObject},
+        System::Threading::WaitForSingleObject,
     },
 };
 
@@ -115,12 +115,7 @@ fn probe(paths: &[String]) -> Result<Vec<Reading>> {
         .stderr(Stdio::null())
         .spawn()?;
     // The non-inherited job also cleans up if the watcher process crashes.
-    unsafe {
-        if let Err(error) = AssignProcessToJobObject(job.0, HANDLE(child.as_raw_handle())) {
-            let _ = child.kill();
-            return Err(error.into());
-        }
-    }
+    job.assign(&mut child)?;
     query_child(&mut child, paths, 4000)
 }
 
@@ -777,9 +772,7 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()?;
         let handle = HANDLE(child.as_raw_handle());
-        unsafe {
-            AssignProcessToJobObject(job.0, handle)?;
-        }
+        job.assign(&mut child)?;
         let start = Instant::now();
         assert!(query_child(&mut child, &["fixture".into()], 100).is_err());
         drop(job);
