@@ -586,6 +586,15 @@ impl App {
                     }
                     return Ok(None);
                 }
+                CardHit::Previous => {
+                    if let Some(watch) = &self.dock_media.watch
+                        && let Some(track) = &self.dock_media.last_track
+                        && track.previous
+                    {
+                        watch.send(track, MediaControl::Previous);
+                    }
+                    return Ok(None);
+                }
                 CardHit::Next => {
                     if let Some(watch) = &self.dock_media.watch
                         && let Some(track) = &self.dock_media.last_track

@@ -6,6 +6,21 @@ copies the section of the version being published into the GitHub release.
 Cada versión lista sus cambios en inglés y en español. El flujo de publicación
 copia la sección de la versión que se publica a la release de GitHub.
 
+## [Unreleased]
+
+### English
+
+- The Dock's media card has a button to go back to the previous track, beside
+  play and next. When the Dock runs out of room and shortens the card, only
+  play and next stay; the player still has all three.
+
+### Español
+
+- La tarjeta multimedia del Dock tiene un botón para volver a la pista
+  anterior, junto a reproducir y siguiente. Si al Dock le falta espacio y
+  acorta la tarjeta, quedan solo reproducir y siguiente; el reproductor sigue
+  teniendo los tres.
+
 ## [0.1.50]
 
 ### English

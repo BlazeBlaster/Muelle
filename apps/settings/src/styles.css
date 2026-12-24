@@ -2508,7 +2508,7 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   height: 34px;
-  width: 128px;
+  width: 140px;
   padding: 4px 6px;
   border-radius: 9px;
   background: rgba(0, 0, 0, .34);
@@ -2596,6 +2596,10 @@ input:focus-visible {
   width: 8px;
   height: 8px;
   position: relative;
+}
+
+.mini-media-next[data-previous] {
+  transform: scaleX(-1);
 }
 
 .mini-media-next::before {

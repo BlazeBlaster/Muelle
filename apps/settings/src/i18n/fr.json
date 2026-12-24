@@ -247,7 +247,7 @@
   "dockClock": "Horloge",
   "dockClockHint": "L’heure et la date. Cliquez pour voir le calendrier.",
   "dockMusic": "Multimédia",
-  "dockMusicHint": "Ce qui est en lecture, avec lecture et suivant. Cliquez pour ouvrir le lecteur.",
+  "dockMusicHint": "Ce qui est en lecture, avec précédent, lecture et suivant. Cliquez pour ouvrir le lecteur.",
   "dockShelf": "Étagère de fichiers",
   "dockShelfHint": "Déposez des fichiers ici pour en garder une copie, puis cliquez et faites-les glisser vers n’importe quelle app. Jusqu’à 512 Mo par fichier et 2 Go au total ; elle se vide quand Muelle se ferme.",
   "dockQuote": "Phrase",

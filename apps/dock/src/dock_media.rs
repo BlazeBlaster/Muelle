@@ -1,6 +1,6 @@
 //! Now Playing card for the Dock (issue #314): a compact media pill alongside
 //! Clock and Weather, with rounded album artwork, track title/artist, a live
-//! GPU-updated progress bar, and direct Play/Pause + Next controls. Clicking
+//! GPU-updated progress bar, and direct Previous, Play/Pause and Next controls. Clicking
 //! the artwork or track body opens the full music player popup anchored to the
 //! Dock.
 
@@ -28,6 +28,7 @@ use crate::{
 /// Which interactive zone of the Dock Media Card a click landed on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardHit {
+    Previous,
     PlayPause,
     Next,
     Body,
@@ -62,6 +63,8 @@ impl ProgressSlot {
 /// Layout geometry of the horizontal card's quick controls, shared verbatim by
 /// both painting and click hit-testing.
 struct ControlsLayout {
+    /// Left out of the short card, where only the cover and two buttons fit.
+    previous: Option<(f32, f32, f32)>,
     play: (f32, f32, f32),
     next: (f32, f32, f32),
     text_left: f32,
@@ -71,6 +74,9 @@ struct ControlsLayout {
     art_side: f32,
     u: f32,
 }
+
+/// The least room, in units, that a title is worth drawing in.
+const ROOMY_TEXT: f32 = 24.0;
 
 fn horizontal_layout(width: f32, height: f32) -> ControlsLayout {
     let u = (height / 48.0).max(0.5);
@@ -89,10 +95,15 @@ fn horizontal_layout(width: f32, height: f32) -> ControlsLayout {
     let play_y = ((height - play_size) / 2.0).round();
 
     let text_left = art_x + art_side + (8.0 * u).round();
-    let text_right = play_x - (8.0 * u).round();
+    let text_gap = (8.0 * u).round();
+    let previous_x = (play_x - button_gap - next_size).round();
+    let previous = (previous_x - text_gap - text_left >= ROOMY_TEXT * u)
+        .then_some((previous_x, next_y, next_size));
+    let text_right = previous.map_or(play_x, |(x, ..)| x) - text_gap;
     let text_width = (text_right - text_left).max(1.0);
 
     ControlsLayout {
+        previous,
         play: (play_x, play_y, play_size),
         next: (next_x, next_y, next_size),
         text_left,
@@ -119,6 +130,8 @@ pub fn hit_test(x: f32, y: f32, width: f32, height: f32, compact: bool) -> CardH
     };
     if inside(layout.play) {
         CardHit::PlayPause
+    } else if layout.previous.is_some_and(inside) {
+        CardHit::Previous
     } else if inside(layout.next) {
         CardHit::Next
     } else {
@@ -274,7 +287,7 @@ fn paint_horizontal(
     )?;
 
     // Short for lack of room: the cover and the buttons only.
-    let roomy = layout.text_width >= 24.0 * u;
+    let roomy = layout.text_width >= ROOMY_TEXT * u;
     // Track title, muted artist subtitle, and thin progress bar in the middle.
     let has_artist = !track.artist.trim().is_empty();
     let has_timeline = track.timeline.is_some();
@@ -337,7 +350,7 @@ fn paint_horizontal(
         None
     };
 
-    // Quick Play/Pause pill button + Next button on the right.
+    // Previous, the Play/Pause pill and Next on the right.
     let (play_x, play_y, play_size) = layout.play;
     add_rounded_box(
         c,
@@ -367,18 +380,26 @@ fn paint_horizontal(
     )?
     .SetOpacity(if track.toggle { 0.96 } else { 0.32 })?;
 
-    let (next_x, next_y, next_size) = layout.next;
-    let next_icon = gfx.transport_brush(TransportGlyph::Next, u * 0.80, ink)?;
-    add_visual(
-        c,
-        layers,
-        &next_icon.brush.cast()?,
-        next_x + (next_size - next_icon.width) / 2.0,
-        next_y + (next_size - next_icon.height) / 2.0,
-        next_icon.width,
-        next_icon.height,
-    )?
-    .SetOpacity(if track.next { 0.88 } else { 0.30 })?;
+    let skips = [
+        (layout.previous, TransportGlyph::Previous, track.previous),
+        (Some(layout.next), TransportGlyph::Next, track.next),
+    ];
+    for (place, glyph, enabled) in skips {
+        let Some((x, y, size)) = place else {
+            continue;
+        };
+        let icon = gfx.transport_brush(glyph, u * 0.80, ink)?;
+        add_visual(
+            c,
+            layers,
+            &icon.brush.cast()?,
+            x + (size - icon.width) / 2.0,
+            y + (size - icon.height) / 2.0,
+            icon.width,
+            icon.height,
+        )?
+        .SetOpacity(if enabled { 0.88 } else { 0.30 })?;
+    }
 
     Ok(progress_slot)
 }
@@ -473,8 +494,8 @@ mod tests {
     use super::{CardHit, hit_test, horizontal_layout};
 
     #[test]
-    fn horizontal_hit_test_distinguishes_play_next_and_body() {
-        let width = 221.0;
+    fn horizontal_hit_test_distinguishes_the_buttons_and_body() {
+        let width = 250.0;
         let height = 48.0;
         let layout = horizontal_layout(width, height);
 
@@ -490,12 +511,27 @@ mod tests {
             CardHit::Next
         );
 
+        let (bx, by, bs) = layout.previous.unwrap_or_default();
+        assert!(bs > 0.0, "the full card has room for it");
+        assert_eq!(
+            hit_test(bx + bs / 2.0, by + bs / 2.0, width, height, false),
+            CardHit::Previous
+        );
+
         // Artwork and title area open the full music popup.
         assert_eq!(hit_test(20.0, 24.0, width, height, false), CardHit::Body);
         assert_eq!(
             hit_test(layout.text_left + 12.0, 14.0, width, height, false),
             CardHit::Body
         );
+    }
+
+    #[test]
+    fn the_short_card_keeps_play_and_next_only() {
+        let (width, height) = (115.0, 48.0);
+        let layout = horizontal_layout(width, height);
+        assert!(layout.previous.is_none());
+        assert!(layout.play.0 >= layout.art_x + layout.art_side);
     }
 
     #[test]
