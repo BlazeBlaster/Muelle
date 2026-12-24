@@ -263,7 +263,12 @@ fn home_of(host: &Host, id: isize, rect: RECT) -> Option<(i32, i32)> {
     let primary = crate::system::primary_monitor()?;
     if let Some(home) = recorded {
         let size = (rect.right - rect.left, rect.bottom - rect.top);
-        return Some(resized_home(home, size, primary.screen));
+        return Some(resized_home(
+            home,
+            size,
+            primary.screen,
+            crate::taskbar::is_left_aligned,
+        ));
     }
     Some(if centre_is_in(rect, primary.screen) {
         (rect.left, rect.top)
@@ -280,14 +285,23 @@ fn centre_is_in(rect: RECT, area: RECT) -> bool {
 
 /// The top left corner of a host recorded at `home` that is now `size`: the
 /// same foot, and still centred if it was. Search's host is sized only when
-/// first shown, and keeping the old corner put it far from the middle.
-fn resized_home(home: RECT, size: (i32, i32), primary: RECT) -> (i32, i32) {
+/// first shown, and keeping the old corner put it far from the middle. Until
+/// then it spans the display, which says nothing of its alignment: Start's,
+/// `left_aligned`, decides.
+fn resized_home(
+    home: RECT,
+    size: (i32, i32),
+    primary: RECT,
+    left_aligned: impl Fn() -> bool,
+) -> (i32, i32) {
     let (width, height) = (home.right - home.left, home.bottom - home.top);
     if (width, height) == size {
         return (home.left, home.top);
     }
     let centred = |width: i32| primary.left + (primary.right - primary.left - width) / 2;
-    let x = if (home.left - centred(width)).abs() <= 1 {
+    let looks_centred = (home.left - centred(width)).abs() <= 1;
+    let spans = width >= primary.right - primary.left;
+    let x = if looks_centred && !(spans && left_aligned()) {
         centred(size.0)
     } else {
         home.left
@@ -1116,15 +1130,20 @@ mod tests {
             right: 2209,
             bottom: 2076,
         };
-        assert_eq!(resized_home(narrow, (578, 1558), primary), (1631, 518));
-        assert_eq!(resized_home(narrow, (1502, 1558), primary), (1169, 518));
+        let resized = |home, size, left| resized_home(home, size, primary, || left);
+        assert_eq!(resized(narrow, (578, 1558), false), (1631, 518));
+        assert_eq!(resized(narrow, (1502, 1558), false), (1169, 518));
         // Aligned to the left, the left edge stays.
         let left = RECT {
             left: 57,
             right: 1057,
             ..narrow
         };
-        assert_eq!(resized_home(left, (1502, 1000), primary), (57, 1076));
+        assert_eq!(resized(left, (1502, 1000), true), (57, 1076));
+        // Not sized yet when recorded: it spans the display, so Start's own
+        // alignment tells where it belongs.
+        assert_eq!(resized(primary, (1502, 1558), false), (1169, 602));
+        assert_eq!(resized(primary, (1502, 1558), true), (0, 602));
     }
 
     #[test]

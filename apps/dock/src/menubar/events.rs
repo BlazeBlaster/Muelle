@@ -543,16 +543,25 @@ impl MenuBar {
         self.button_at(Action::Notifications, x, y).is_some()
     }
 
-    /// Updates active Windows toast notifications and redraws only when the
-    /// bell's unread dot visibility changes.
-    pub fn set_notifications(&mut self, gfx: &Gfx, summary: ToastSummary) -> Result<()> {
+    /// Updates active Windows toast notifications and whether Windows holds
+    /// them back, and redraws only when the bell looks different.
+    pub fn set_notifications(
+        &mut self,
+        gfx: &Gfx,
+        summary: ToastSummary,
+        silenced: bool,
+    ) -> Result<()> {
         self.notifications = summary;
+        self.notifications_silenced = silenced;
         if summary.count == 0 {
             self.notifications_seen = 0;
         }
         let unread = has_unread_toasts(self.notifications, self.notifications_seen);
-        let shown = self.look.as_ref().map(|look| look.unread_notifications);
-        if self.widgets.notifications && shown != Some(unread) {
+        let shown = self
+            .look
+            .as_ref()
+            .map(|look| (look.unread_notifications, look.notifications_silenced));
+        if self.widgets.notifications && shown != Some((unread, silenced)) {
             self.refresh(gfx)?;
         }
         Ok(())
@@ -768,6 +777,7 @@ impl MenuBar {
             held: self.held,
             picture: self.picture.as_ref().map(|(file, _)| file.clone()),
             unread_notifications: has_unread_toasts(self.notifications, self.notifications_seen),
+            notifications_silenced: self.notifications_silenced,
             shelf: if self.widgets.shelf {
                 crate::shelf::snapshot()
             } else {

@@ -488,7 +488,11 @@ impl App {
                         .app_badges
                         .as_ref()
                         .map_or_else(Default::default, muelle_shell::app_badges::Watch::toasts);
-                    bar.set_notifications(&self.gfx, toasts)
+                    let silenced = self
+                        .quiet
+                        .as_ref()
+                        .is_some_and(muelle_shell::quiet::Watch::is_silenced);
+                    bar.set_notifications(&self.gfx, toasts, silenced)
                 });
             if let Err(error) = applied {
                 eprintln!("muelle: barra superior: {error:#}");

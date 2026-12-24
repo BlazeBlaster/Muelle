@@ -20,8 +20,8 @@ use crate::{mascot, menubar::MenuBar, moments};
 use super::{
     APP_BADGES_CHANGED, ATTENTION_HOPS, App, BIN_QUERY, BIN_STATE, BREAK_CHECK_MS, BREAK_TIMER,
     Bounce, CHARGING_AGAIN, Entry, HIDE_DELAY_MS, HIDE_TIMER, MAIN_WINDOW, MASCOT_POLL_MS,
-    MASCOT_TIMER, RUNNING_LAUNCH_HOPS, Role, WELCOME_DELAY_MS, WELCOME_RETRY_MS, WELCOME_TIMER,
-    WELCOME_TRIES, window_of,
+    MASCOT_TIMER, QUIET_CHANGED, RUNNING_LAUNCH_HOPS, Role, WELCOME_DELAY_MS, WELCOME_RETRY_MS,
+    WELCOME_TIMER, WELCOME_TRIES, window_of,
 };
 
 pub(super) fn app_has_attention(
@@ -499,10 +499,17 @@ impl App {
     pub(super) fn sync_taskband(&mut self) {
         let window = HWND(MAIN_WINDOW.load(Ordering::Relaxed) as *mut _);
         crate::overlays::start(window);
-        let need_watch = self.attention_enabled
-            || (self.config.menu_bar_notifications
-                && (self.config.menu_bar || self.config.dock_status));
-        if need_watch {
+        let has_bell =
+            self.config.menu_bar_notifications && (self.config.menu_bar || self.config.dock_status);
+        if !has_bell {
+            self.quiet = None;
+        } else if self.quiet.is_none() {
+            self.quiet = Some(muelle_shell::quiet::Watch::start(
+                window.0 as isize,
+                QUIET_CHANGED,
+            ));
+        }
+        if self.attention_enabled || has_bell {
             // The badges and active toasts Windows keeps in its notification
             // database (Outlook and other web apps, Chrome PWAs, Telegram...).
             if self.app_badges.is_none() {
@@ -523,16 +530,32 @@ impl App {
         let Some(watch) = &self.app_badges else {
             return Ok(());
         };
-        let toasts = watch.toasts();
         if self.attention_enabled {
             self.badge_counts = watch.badges();
             self.sync_badge_visuals()?;
             self.render()?;
         }
+        self.sync_bells()
+    }
+
+    /// Brings the bells of the menu bar and the status card up to date.
+    pub(super) fn sync_bells(&mut self) -> Result<()> {
+        let toasts = self
+            .app_badges
+            .as_ref()
+            .map_or_else(Default::default, muelle_shell::app_badges::Watch::toasts);
+        let silenced = self.notifications_silenced();
         if let Some(bar) = &mut self.menubar {
-            bar.set_notifications(&self.gfx, toasts)?;
+            bar.set_notifications(&self.gfx, toasts, silenced)?;
         }
+        self.refresh_dock_status_snapshot();
         Ok(())
+    }
+
+    pub(super) fn notifications_silenced(&self) -> bool {
+        self.quiet
+            .as_ref()
+            .is_some_and(muelle_shell::quiet::Watch::is_silenced)
     }
 
     /// Starts or stops the break reminder's minute (see `break_tick`).

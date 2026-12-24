@@ -164,9 +164,9 @@ pub struct Config {
     /// Expand the music or AI usage island automatically on pointer hover.
     pub menu_bar_island_hover_expand: bool,
     /// A bell at the right end of the menu bar that opens the Windows
-    /// notification center (issue #55). Off by default, so the bar looks as
-    /// it always did; the clock opens notifications either way unless
-    /// `menu_bar_clock_target` says otherwise.
+    /// notification center and shows an unread indicator dot (issues #55, #322).
+    /// On by default so unread notifications remain visible even while the Dock
+    /// is hidden; can be disabled in Settings for a minimal bar.
     pub menu_bar_notifications: bool,
     /// What clicking the clock opens: an app, a shortcut, a document or a URI
     /// (e.g. the Clock app or a calendar). `None` keeps the notification
@@ -649,7 +649,7 @@ impl Default for Config {
             menu_bar_music_folder: None,
             menu_bar_island_style: IslandStyle::Notch,
             menu_bar_island_hover_expand: false,
-            menu_bar_notifications: false,
+            menu_bar_notifications: true,
             menu_bar_system_monitor: false,
             menu_bar_all_displays: true,
             menu_bar_dim_inactive: false,

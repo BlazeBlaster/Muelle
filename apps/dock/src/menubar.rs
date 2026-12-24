@@ -245,6 +245,16 @@ pub(crate) mod glyph {
     pub const BLUETOOTH: char = '\u{E702}';
     /// The bell of the Windows 11 notification center ("Ringer").
     pub const NOTIFICATIONS: char = '\u{EA8F}';
+    /// The same bell crossed out ("RingerSilent").
+    pub const NOTIFICATIONS_SILENCED: char = '\u{E7ED}';
+
+    pub const fn bell(silenced: bool) -> char {
+        if silenced {
+            NOTIFICATIONS_SILENCED
+        } else {
+            NOTIFICATIONS
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -419,6 +429,8 @@ struct Look {
     picture: Option<String>,
     /// Unread Windows toast notifications are waiting in Notification Center.
     unread_notifications: bool,
+    /// Do not disturb, or notifications off: the bell is crossed out.
+    notifications_silenced: bool,
     /// The island's shelf, and whether files are being dragged over it.
     shelf: crate::shelf::Snapshot,
     shelf_dropping: bool,
@@ -1091,6 +1103,7 @@ pub struct MenuBar {
     /// Active Windows toast notifications and the newest id seen by clicking the bell.
     notifications: ToastSummary,
     notifications_seen: i64,
+    notifications_silenced: bool,
 }
 
 /// What a copy of the bar on another display needs of its own.

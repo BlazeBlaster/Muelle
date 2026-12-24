@@ -239,6 +239,7 @@ impl App {
             privacy: status::privacy(),
             notifications_enabled: self.config.menu_bar_notifications,
             unread_notifications: has_unread_toasts(toasts, self.dock_status.notifications_seen),
+            notifications_silenced: self.notifications_silenced(),
             volume_open: self.dock_status.volume_popup.is_some(),
             accessories: self.dock_status.snapshot.accessories,
         };

@@ -311,6 +311,7 @@ impl MenuBar {
             input_timer_active: false,
             notifications: ToastSummary::default(),
             notifications_seen: 0,
+            notifications_silenced: false,
         };
         // A copy draws once the primary bar gives it something to draw.
         if primary {

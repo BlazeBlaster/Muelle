@@ -322,15 +322,15 @@ fn the_local_music_player_is_always_shown_by_default_and_preserves_saved_choice(
 }
 
 #[test]
-fn the_clock_opens_notifications_and_the_bell_is_off_unless_chosen() -> Result<(), serde_json::Error>
-{
+fn the_clock_opens_notifications_and_the_bell_is_on_by_default() -> Result<(), serde_json::Error> {
+    assert!(Config::default().menu_bar_notifications);
     let older: Config = serde_json::from_str(r#"{"iconSize":56}"#)?;
-    assert!(!older.menu_bar_notifications);
+    assert!(older.menu_bar_notifications);
     assert_eq!(older.menu_bar_clock_target, None);
     let chosen: Config = serde_json::from_str(
-        r#"{"menuBarNotifications":true,"menuBarClockTarget":"C:\\Apps\\Calendar.lnk"}"#,
+        r#"{"menuBarNotifications":false,"menuBarClockTarget":"C:\\Apps\\Calendar.lnk"}"#,
     )?;
-    assert!(chosen.menu_bar_notifications);
+    assert!(!chosen.menu_bar_notifications);
     assert_eq!(
         chosen.menu_bar_clock_target.as_deref(),
         Some(r"C:\Apps\Calendar.lnk")

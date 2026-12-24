@@ -72,6 +72,8 @@ pub struct StatusSnapshot {
     pub privacy: Privacy,
     pub notifications_enabled: bool,
     pub unread_notifications: bool,
+    /// Do not disturb, or notifications off: the bell is crossed out.
+    pub notifications_silenced: bool,
     pub volume_open: bool,
     /// The connected accessories and their charge, 0 to 100.
     pub accessories: [Option<(Accessory, u8)>; 3],
@@ -90,6 +92,7 @@ impl Default for StatusSnapshot {
             privacy: Privacy::default(),
             notifications_enabled: false,
             unread_notifications: false,
+            notifications_silenced: false,
             volume_open: false,
             accessories: [None; 3],
         }
@@ -613,7 +616,7 @@ fn paint_cell_content(
         }
         StatusAction::Notifications => {
             let label = gfx.notification_bell_brush(
-                glyph::NOTIFICATIONS,
+                glyph::bell(snapshot.notifications_silenced),
                 scale * 0.92,
                 ink,
                 snapshot.unread_notifications,
@@ -686,6 +689,7 @@ mod tests {
             privacy: Privacy::default(),
             notifications_enabled: false,
             unread_notifications: false,
+            notifications_silenced: false,
             volume_open: false,
             accessories: [None; 3],
         }

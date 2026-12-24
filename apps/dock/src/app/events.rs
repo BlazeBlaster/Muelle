@@ -35,8 +35,8 @@ use super::{
     HSHELL_WINDOWCREATED, HSHELL_WINDOWDESTROYED, LAST_FRONT, LEAVE_TIMER, MASCOT_TIMER,
     MEDIA_CHANGED, MEDIA_GAP_TIMER, MEDIA_PROGRESS_TIMER, MENU_BAR_START, Outside,
     PBT_APMPOWERSTATUSCHANGE, PBT_APMRESUMEAUTOMATIC, PBT_POWERSETTINGCHANGE, PINS_CHANGED,
-    PINS_DELAY_MS, PINS_READ, PINS_TIMER, PREVIEW_TIMER, REFRESH_DELAY_MS, REFRESH_TIMER,
-    SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER, START_FROM_KEY,
+    PINS_DELAY_MS, PINS_READ, PINS_TIMER, PREVIEW_TIMER, QUIET_CHANGED, REFRESH_DELAY_MS,
+    REFRESH_TIMER, SHELL_HOOK, SPI_SETWORKAREA, SPRING_TIMER, STAND_IN_TIMER, START_FROM_KEY,
     STATUS_AUDIO_CHANGED, STATUS_BLUETOOTH_CHANGED, STATUS_NETWORK_CHANGED,
     STATUS_REGISTRY_CHANGED, SWITCHER_TIMER, SYNC_DELAY_MS, SYNC_TIMER, TASKBAR_CREATED,
     TASKBAR_DELAY_MS, TASKBAR_PREFS_CHANGED, TASKBAR_TAKEN, TASKBAR_TIMER, TRIM_TIMER,
@@ -1341,10 +1341,12 @@ pub(super) unsafe extern "system" fn wndproc(
             }
             Ok(())
         }),
-        APP_BADGES_CHANGED => with_app("insignias de Windows", |app| {
-            app.app_badges_changed()?;
-            app.refresh_dock_status_snapshot();
-            Ok(())
+        APP_BADGES_CHANGED => with_app("insignias de Windows", |app| app.app_badges_changed()),
+        QUIET_CHANGED => with_app("no molestar", |app| {
+            if let Some(quiet) = &mut app.quiet {
+                quiet.update();
+            }
+            app.sync_bells()
         }),
         crate::overlays::OVERLAYS_CHANGED => {
             with_app("insignias de apps", |app| {

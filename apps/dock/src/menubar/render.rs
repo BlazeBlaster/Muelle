@@ -347,7 +347,7 @@ impl MenuBar {
         if look.widgets.notifications {
             items.push((
                 gfx.notification_bell_brush(
-                    glyph::NOTIFICATIONS,
+                    glyph::bell(look.notifications_silenced),
                     size * 0.87,
                     ink,
                     look.unread_notifications,

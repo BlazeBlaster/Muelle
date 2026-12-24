@@ -814,7 +814,7 @@ test("the menu bar icon starts as Windows and a refused picture says why without
   } finally { unmount(); }
 });
 
-test("the notifications button is opt-in and the clock target can be chosen and reset", async () => {
+test("the notifications button is on by default and the clock target can be chosen and reset", async () => {
   const picked = "C:\\Apps\\Calendar.lnk";
   const native = { clockTarget: picked };
   const view = fixture("menubar", { menuBarNotifications: undefined, menuBarClockTarget: undefined }, async () => { }, native);
@@ -823,14 +823,14 @@ test("the notifications button is opt-in and the clock target can be chosen and 
   const markup = () => renderToStaticMarkup(view.body());
   const unmount = await view.mount();
   try {
-    assert.equal(bell(), false);
+    assert.equal(bell(), true);
     assert.match(markup(), new RegExp(texts.en.clockTargetDefault));
     assert.doesNotMatch(markup(), new RegExp(texts.en.clockTargetReset));
-    view.change(texts.en.menuBarNotifications, true);
+    view.change(texts.en.menuBarNotifications, false);
     view.fire(32);
     await settle();
-    assert.equal(bell(), true);
-    assert.deepEqual(view.calls, [{ menuBarNotifications: true }]);
+    assert.equal(bell(), false);
+    assert.deepEqual(view.calls, [{ menuBarNotifications: false }]);
 
     view.button(texts.en.clockTargetChoose);
     await settle();

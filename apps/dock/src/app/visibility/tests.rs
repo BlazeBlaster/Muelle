@@ -98,6 +98,7 @@ impl Fixture {
             attention: Attention::default(),
             attention_enabled: false,
             app_badges: None,
+            quiet: None,
             badge_counts: HashMap::new(),
             assets: HashMap::new(),
             assets_for: None,
