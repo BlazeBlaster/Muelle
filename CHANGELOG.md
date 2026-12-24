@@ -10,6 +10,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Typing in Start no longer makes Search appear off to one side or in the top
+  left corner after Start was opened from the Dock.
 - No more thin line at the top of the screen while a maximized window flies
   into or out of the Dock with the genie effect (#319).
 - A media player for the Dock, for those who hide the menu bar: a card like
@@ -56,6 +58,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Al escribir en Inicio, la búsqueda ya no aparece desplazada a un lado ni en
+  la esquina superior izquierda después de abrir Inicio desde el Dock.
 - Ya no aparece una línea fina arriba de la pantalla mientras una ventana
   maximizada entra o sale del Dock con el efecto genio (#319).
 - Un reproductor multimedia para el Dock, para quien oculta la barra
