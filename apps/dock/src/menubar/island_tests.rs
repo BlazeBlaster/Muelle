@@ -809,7 +809,7 @@ fn native_popup_overflow_and_layout_changes_keep_input_in_sync() -> Result<()> {
                 })
                 .collect(),
             fetched_at: Some(std::time::SystemTime::now()),
-            local_account: None,
+            ..Default::default()
         };
     }
     let opencode = &mut look.usage.providers[Provider::OpenCode as usize];
@@ -1439,7 +1439,7 @@ fn opencode_only_measured_go_appears_in_both_island_styles() -> Result<()> {
             resets_at: None,
         }],
         fetched_at: Some(std::time::SystemTime::now() - Duration::from_secs(24 * 60 * 60)),
-        local_account: None,
+        ..Default::default()
     };
     let quota: Vec<_> = [300, 10_080, 43_200]
         .into_iter()
@@ -1470,7 +1470,7 @@ fn opencode_only_measured_go_appears_in_both_island_styles() -> Result<()> {
                     state: State::Ready,
                     windows: quota.clone(),
                     fetched_at: Some(std::time::SystemTime::now()),
-                    local_account: None,
+                    ..Default::default()
                 };
                 bar.apply_look(&gfx, look.clone())?;
                 let current = bar.look.as_ref().context("rendered Go")?;
@@ -1736,6 +1736,7 @@ fn changing_ui_language_redraws_unchanged_menu_bar_content() -> Result<()> {
                     local_account: Some(serde_json::from_value(
                         serde_json::json!({"account":"test-account", "organization":"test-org"}),
                     )?),
+                    ..Default::default()
                 },
             ] {
                 let root = gfx.compositor.CreateContainerVisual()?;
@@ -2220,7 +2221,7 @@ fn compact_usage_rings_require_a_measured_quota_including_real_zero() -> Result<
                         resets_at: None,
                     }],
                     fetched_at: None,
-                    local_account: None,
+                    ..Default::default()
                 };
                 let root = gfx.compositor.CreateContainerVisual()?;
                 let layers = root.Children()?;
