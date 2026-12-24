@@ -97,6 +97,14 @@ impl RefreshPlan {
             }
         }
     }
+
+    /// Fallback snapshot when the worker itself fails or times out, keeping the
+    /// scheduled Gemini source so `merge` never mixes Gemini CLI and Antigravity.
+    fn unavailable(self) -> Snapshot {
+        let mut snapshot = unavailable_snapshot();
+        snapshot.providers[Provider::Gemini as usize].antigravity = self.antigravity;
+        snapshot
+    }
 }
 
 fn regular_providers(active: ActiveClients) -> ActiveProviders {
@@ -307,7 +315,7 @@ impl Monitor {
         thread::spawn(move || {
             let fetched = fetch_in_child(plan).unwrap_or_else(|error| {
                 muelle_shell::log::line(&format!("uso de IA: error del proceso auxiliar: {error}"));
-                unavailable_snapshot()
+                plan.unavailable()
             });
             {
                 let mut stored = current
@@ -361,9 +369,11 @@ impl Drop for Monitor {
 }
 
 pub(super) fn merge(previous: &mut ProviderUsage, fetched: ProviderUsage) {
-    // A logout (`SignIn`) does clear it.
+    // A logout (`SignIn`) or switching the Gemini slot between Gemini CLI and
+    // Antigravity must never retain the previous client's percentages.
     if fetched.state == State::Unavailable
         && previous.local_account.is_none()
+        && previous.antigravity == fetched.antigravity
         && !previous.windows.is_empty()
         && !previous.main_window_reset(chrono::Utc::now())
     {
@@ -639,9 +649,34 @@ mod tests {
     fn a_rejected_antigravity_query_immediately_marks_the_retained_percentage_stale() {
         let mut previous = reading(60);
         previous.antigravity = true;
-        merge(&mut previous, unavailable());
+        let mut failed = unavailable();
+        failed.antigravity = true;
+        merge(&mut previous, failed);
         assert!(previous.is_stale());
         assert!(previous.antigravity);
         assert_eq!(previous.compact_text(), "42%");
+    }
+
+    #[test]
+    fn switching_between_gemini_cli_and_antigravity_does_not_keep_old_quota_on_failure() {
+        // Gemini CLI reading must not survive a failed Antigravity refresh (including worker timeout).
+        let mut stored = Snapshot::default();
+        stored.providers[Provider::Gemini as usize] = reading(60);
+        let mut agy_plan = RefreshPlan::default();
+        agy_plan.providers.0[Provider::Gemini as usize] = true;
+        agy_plan.antigravity = true;
+        agy_plan.merge(&mut stored, agy_plan.unavailable());
+        let gemini = stored.get(Provider::Gemini);
+        assert!(gemini.antigravity);
+        assert!(gemini.state == State::Unavailable);
+        assert!(gemini.windows.is_empty());
+
+        // Antigravity reading must not survive a failed Gemini CLI refresh either.
+        let mut previous = reading(60);
+        previous.antigravity = true;
+        merge(&mut previous, unavailable());
+        assert!(!previous.antigravity);
+        assert!(previous.state == State::Unavailable);
+        assert!(previous.windows.is_empty());
     }
 }
