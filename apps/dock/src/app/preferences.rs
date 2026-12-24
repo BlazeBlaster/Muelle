@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use muelle_config::{Config, DockGroup, MenuBarIcon};
 use muelle_core::roster::{Group, Roster};
 use muelle_shell::{
-    pins::{app_exists, taskbar_pins, taskbar_pins_if_readable},
+    pins::taskbar_pins,
     system::{monitor_at, monitor_rects, primary_monitor},
     tracker::{self, normalize_id},
 };
@@ -328,64 +328,6 @@ impl App {
         self.render()
     }
 
-    /// Adds the apps pinned to the Windows taskbar that the dock does not
-    /// have yet, in the taskbar's order, after the dock's own pins. Nothing is
-    /// removed or reordered: the dock imports them by itself only the first
-    /// time it runs, and pins the user removed since then stay removed until
-    /// they ask for this.
-    /// Brings pins and unpins made on the Windows taskbar to the dock, as if
-    /// it were the taskbar: what was pinned there is pinned here, what was
-    /// unpinned there is unpinned here. Apps pinned only in the dock stay.
-    /// Windows offers no way to do the reverse (pin to the taskbar).
-    pub(super) fn sync_taskbar_pins(&mut self) -> Result<()> {
-        let pruned = self.prune_missing_apps();
-        self.apply_taskbar_pins(pruned)
-    }
-
-    /// `sync_taskbar_pins` for a caller that has just run
-    /// `prune_missing_apps` itself (startup), so each pinned app's existence
-    /// is checked once. `pruned` says whether that prune changed anything
-    /// still unsaved.
-    pub(super) fn apply_taskbar_pins(&mut self, pruned: bool) -> Result<()> {
-        let Some(current) = taskbar_pins_if_readable() else {
-            if pruned {
-                save_settings(&self.roster, &self.config);
-                return self.refresh();
-            }
-            return Ok(());
-        };
-        let Some(previous) = self.config.taskbar_pins.replace(current.clone()) else {
-            // First look since this feature: keep the dock as the user left it,
-            // but add the Store apps pinned in Windows. Versions before 0.1.7
-            // could not import them, so their absence was never a choice; on
-            // Windows 10 most default pins (Store, Mail) are Store apps.
-            for id in current
-                .iter()
-                .filter(|id| id.starts_with("shell:AppsFolder\\"))
-            {
-                self.roster.pin(id);
-            }
-            save_settings(&self.roster, &self.config);
-            return self.refresh();
-        };
-        if previous == current {
-            if pruned {
-                save_settings(&self.roster, &self.config);
-                return self.refresh();
-            }
-            return Ok(());
-        }
-        for id in current.iter().filter(|id| !previous.contains(id)) {
-            self.roster.pin(id);
-        }
-        for id in previous.iter().filter(|id| !current.contains(id)) {
-            self.roster.unpin(id);
-        }
-        apply_explorer_pin(&mut self.roster, self.config.pin_explorer);
-        save_settings(&self.roster, &self.config);
-        self.refresh()
-    }
-
     /// Migrates any legacy `shell:AppsFolder\Microsoft.Windows.Explorer` pin
     /// left by older versions to the built-in Explorer pin and persists it.
     pub(super) fn migrate_legacy_explorer_pin(&mut self) {
@@ -405,32 +347,6 @@ impl App {
         {
             eprintln!("muelle: {error}");
         }
-    }
-
-    /// Removes apps that were uninstalled, so no broken icon stays behind, as
-    /// the Windows taskbar drops them: pinned apps (in groups too) and recent
-    /// apps (issue #25). Returns whether anything changed.
-    pub(super) fn prune_missing_apps(&mut self) -> bool {
-        let missing: Vec<String> = self
-            .roster
-            .pinned_apps()
-            .into_iter()
-            .filter(|id| !app_exists(id))
-            .collect();
-        for id in &missing {
-            self.roster.unpin(id);
-        }
-        let gone: Vec<String> = self
-            .roster
-            .recent()
-            .iter()
-            .filter(|id| !app_exists(id))
-            .cloned()
-            .collect();
-        for id in &gone {
-            self.roster.forget_recent(id);
-        }
-        !missing.is_empty() || !gone.is_empty()
     }
 
     pub(super) fn toggle_hiding(&mut self) -> Result<()> {

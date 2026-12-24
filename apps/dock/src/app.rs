@@ -39,6 +39,7 @@ mod lifecycle;
 mod menus;
 mod mirror_cards;
 mod mirrors;
+mod pin_sync;
 mod preferences;
 mod previews;
 mod recent_dedup;
@@ -170,6 +171,8 @@ const DRAG_CANCELLED: u32 = WM_APP + 5;
 const DROP_RUN: u32 = WM_APP + 6;
 /// Posted when apps are pinned to or unpinned from the Windows taskbar.
 const PINS_CHANGED: u32 = WM_APP + 7;
+/// They were read, in the background (see `pin_sync`).
+const PINS_READ: u32 = WM_APP + 18;
 const ASSETS_READY: u32 = WM_APP + 8;
 /// The guard also checks graphics health while the scene is otherwise idle.
 pub(crate) const HEALTH_CHECK: u32 = WM_APP + 9;
@@ -432,10 +435,11 @@ static SHOW_HOOK: AtomicIsize = AtomicIsize::new(0);
 /// The window in front before the Alt+Tab switcher opened.
 static LAST_FRONT: AtomicIsize = AtomicIsize::new(0);
 
-/// One drive scan at a time; changes during a scan request one more pass.
-struct BinQueryGate(AtomicU8);
+/// One background reading at a time, such as the recycle bin's drive scan;
+/// changes during it request one more pass.
+struct QueryGate(AtomicU8);
 
-impl BinQueryGate {
+impl QueryGate {
     const RUNNING: u8 = 1;
     const DIRTY: u8 = 2;
 
@@ -466,9 +470,14 @@ impl BinQueryGate {
             .compare_exchange(Self::RUNNING, 0, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
     }
+
+    /// The thread that was to read could not start.
+    fn reset(&self) {
+        self.0.store(0, Ordering::Release);
+    }
 }
 
-static BIN_QUERY: BinQueryGate = BinQueryGate::new();
+static BIN_QUERY: QueryGate = QueryGate::new();
 
 #[derive(Clone, PartialEq)]
 struct Entry {

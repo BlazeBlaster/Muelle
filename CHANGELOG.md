@@ -42,6 +42,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   every hour or every day, and click the phrase to choose another. In the bar
   it takes the size of the date and only the room left free. Off by default
   (#320).
+- Quick Settings and the other Windows panels opened from the menu bar are no
+  longer cut off on a display with a different scale from the main one. The
+  0.1.49 fix only moved them; now they also get the size they need there
+  (#308).
+- Muelle starts sooner after signing in: the apps pinned to the Windows
+  taskbar are read in the background, so a busy disk no longer delays or
+  freezes the Dock. Thanks to @daniloofrs for finding and measuring it (#321).
 
 ### Español
 
@@ -78,6 +85,13 @@ copia la sección de la versión que se publica a la release de GitHub.
   deja una fija o haz que cambien cada hora o cada día, y haz clic en la frase
   para elegir otra. En la barra usa el tamaño de la fecha y sólo el espacio
   que quede libre. Viene desactivado (#320).
+- Configuración rápida y los demás paneles de Windows que se abren desde la
+  barra superior ya no salen cortados en una pantalla con otra escala que la
+  principal. El arreglo de la 0.1.49 sólo los movía; ahora también reciben el
+  tamaño que necesitan allí (#308).
+- Muelle arranca antes al iniciar sesión: las apps fijadas en la barra de
+  Windows se leen en segundo plano, así que un disco ocupado ya no retrasa ni
+  congela el Dock. Gracias a @daniloofrs por encontrarlo y medirlo (#321).
 
 ## [0.1.49]
 

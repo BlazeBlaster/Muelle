@@ -102,7 +102,19 @@ struct Opening {
     until: Instant,
     existing: Vec<isize>,
     target: Option<isize>,
+    /// The panel as Windows opened it, once Muelle takes it elsewhere.
+    fit: Option<Fit>,
 }
+
+/// A panel's own size, kept while it is on a display of another scale.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Fit {
+    /// At 100%, in pixels.
+    natural: (i32, i32),
+    /// The size last asked for: Windows applies it a little later.
+    asked: (i32, i32),
+}
+
 impl Opening {
     fn accepts(&self, id: isize, now: Instant) -> bool {
         now < self.until
@@ -444,6 +456,7 @@ fn arm_request(request: Request) {
             until: Instant::now() + Duration::from_millis(1200),
             existing,
             target: None,
+            fit: None,
         });
         ACTIVE.store(true, Ordering::Release);
     }
@@ -497,6 +510,9 @@ pub fn follow_panel(window: HWND) {
     }
 }
 
+/// Moves the panel, and gives it the size it needs on a display of another
+/// scale: Windows draws its content at the new scale but leaves the window as
+/// it was, which cut the panel off on a 150% display (#308).
 fn place(window: HWND, origin: Origin) -> windows::core::Result<()> {
     let _dpi = PhysicalCoordinates::new();
     let Some(monitor) = crate::system::monitor_at(windows::Win32::Foundation::POINT {
@@ -515,40 +531,68 @@ fn place(window: HWND, origin: Origin) -> windows::core::Result<()> {
         right: monitor.work_right,
         bottom: monitor.work_bottom,
     };
-    // The panel opens on the primary display. Moved to one of another scale,
-    // Windows resizes it to that scale as it arrives, so it is placed at the
-    // size it will have there: placed at its old size, a panel moved to a
-    // 150% display reached past its bottom and right edges (#308).
-    let from = crate::system::monitor_at(windows::Win32::Foundation::POINT {
+    let current = crate::system::monitor_at(windows::Win32::Foundation::POINT {
         x: rect.left + (rect.right - rect.left) / 2,
         y: rect.top + (rect.bottom - rect.top) / 2,
     })
     .map_or(monitor.scale, |current| current.scale);
-    let at = position(
-        area,
-        size_on(
-            (rect.right - rect.left, rect.bottom - rect.top),
-            from,
-            monitor.scale,
-        ),
-        (origin.x, origin.y),
-        (6.0 * monitor.scale).round() as i32,
-    );
-    if (rect.left, rect.top) != at {
-        // Never activate, resize, reparent or change the panel's z-order/style.
-        unsafe {
-            SetWindowPos(
-                window,
-                None,
-                at.0,
-                at.1,
-                0,
-                0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-            )
-        }?;
+    let margin = (6.0 * monitor.scale).round() as i32;
+    let size = (rect.right - rect.left, rect.bottom - rect.top);
+    let wanted = {
+        let Ok(mut pending) = OPENING.lock() else {
+            return Ok(());
+        };
+        let Some(opening) = pending.as_mut() else {
+            return Ok(());
+        };
+        opening.fit = fit(
+            opening.fit,
+            size,
+            (current, monitor.scale),
+            (
+                area.right - area.left - 2 * margin,
+                area.bottom - area.top - 2 * margin,
+            ),
+        );
+        opening.fit.map_or(size, |fit| fit.asked)
+    }; // Released before SetWindowPos, which can send window messages.
+    let at = position(area, wanted, (origin.x, origin.y), margin);
+    if (rect.left, rect.top) != at || size != wanted {
+        let mut flags = SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        if size == wanted {
+            flags |= SWP_NOSIZE;
+        }
+        // Never activate, reparent or change the panel's z-order/style.
+        unsafe { SetWindowPos(window, None, at.0, at.1, wanted.0, wanted.1, flags) }?;
     }
     Ok(())
+}
+
+/// The size to give a panel now `size` large on a display at scale `from`,
+/// being moved to one at scale `to` with `room` for it. `None` where it keeps
+/// the size Windows gives it: it never left a display of that scale.
+///
+/// Called again on every event of the panel, also once it has arrived: what
+/// it measured before leaving is kept from then on, as its size there may
+/// still be the old one.
+fn fit(
+    known: Option<Fit>,
+    size: (i32, i32),
+    (from, to): (f32, f32),
+    room: (i32, i32),
+) -> Option<Fit> {
+    let same_scale = from <= 0.0 || (from - to).abs() < 0.01;
+    let natural = match known {
+        Some(known) if same_scale || size == known.asked => known.natural,
+        None if same_scale => return None,
+        // Still where Windows opened it, perhaps not yet at its full size.
+        _ => size_on(size, from, 1.0),
+    };
+    let there = size_on(natural, 1.0, to);
+    Some(Fit {
+        natural,
+        asked: (there.0.min(room.0), there.1.min(room.1)),
+    })
 }
 
 fn place_start(window: HWND, anchor: StartAnchor) -> windows::core::Result<()> {
@@ -603,8 +647,7 @@ fn start_left(width: i32, home_left: i32, primary: RECT, to: RECT) -> i32 {
     }
 }
 
-/// A window's `size` at scale `from`, once Windows has rescaled it for a
-/// display at scale `to`.
+/// A window's `size` at scale `from`, for a display at scale `to`.
 fn size_on(size: (i32, i32), from: f32, to: f32) -> (i32, i32) {
     if from <= 0.0 || (from - to).abs() < 0.01 {
         return size;
@@ -713,6 +756,7 @@ mod tests {
             until: now + Duration::from_millis(1200),
             existing: vec![10],
             target: None,
+            fit: None,
         };
         assert!(
             !opening.accepts(10, now),
@@ -1002,8 +1046,8 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_moved_to_a_display_of_another_scale_fits_at_its_new_size() {
-        // Quick Settings, 400x700 on the 100% primary, opened from the menu
+    fn a_panel_keeps_its_scaled_size_on_a_display_of_another_scale() {
+        // Quick Settings, 480x1020 on the 100% primary, opened from the menu
         // bar of a 2560x1600 display at 150% left of it (#308).
         let secondary = RECT {
             left: -2560,
@@ -1011,12 +1055,30 @@ mod tests {
             right: 0,
             bottom: 1600,
         };
-        let size = size_on((400, 700), 1.0, 1.5);
-        assert_eq!(size, (600, 1050));
-        assert_eq!(position(secondary, size, (-80, 42), 9), (-609, 51));
-        // Same scale: unchanged.
-        assert_eq!(size_on((400, 700), 1.25, 1.25), (400, 700));
-        assert_eq!(size_on((600, 1050), 1.5, 1.0), (400, 700));
+        let room = (2542, 1540);
+        let opened = (480, 1020);
+        let leaving = fit(None, opened, (1.0, 1.5), room);
+        let asked = leaving.map(|fit| fit.asked);
+        assert_eq!(asked, Some((720, 1530)));
+        assert_eq!(position(secondary, (720, 1530), (-300, 42), 9), (-729, 51));
+        // Arrived, still at its old size, then at the new one: neither undoes it.
+        let arrived = fit(leaving, opened, (1.5, 1.5), room);
+        assert_eq!(arrived, leaving);
+        assert_eq!(fit(arrived, (720, 1530), (1.5, 1.5), room), leaving);
+        // An event that comes before the move, with the new size, is not
+        // taken for the panel's own.
+        assert_eq!(fit(leaving, (720, 1530), (1.0, 1.5), room), leaving);
+        // One that grew as it opened is measured again before it leaves.
+        let grown = fit(leaving, (480, 600), (1.0, 1.5), room);
+        assert_eq!(grown.map(|fit| fit.asked), Some((720, 900)));
+    }
+
+    #[test]
+    fn a_panel_on_a_display_of_the_same_scale_is_only_moved() {
+        assert_eq!(fit(None, (600, 1050), (1.5, 1.5), (2000, 1400)), None);
+        // And one too tall for a smaller display is kept inside it.
+        let small = fit(None, (720, 1530), (1.5, 1.0), (1908, 900));
+        assert_eq!(small.map(|fit| fit.asked), Some((480, 900)));
     }
 
     #[test]

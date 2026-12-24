@@ -197,7 +197,7 @@ pub(super) fn query_bin_in_background() {
             }
         });
     if let Err(error) = spawned {
-        BIN_QUERY.0.store(0, Ordering::Release);
+        BIN_QUERY.reset();
         eprintln!("muelle: no se pudo consultar la Papelera: {error}");
     }
 }
@@ -896,11 +896,11 @@ mod attention_tests {
 
 #[cfg(test)]
 mod performance_tests {
-    use super::super::BinQueryGate;
+    use super::super::QueryGate;
 
     #[test]
     fn recycle_notifications_share_one_scan_and_preserve_the_last_change() {
-        let gate = BinQueryGate::new();
+        let gate = QueryGate::new();
         assert!(gate.request());
         gate.begin_pass();
         for _ in 0..10_000 {
@@ -914,7 +914,7 @@ mod performance_tests {
 
     #[test]
     fn quiet_recycle_scan_allows_the_next_independent_scan() {
-        let gate = BinQueryGate::new();
+        let gate = QueryGate::new();
         assert!(gate.request());
         gate.begin_pass();
         assert!(!gate.needs_another_pass());
