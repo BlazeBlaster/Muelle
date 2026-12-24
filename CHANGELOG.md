@@ -27,6 +27,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Settings is easier to scan: colored icons for what the search finds and
   where it looks, names that no longer break in two, one color for every
   switch, and the island's options lined up as a plain list.
+- When an app's unread badge goes up, its Dock icon now bounces and a hidden
+  Dock comes out, not only when the app flashes its taskbar button (#322).
 
 ### Español
 
@@ -49,6 +51,9 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Ajustes se lee mejor: iconos de color para lo que encuentra la búsqueda y
   dónde busca, nombres que ya no se parten en dos, un solo color para todos
   los interruptores y las opciones de la isla alineadas como una lista.
+- Cuando sube la insignia de no leídos de una app, su icono del Dock ahora
+  rebota y un Dock oculto aparece, no solo cuando la app parpadea en la barra
+  de tareas (#322).
 
 ## [0.1.50]
 
