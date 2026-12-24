@@ -54,7 +54,7 @@ import {
 } from "./config";
 import { Card, FeatureTile, FeatureTiles, Row, Segmented, Select, Slider, SubRow, Toggle, VisualChoices } from "./controls";
 import {
-  AccessoriesTilePreview, DisplaysTilePreview, DockCardsPreview, DockDensityPreview, DockIconsPreview, DockItemPreview, DockPreview, HidingPreview, HoverPreview,
+  AccessoriesTilePreview, DisplaysTilePreview, DockCardsPreview, DockDensityPreview, DockIconPreview, DockItemPreview, DockPreview, HidingPreview, HoverPreview,
   IslandPreview, MascotPreview, MenuIconPreview, MonitorTilePreview, MusicTilePreview, MusicVisualizerPreview, NotificationsTilePreview, PlayerStylePreview, SettingIcon,
   SpeedPreview, ThemePreview, UsageGaugePreview, UsageTilePreview, IconStylePreview, TintSwatches,
 } from "./visuals";
@@ -764,8 +764,8 @@ export function App() {
                   label={t.explorerIcon}
                   value={config.explorerIcon ?? "native"}
                   options={[
-                    { value: "native", label: t.explorerIconNative, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="native" /> },
-                    { value: "finder", label: t.explorerIconFinder, preview: <DockIconsPreview start={config.startIcon ?? "logo"} explorer="finder" /> },
+                    { value: "native", label: t.explorerIconNative, preview: <DockIconPreview item="explorer" /> },
+                    { value: "finder", label: t.explorerIconFinder, preview: <DockIconPreview item="finder" /> },
                   ]}
                   onChange={(explorerIcon) => update({ explorerIcon })}
                 />
@@ -773,8 +773,8 @@ export function App() {
                   label={t.startIcon}
                   value={config.startIcon ?? "logo"}
                   options={[
-                    { value: "tile", label: t.startIconTile, preview: <DockIconsPreview start="tile" explorer={config.explorerIcon ?? "native"} /> },
-                    { value: "logo", label: t.startIconLogo, preview: <DockIconsPreview start="logo" explorer={config.explorerIcon ?? "native"} /> },
+                    { value: "tile", label: t.startIconTile, preview: <DockIconPreview item="start" /> },
+                    { value: "logo", label: t.startIconLogo, preview: <DockIconPreview item="start-logo" /> },
                   ]}
                   onChange={(startIcon) => update({ startIcon })}
                 />

@@ -51,6 +51,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Muelle starts sooner after signing in: the apps pinned to the Windows
   taskbar are read in the background, so a busy disk no longer delays or
   freezes the Dock. Thanks to @daniloofrs for finding and measuring it (#321).
+- In Settings → Dock, the File Explorer and Start icon choices show only the
+  icon you are choosing, without the other one beside it.
 
 ### Español
 
@@ -96,6 +98,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 - Muelle arranca antes al iniciar sesión: las apps fijadas en la barra de
   Windows se leen en segundo plano, así que un disco ocupado ya no retrasa ni
   congela el Dock. Gracias a @daniloofrs por encontrarlo y medirlo (#321).
+- En Ajustes → Dock, las opciones del icono del Explorador y de Inicio muestran
+  solo el icono que eliges, sin el otro al lado.
 
 ## [0.1.49]
 
