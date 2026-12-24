@@ -13,6 +13,11 @@ copia la sección de la versión que se publica a la release de GitHub.
 - The Dock's media card has a button to go back to the previous track, beside
   play and next. When the Dock runs out of room and shortens the card, only
   play and next stay; the player still has all three.
+- In Settings → Dock, every Dock card shows what it looks like beside its
+  switch, so you can tell them apart at a glance.
+- Settings is easier to scan: colored icons for what the search finds and
+  where it looks, names that no longer break in two, one color for every
+  switch, and the island's options lined up as a plain list.
 
 ### Español
 
@@ -20,6 +25,11 @@ copia la sección de la versión que se publica a la release de GitHub.
   anterior, junto a reproducir y siguiente. Si al Dock le falta espacio y
   acorta la tarjeta, quedan solo reproducir y siguiente; el reproductor sigue
   teniendo los tres.
+- En Ajustes → Dock, cada tarjeta del Dock muestra cómo es junto a su
+  interruptor, para reconocerlas de un vistazo.
+- Ajustes se lee mejor: iconos de color para lo que encuentra la búsqueda y
+  dónde busca, nombres que ya no se parten en dos, un solo color para todos
+  los interruptores y las opciones de la isla alineadas como una lista.
 
 ## [0.1.50]
 

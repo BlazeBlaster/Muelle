@@ -3,7 +3,7 @@ import { type Config, type LocatedWeather, type WeatherCity, type WeatherLocatio
 import { Row, SubRow, Toggle, Select, VisualChoices } from "./controls";
 import type { WeatherStyle } from "./config";
 import type { Texts } from "./i18n";
-import { WeatherStylePreview } from "./visuals";
+import { DockCardIcon, WeatherStylePreview } from "./visuals";
 
 /** Location consent belongs to this foreground process. Enabled weather obtains
  * its first fix here; the Dock never opens permission prompts in the background. */
@@ -157,7 +157,7 @@ export function WeatherSettings({ config, texts: t, onChange, wallpaper }: {
 
   const style = config.weatherStyle ?? "sky";
   return <>
-    <Row label={t.weatherShow} hint={t.weatherHint}>
+    <Row icon={<DockCardIcon widget="weather" config={config} />} label={t.weatherShow} hint={t.weatherHint}>
       <Toggle label={t.weatherShow} checked={!!config.weather} onChange={toggle} />
     </Row>
     <SubRow label={t.weatherLocation} open={!!config.weather}>

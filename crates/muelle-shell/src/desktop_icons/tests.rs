@@ -40,7 +40,7 @@ fn an_icon_moved_to_another_display_goes_back_to_the_nearest_free_cell_of_its_ow
     let before = [icon(1, 1930, 10), icon(2, 1930, 950)];
     let now = [icon(1, 1930, 10), icon(2, 10, 10)];
     assert_eq!(
-        plan(&before, &now, &displays(), CELL),
+        plan(&before, &now, &displays(), CELL, true),
         vec![(1, POINT { x: 1930, y: 910 })]
     );
 }
@@ -49,14 +49,14 @@ fn an_icon_moved_to_another_display_goes_back_to_the_nearest_free_cell_of_its_ow
 fn an_icon_explorer_kept_on_its_display_is_left_alone() {
     let before = [icon(1, 1930, 950)];
     let now = [icon(1, 1930, 850)];
-    assert!(plan(&before, &now, &displays(), CELL).is_empty());
+    assert!(plan(&before, &now, &displays(), CELL, true).is_empty());
 }
 
 #[test]
 fn icons_moved_together_get_different_cells() {
     let before = [icon(1, 1930, 10), icon(2, 1930, 950), icon(3, 2030, 950)];
     let now = [icon(1, 1930, 10), icon(2, 10, 10), icon(3, 10, 110)];
-    let moves = plan(&before, &now, &displays(), CELL);
+    let moves = plan(&before, &now, &displays(), CELL, true);
     assert_eq!(
         moves,
         vec![
@@ -71,7 +71,7 @@ fn a_moved_icon_never_lands_on_another_icon() {
     let before = [icon(1, 1930, 910), icon(2, 1930, 950)];
     let now = [icon(1, 1930, 910), icon(2, 10, 10)];
     assert_eq!(
-        plan(&before, &now, &displays(), CELL),
+        plan(&before, &now, &displays(), CELL, true),
         vec![(1, POINT { x: 2030, y: 910 })]
     );
 }
@@ -91,14 +91,83 @@ fn an_icon_whose_display_is_full_stays_where_explorer_put_it() {
     ];
     let before = [icon(1, 0, 0), icon(2, 100, 0), icon(3, 0, 100)];
     let now = [icon(1, 0, 0), icon(2, 100, 0), icon(3, 200, 0)];
-    assert!(plan(&before, &now, &displays, CELL).is_empty());
+    assert!(plan(&before, &now, &displays, CELL, true).is_empty());
 }
 
 #[test]
 fn icons_unknown_before_or_off_every_display_are_left_alone() {
     let before = [icon(1, -500, -500)];
     let now = [icon(1, 10, 10), icon(2, 1930, 10)];
-    assert!(plan(&before, &now, &displays(), CELL).is_empty());
+    assert!(plan(&before, &now, &displays(), CELL, true).is_empty());
+}
+
+#[test]
+fn off_the_grid_an_icon_goes_back_to_its_very_spot_inside_the_work_area() {
+    let before = [icon(1, 1937, 311), icon(2, 2211, 1001)];
+    let now = [icon(1, 10, 10), icon(2, 110, 10)];
+    assert_eq!(
+        plan(&before, &now, &displays(), CELL, false),
+        vec![
+            (0, POINT { x: 1937, y: 311 }),
+            (1, POINT { x: 2211, y: 932 })
+        ]
+    );
+}
+
+#[test]
+fn a_whole_display_taken_elsewhere_comes_back_without_overlaps() {
+    // Explorer brought back an old layout with every icon on the right.
+    let before: Vec<Icon> = (0..130)
+        .map(|n| icon(n, i32::from(n / 10) * 100, i32::from(n % 10) * 100))
+        .collect();
+    let now: Vec<Icon> = (0..130)
+        .map(|n| icon(n, 1930 + i32::from(n / 10) * 100, i32::from(n % 10) * 100))
+        .collect();
+    for snaps in [true, false] {
+        let moves = plan(&before, &now, &displays(), CELL, snaps);
+        let mut spots: Vec<_> = moves.iter().map(|(_, to)| (to.x, to.y)).collect();
+        spots.sort_unstable();
+        spots.dedup();
+        assert_eq!(spots.len(), 130, "snaps: {snaps}");
+        assert!(
+            spots
+                .iter()
+                .all(|&(x, y)| x + 100 <= 1920 && y + 100 <= 1032)
+        );
+    }
+}
+
+#[test]
+fn each_display_keeps_its_own_grid() {
+    // The main display's cells are 95x125; this one's, at another scale, 76x105.
+    let main = POINT { x: 95, y: 125 };
+    let at = |x, y| POINT { x, y };
+    let icons = [at(1934, 30), at(1934, 135), at(2010, 30), at(2162, 240)];
+    assert_eq!(pitch(&icons, main), at(76, 105));
+    assert_eq!(pitch(&icons[..1], main), main);
+}
+
+#[test]
+fn old_positions_are_kept_until_explorer_leaves_the_icons_alone() {
+    let mut hold = Hold {
+        before: None,
+        until: None,
+        clean: 0,
+        tries: 0,
+        running: true,
+    };
+    assert!(!hold.after(Outcome::InPlace));
+    // Explorer moved them late: the count starts again.
+    assert!(!hold.after(Outcome::Moved));
+    assert!(!hold.after(Outcome::InPlace));
+    assert!(hold.after(Outcome::InPlace));
+    // Something keeps moving them: Muelle gives up.
+    (hold.clean, hold.tries) = (0, 0);
+    assert!((1..MAX_TRIES).all(|_| !hold.after(Outcome::Moved)));
+    assert!(hold.after(Outcome::Moved));
+    // A desktop that arranges itself is never looked at twice.
+    (hold.clean, hold.tries) = (0, 0);
+    assert!(hold.after(Outcome::Arranged));
 }
 
 #[test]

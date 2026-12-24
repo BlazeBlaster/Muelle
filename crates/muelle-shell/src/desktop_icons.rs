@@ -1,14 +1,16 @@
 //! Desktop icons stay on their own display when Muelle changes the work area.
 //!
 //! Reserving the menu bar and the Dock, and giving the taskbar back, change
-//! the space Windows leaves for desktop icons. Icons that no longer fit are
-//! moved by Explorer to the first free spot it finds, often on another
-//! display (#292). Before the first change of a burst, [`hold`] notes where
-//! every icon is; once the work area has been quiet for a moment, the icons
-//! Explorer moved to another display go back to the nearest free spot on
-//! their own. Icons Explorer kept on their display (a row moved up, as Windows
-//! does with one display) are left alone, and so is a desktop that arranges
-//! itself.
+//! the space Windows leaves for desktop icons. Explorer then moves the icons
+//! that no longer fit, and may also bring back the layout it remembers from
+//! the last time the space was that size, with icons on another display they
+//! have since been taken from (#292). Before the first change of a burst,
+//! [`hold`] notes where every icon is; once the work area has been quiet for
+//! a moment, the icons Explorer moved to another display go back to their
+//! own, near their old spot. The notes are kept until Explorer has left the
+//! icons there for a while, as it may move them more than once. Icons
+//! Explorer kept on their display (a row moved up, as Windows does with one
+//! display) are left alone, and so is a desktop that arranges itself.
 //!
 //! Only the documented Shell view interfaces are used (`IShellWindows`,
 //! `IFolderView`), nothing runs inside Explorer, and nothing runs between
@@ -33,9 +35,9 @@ use windows::{
         },
         UI::{
             Shell::{
-                CSIDL_DESKTOP, Common::ITEMIDLIST, FWF_AUTOARRANGE, IEnumIDList, IFolderView2,
-                ILGetSize, IShellBrowser, IShellWindows, SID_STopLevelBrowser, SVGIO_ALLVIEW,
-                SVSI_POSITIONITEM, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows,
+                CSIDL_DESKTOP, Common::ITEMIDLIST, FWF_AUTOARRANGE, FWF_SNAPTOGRID, IEnumIDList,
+                IFolderView2, ILGetSize, IShellBrowser, IShellWindows, SID_STopLevelBrowser,
+                SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows,
             },
             WindowsAndMessaging::{
                 FindWindowExW, GetShellWindow, GetSystemMetrics, SM_SHUTTINGDOWN,
@@ -50,9 +52,17 @@ use windows::{
 /// changes in a row (taskbar, menu bar, Dock).
 const SETTLE: Duration = Duration::from_millis(700);
 /// The longest a work-area change waits for the icon positions. Past it
-/// (Explorer busy or restarting) the change goes ahead without them.
-const READ_LIMIT: Duration = Duration::from_millis(400);
-/// The longest quitting waits for the icons to be put back.
+/// (Explorer restarting) the change goes ahead without them. Explorer was
+/// measured busy for up to 0.9 s after a change, with 130 icons.
+const READ_LIMIT: Duration = Duration::from_millis(1500);
+/// How many looks in a row, `SETTLE` apart, must find every icon on its own
+/// display before their old positions are forgotten.
+const CLEAN_LOOKS: u8 = 2;
+/// How many times icons are put back after one change, so that Muelle never
+/// keeps fighting over them with Explorer or another program.
+const MAX_TRIES: u8 = 4;
+/// The longest quitting waits for the icons to be put back. The installer
+/// ends a Muelle that takes 5 s to quit.
 const FINISH_LIMIT: Duration = Duration::from_secs(3);
 
 /// A desktop item and its position in screen pixels (top-left of its cell).
@@ -68,13 +78,47 @@ struct Hold {
     before: Option<Vec<Icon>>,
     /// When the work area counts as settled.
     until: Option<Instant>,
+    /// Looks in a row that found every icon on its own display.
+    clean: u8,
+    /// Times icons were put back since the last change.
+    tries: u8,
     /// A thread is waiting to put the icons back.
     running: bool,
+}
+
+/// What a look at the icons found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    /// Every icon is on its own display, or has no room there.
+    InPlace,
+    /// Some were on another display and were sent back.
+    Moved,
+    /// The desktop arranges itself: nothing to do, now or later.
+    Arranged,
+    /// Explorer did not answer.
+    Unknown,
+}
+
+impl Hold {
+    /// Counts a look at the icons; whether it was the last one needed.
+    fn after(&mut self, outcome: Outcome) -> bool {
+        match outcome {
+            Outcome::Arranged => return true,
+            Outcome::InPlace => self.clean += 1,
+            Outcome::Moved | Outcome::Unknown => {
+                self.clean = 0;
+                self.tries += 1;
+            }
+        }
+        self.clean >= CLEAN_LOOKS || self.tries >= MAX_TRIES
+    }
 }
 
 static STATE: Mutex<Hold> = Mutex::new(Hold {
     before: None,
     until: None,
+    clean: 0,
+    tries: 0,
     running: false,
 });
 static SETTLED: Condvar = Condvar::new();
@@ -89,21 +133,23 @@ pub fn hold() {
     let Ok(mut state) = STATE.lock() else {
         return;
     };
+    state.clean = 0;
+    state.tries = 0;
     state.until = Some(Instant::now() + SETTLE);
     if state.before.is_some() {
         return;
     }
-    // An empty desktop counts too, so the rest of the burst reads nothing.
-    let Some(icons) = read_with_limit() else {
+    // None yet: an empty desktop, or one Explorer is still filling at sign-in.
+    let Some(icons) = read_with_limit().filter(|icons| !icons.is_empty()) else {
         return;
     };
-    state.before = Some(icons);
-    if !state.running {
-        state.running = thread::Builder::new()
-            .name("iconos del escritorio".into())
-            .spawn(put_back_when_settled)
-            .is_ok();
-    }
+    state.until = Some(Instant::now() + SETTLE);
+    state.running = thread::Builder::new()
+        .name("iconos del escritorio".into())
+        .spawn(put_back_when_settled)
+        .is_ok();
+    // Without the thread, nothing would ever use them or forget them.
+    state.before = state.running.then_some(icons);
 }
 
 /// Waits, briefly, for icons moved by the last work-area change to be put
@@ -150,20 +196,26 @@ fn put_back_when_settled() {
             };
             continue;
         }
-        let Some(before) = state.before.take() else {
+        let Some(before) = state.before.clone() else {
             break;
         };
         state.until = None;
+        // Not held while Explorer answers: a change must not wait for it.
         drop(state);
-        if !before.is_empty()
-            && let Some(desktop) = Desktop::open()
-        {
-            desktop.put_back(&before);
-        }
+        let outcome = Desktop::open().map_or(Outcome::Unknown, |desktop| desktop.put_back(&before));
         state = match STATE.lock() {
             Ok(state) => state,
             Err(_) => return,
         };
+        // The work area changed meanwhile: look again once it settles.
+        if state.until.is_some() {
+            continue;
+        }
+        if state.after(outcome) {
+            state.before = None;
+            break;
+        }
+        state.until = Some(Instant::now() + SETTLE);
     }
     state.running = false;
     drop(state);
@@ -227,23 +279,13 @@ impl Desktop {
         }
     }
 
-    fn icons(&self) -> Vec<Icon> {
-        let mut icons = Vec::new();
-        self.each_item(|id, at| {
-            icons.push(Icon {
-                id: id.to_vec(),
-                at,
-            });
-            false
-        });
-        icons
-    }
-
-    fn put_back(&self, before: &[Icon]) {
+    fn put_back(&self, before: &[Icon]) -> Outcome {
         // SAFETY: Synchronous COM query on this thread's apartment.
-        let flags = unsafe { self.view.GetCurrentFolderFlags() }.unwrap_or(0);
+        let Ok(flags) = (unsafe { self.view.GetCurrentFolderFlags() }) else {
+            return Outcome::Unknown;
+        };
         if flags & FWF_AUTOARRANGE.0 as u32 != 0 {
-            return;
+            return Outcome::Arranged;
         }
         let mut spacing = POINT::default();
         // SAFETY: `spacing` is a valid output for the synchronous call.
@@ -251,7 +293,7 @@ impl Desktop {
             || spacing.x <= 0
             || spacing.y <= 0
         {
-            return;
+            return Outcome::Unknown;
         }
         let displays: Vec<Display> = crate::system::monitors()
             .into_iter()
@@ -266,45 +308,51 @@ impl Desktop {
             })
             .collect();
         let now = self.icons();
-        let moves = plan(before, &now, &displays, spacing);
+        let snaps = flags & FWF_SNAPTOGRID.0 as u32 != 0;
+        let moves = plan(before, &now, &displays, spacing, snaps);
         if moves.is_empty() {
-            return;
+            return Outcome::InPlace;
         }
-        for (index, to) in &moves {
-            let id = &now[*index].id;
-            let target = self.screen_to_list(*to);
-            self.each_item(|item, _| {
-                if item != id.as_slice() {
-                    return false;
-                }
-                let pidl = item.as_ptr().cast::<ITEMIDLIST>();
-                // SAFETY: `pidl` points at the item's ID list, alive for this
-                // callback; `target` lives through the synchronous call.
-                let _ = unsafe {
-                    self.view.SelectAndPositionItems(
-                        1,
-                        &pidl,
-                        Some(&target),
-                        SVSI_POSITIONITEM.0 as u32,
-                    )
-                };
-                true
-            });
+        // All in one call: one at a time, Explorer took 3.4 s for 120 icons,
+        // longer than quitting waits.
+        let items: Vec<*const ITEMIDLIST> = moves
+            .iter()
+            .map(|(index, _)| now[*index].id.as_ptr().cast())
+            .collect();
+        let targets: Vec<POINT> = moves
+            .iter()
+            .map(|(_, to)| self.screen_to_list(*to))
+            .collect();
+        // SAFETY: Both arrays have `items.len()` elements, and the ID lists
+        // they point at live in `now` through the synchronous call.
+        let placed = unsafe {
+            self.view.SelectAndPositionItems(
+                items.len() as u32,
+                items.as_ptr(),
+                Some(targets.as_ptr()),
+                SVSI_POSITIONITEM.0 as u32,
+            )
+        };
+        if let Err(error) = placed {
+            crate::log::line(&format!(
+                "no se pudieron devolver los iconos del escritorio: {error}"
+            ));
+            return Outcome::Unknown;
         }
         crate::log::line(&format!(
             "iconos del escritorio devueltos a su pantalla: {}",
             moves.len()
         ));
+        Outcome::Moved
     }
 
-    /// Calls `visit` with each item's ID list and screen position until it
-    /// returns true.
-    fn each_item(&self, mut visit: impl FnMut(&[u8], POINT) -> bool) {
+    fn icons(&self) -> Vec<Icon> {
+        let mut icons = Vec::new();
         // SAFETY: Synchronous COM calls; each ID list the enumerator hands
         // out is read while alive and freed once.
         unsafe {
             let Ok(items) = self.view.Items::<IEnumIDList>(SVGIO_ALLVIEW) else {
-                return;
+                return icons;
             };
             loop {
                 let mut pidl = [std::ptr::null_mut::<ITEMIDLIST>()];
@@ -313,17 +361,17 @@ impl Desktop {
                 }
                 let pidl = pidl[0];
                 let size = ILGetSize(Some(pidl)) as usize;
-                let id = std::slice::from_raw_parts(pidl.cast::<u8>(), size);
-                let done = match self.view.GetItemPosition(pidl) {
-                    Ok(at) => visit(id, self.list_to_screen(at)),
-                    Err(_) => false,
-                };
-                CoTaskMemFree(Some(pidl.cast()));
-                if done {
-                    break;
+                let id = std::slice::from_raw_parts(pidl.cast::<u8>(), size).to_vec();
+                if let Ok(at) = self.view.GetItemPosition(pidl) {
+                    icons.push(Icon {
+                        id,
+                        at: self.list_to_screen(at),
+                    });
                 }
+                CoTaskMemFree(Some(pidl.cast()));
             }
         }
+        icons
     }
 
     fn list_to_screen(&self, point: POINT) -> POINT {
@@ -370,13 +418,21 @@ struct Display {
 
 /// The icons to move back, as indexes into `now` with their new screen
 /// position: those that were on one display in `before` and are on another
-/// now, each to the free grid cell nearest its old spot on its own display.
-/// An icon whose display has no free cell left stays where Explorer put it.
-fn plan(before: &[Icon], now: &[Icon], displays: &[Display], cell: POINT) -> Vec<(usize, POINT)> {
+/// now. Each goes to its old spot, pushed inside the work area, if icons do
+/// not snap to the grid and the spot is free; else to the free grid cell
+/// nearest to it. An icon whose display has no free cell left stays where
+/// Explorer put it. `spacing` is the main display's.
+fn plan(
+    before: &[Icon],
+    now: &[Icon],
+    displays: &[Display],
+    spacing: POINT,
+    snaps: bool,
+) -> Vec<(usize, POINT)> {
     let display_of = |at: POINT| {
         let middle = POINT {
-            x: at.x + cell.x / 2,
-            y: at.y + cell.y / 2,
+            x: at.x + spacing.x / 2,
+            y: at.y + spacing.y / 2,
         };
         displays
             .iter()
@@ -394,27 +450,68 @@ fn plan(before: &[Icon], now: &[Icon], displays: &[Display], cell: POINT) -> Vec
         if home == here {
             continue;
         }
-        // Explorer's grid on that display now: the cells of an icon still on
-        // it. Without one, the old spot keeps its own grid.
-        let grid = now
-            .iter()
-            .map(|other| other.at)
-            .find(|&at| display_of(at) == Some(home))
-            .unwrap_or(old.at);
-        let free = |spot: POINT| {
+        let on_home = |icons: &[Icon]| -> Vec<POINT> {
+            icons
+                .iter()
+                .map(|other| other.at)
+                .filter(|&at| display_of(at) == Some(home))
+                .collect()
+        };
+        // Explorer's grid on that display now: the cells of the icons still
+        // on it. Without any, the old spots keep their own grid.
+        let kept = on_home(now);
+        let origin = kept.first().copied().unwrap_or(old.at);
+        let cell = if snaps {
+            let sample = if kept.len() > 1 {
+                kept
+            } else {
+                on_home(before)
+            };
+            pitch(&sample, spacing)
+        } else {
+            spacing
+        };
+        let work = displays[home].work;
+        let free = |spot: &POINT| {
             taken.iter().all(|other| {
                 (other.x - spot.x).abs() >= cell.x / 2 || (other.y - spot.y).abs() >= cell.y / 2
             })
         };
-        if let Some(spot) = cells(grid, displays[home].work, cell)
-            .filter(|&spot| free(spot))
-            .min_by_key(|spot| distance(*spot, old.at))
-        {
+        let same = (!snaps)
+            .then(|| POINT {
+                x: old.at.x.min(work.right - cell.x).max(work.left),
+                y: old.at.y.min(work.bottom - cell.y).max(work.top),
+            })
+            .filter(free);
+        if let Some(spot) = same.or_else(|| {
+            cells(origin, work, cell)
+                .filter(free)
+                .min_by_key(|spot| distance(*spot, old.at))
+        }) {
             taken[index] = spot;
             moves.push((index, spot));
         }
     }
     moves
+}
+
+/// The grid's cell size on one display, from the icons on it: each display
+/// has its own, by its scale and height, and the Shell only tells the main
+/// one's (`spacing`, the answer when the icons do not show it).
+fn pitch(icons: &[POINT], spacing: POINT) -> POINT {
+    let step = |mut values: Vec<i32>, usual: i32| {
+        values.sort_unstable();
+        values
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .filter(|gap| (usual / 2..usual * 2).contains(gap))
+            .min()
+            .unwrap_or(usual)
+    };
+    POINT {
+        x: step(icons.iter().map(|at| at.x).collect(), spacing.x),
+        y: step(icons.iter().map(|at| at.y).collect(), spacing.y),
+    }
 }
 
 /// Every cell of the grid through `grid` that fits whole inside `work`.

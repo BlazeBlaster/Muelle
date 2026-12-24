@@ -107,7 +107,9 @@ fn main() -> Result<()> {
         }
         ["--restore"] => {
             app::request_quit();
-            if !taskbar::give_back() {
+            let restored = taskbar::give_back();
+            muelle_shell::desktop_icons::finish();
+            if !restored {
                 bail!(
                     "no se confirmó la restauración de la barra de Windows; se conserva el respaldo"
                 );

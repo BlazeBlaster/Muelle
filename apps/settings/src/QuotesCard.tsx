@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Config, QuoteChange } from "./config";
 import { Card, Row, Segmented, SubRow, Toggle } from "./controls";
 import type { Texts } from "./i18n";
+import { DockCardIcon } from "./visuals";
 
 /** The dock keeps as many phrases, and as much of each (`MAX_QUOTES`). */
 const MAX_QUOTES = 6;
@@ -48,7 +49,7 @@ export function DockQuoteRows({ t, config, update }: QuotesProps) {
   const on = config.dockQuote ?? false;
   return (
     <>
-      <Row label={t.dockQuote} hint={t.dockQuoteHint}>
+      <Row icon={<DockCardIcon widget="quote" config={config} sampleQuote={quotesFrom(t.quotesSample)[0]} />} label={t.dockQuote} hint={t.dockQuoteHint}>
         <Toggle
           label={t.dockQuote}
           checked={on}

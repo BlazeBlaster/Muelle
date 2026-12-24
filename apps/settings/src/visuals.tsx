@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import type { Appearance, Config, DockDensity, DockPosition, DockWidget, GenieSpeed, IslandStyle, PlayerStyle, UsageGauge, WeatherStyle, WindowPreviews } from "./config";
 export { MascotPreview } from "./MascotPreview";
 import claudeLogo from "./assets/usage/claude.svg";
@@ -31,6 +31,11 @@ const PATHS = {
   updates: <><path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5m-4 8a8 8 0 0 0 14 3l3-3m-5 0h5v5" /></>,
   reset: <><path d="M3 10a9 9 0 1 1 1 8M3 4v6h6" /></>,
   clipboard: <><rect x="8" y="3" width="8" height="4" rx="1" /><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" /></>,
+  tint: <path d="M12 3c3.5 4.200 6 7.300 6 10.6a6 6 0 0 1-12 0C6 10.300 8.5 7.200 12 3z" />,
+  click: <><path d="m9 9 11 4-5 2-2 5z" /><path d="M4 9H2m5.5-4.5L6 3M9 4V2" /></>,
+  spaces: <><rect x="3" y="5" width="8" height="6" rx="1.5" /><rect x="13" y="5" width="8" height="6" rx="1.5" /><rect x="3" y="13" width="8" height="6" rx="1.5" /><rect x="13" y="13" width="8" height="6" rx="1.5" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.5v.1" /></>,
+  import: <path d="M12 3v11m-4-4 4 4 4-4M4 15v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3" />,
   star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z" />,
   external: <><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5" /></>,
 } satisfies Record<string, ReactNode>;
@@ -491,24 +496,36 @@ const MINI_STATUS = <span className="mini-status">
       </span>
     </span>;
 
+/** One of the Dock's cards, small, as the current settings leave it. */
+function MiniCard({ widget, config, sampleQuote }: { widget: DockWidget; config: Config; sampleQuote?: string }) {
+  switch (widget) {
+    case "clock": return <MiniClock locale={config.language === "auto" ? navigator.language : config.language} />;
+    case "weather": return <MiniWeather style={config.weatherStyle ?? "sky"} compact={!!config.weatherCompact}
+      degrees={config.weatherTemperatureUnit === "fahrenheit" ? "64°" : "18°"} />;
+    case "media": return MINI_MEDIA;
+    case "usage": return MINI_USAGE;
+    case "monitor": return MINI_MONITOR;
+    case "shelf": return MINI_SHELF;
+    case "status": return MINI_STATUS;
+    case "quote": return <span className="mini-quote" dir="auto"><span>{config.quotes?.[0] ?? sampleQuote}</span></span>;
+  }
+}
+
+/** The card a switch turns on, beside its name: the same drawing as in
+ * `DockCardsPreview`, on a piece of the Dock. */
+export function DockCardIcon(card: { widget: DockWidget; config: Config; sampleQuote?: string }) {
+  return <span className="dock-card-icon" aria-hidden="true"><MiniCard {...card} /></span>;
+}
+
 /** The Dock with every card that is on, in its order, as they will look
  * together: smaller the more there are, so all of them fit. */
-export function DockCardsPreview({ config, locale, wallpaper }: {
-  config: Config; locale: string; wallpaper: string | null;
-}) {
+export function DockCardsPreview({ config, wallpaper }: { config: Config; wallpaper: string | null }) {
   const on: Record<DockWidget, boolean | undefined> = {
     clock: config.dockClock, weather: config.weather, media: config.dockMusic, usage: config.dockUsage,
     monitor: config.dockSystemMonitor, shelf: config.dockShelf,
     quote: config.dockQuote && !!config.quotes?.length, status: config.dockStatus,
   };
   const compact = !!config.weatherCompact;
-  const faces: Record<DockWidget, ReactNode> = {
-    clock: <MiniClock locale={locale} />,
-    weather: <MiniWeather style={config.weatherStyle ?? "sky"} compact={compact}
-      degrees={config.weatherTemperatureUnit === "fahrenheit" ? "64°" : "18°"} />,
-    media: MINI_MEDIA, usage: MINI_USAGE, monitor: MINI_MONITOR, shelf: MINI_SHELF, status: MINI_STATUS,
-    quote: <span className="mini-quote" dir="auto"><span>{config.quotes?.[0]}</span></span>,
-  };
   const cards = dockWidgets(config.dockWidgetOrder).filter((w) => on[w]);
   const width = cards.reduce((sum, w) => sum + 6 + (w === "weather" && compact ? 64 : MINI_CARD_WIDTH[w]), 12);
   // Fewer apps beside many cards: the cards are what this shows.
@@ -517,7 +534,7 @@ export function DockCardsPreview({ config, locale, wallpaper }: {
     {wallpaper ? <img className="preview-wallpaper" src={wallpaper} alt="" /> : null}
     <span className="clock-dock" style={{ "--fit": Math.min(1, 520 / (width + apps * 39)).toFixed(3) } as CSSProperties}>
       {Array.from({ length: apps }, (_, i) => <i key={i} />)}
-      {cards.length ? <span className="clock-cards">{cards.map((w) => <Fragment key={w}>{faces[w]}</Fragment>)}</span> : null}
+      {cards.length ? <span className="clock-cards">{cards.map((w) => <MiniCard key={w} widget={w} config={config} />)}</span> : null}
     </span>
   </span>;
 }

@@ -2076,8 +2076,16 @@ test("the phrases start with samples, keep one per line and are shared by the ba
 });
 
 test("the Dock's phrase shows in the cards preview only when there is one", () => {
-  const html = (config) => renderToStaticMarkup(fixture("dock", config).body());
+  const html = (config) => renderToStaticMarkup(fixture("dock", config).body()).split('class="cards-hint"')[0];
   assert.ok(!html({ dockQuote: true, quotes: [] }).includes("mini-quote"));
   assert.ok(!html({ menuBarQuote: true, quotes: ["Mine"] }).includes("mini-quote"));
   assert.match(html({ dockQuote: true, quotes: ["Mine"] }), /mini-quote[^>]*><span>Mine</);
+});
+
+test("every Dock card is drawn beside its switch, even while all are off", () => {
+  const html = renderToStaticMarkup(fixture("dock", { weather: false, quotes: [] }).body());
+  const rows = html.split('class="dock-card-icon"').slice(1);
+  assert.deepEqual(rows.map((row) => row.match(/class="mini-([a-z]+)"/)[1]),
+    ["clock", "weather", "media", "usage", "monitor", "shelf", "quote", "status"]);
+  assert.ok(html.includes(texts.en.quotesSample.split("\n")[0]), "a sample phrase stands in until there is one");
 });
