@@ -10,6 +10,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- No more thin line at the top of the screen while a maximized window flies
+  into or out of the Dock with the genie effect (#319).
 - A media player for the Dock, for those who hide the menu bar: a card like
   the weather's with the cover, title, progress, play and next. A click on
   the cover or title opens the same player as the menu bar, with volume and
@@ -45,6 +47,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Ya no aparece una línea fina arriba de la pantalla mientras una ventana
+  maximizada entra o sale del Dock con el efecto genio (#319).
 - Un reproductor multimedia para el Dock, para quien oculta la barra
   superior: una tarjeta como la del clima con la carátula, el título, el
   progreso, reproducir y siguiente. Un clic en la carátula o el título abre
