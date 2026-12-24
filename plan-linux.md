@@ -43,7 +43,7 @@ When two parts disagree, the decision log (section 19) wins, then the phase resu
 | Can I use it as my dock? | Not yet. It shows your pinned apps and magnifies them, but a click does not start them. No package and no release date. | Section 20 |
 | X11? | No. Wayland only for the beta. | D-01 |
 | Which desktops? | KDE Plasma 6 first. Then Hyprland, Sway, niri, COSMIC and similar. | D-02 |
-| GNOME? | Through a Shell extension, developed by the community beside the main dock. It does not hold up the beta. | D-02, D-19 |
+| GNOME? | After the beta, through a Shell extension. A community extension may come earlier if someone contributes and maintains it; nothing is confirmed yet. | D-02, D-19 |
 | What is it made with? | Rust, without a GUI toolkit, drawn on the CPU. The GNOME extension is JavaScript, because GNOME Shell takes nothing else. | D-03, D-04, D-19 |
 | Is my Plasma panel changed? | Not yet. From Phase 4 it gives way while Muelle runs, and returns when Muelle quits or crashes. Your panel settings are never written. | D-11 |
 | Settings? | From Phase 5, the same app as on Windows, showing only what works on your desktop. | D-07 |
@@ -74,7 +74,7 @@ It rewrites the platform layer: windows, rendering, app tracking, launching, sys
 | Display server | **Wayland only** for the beta. GNOME 50 removed its X11 session in March 2026 and Plasma 6.8 removes it too, so new development targets Wayland. X11 is an optional late phase. |
 | First desktop (Tier 1) | **KDE Plasma 6 (Wayland).** It has the most complete protocols for a third-party dock: layer-shell, its own window management with minimize geometry, live previews, and the standard blur. It is also the default desktop of the fastest-growing distributions (Fedora KDE, CachyOS, Kubuntu, Bazzite and SteamOS desktop mode). |
 | Tier 2 | wlroots-family and similar compositors: Hyprland, Sway, niri, labwc, Wayfire, river. Also COSMIC. They share `wlr-layer-shell` and the foreign-toplevel protocols. |
-| GNOME (Tier 3) | Through a GNOME Shell extension, because Mutter offers no layer-shell and no window-management protocol to third-party docks. A community extension is developed beside the main dock (D-19); official support comes after the beta. |
+| GNOME (Tier 3) | Through a GNOME Shell extension, because Mutter offers no layer-shell and no window-management protocol to third-party docks. Official support comes after the beta; a community extension is welcome before that (D-19). |
 | Dock rendering | A native Wayland client (`smithay-client-toolkit`). CPU rasterization (`tiny-skia`) into shared-memory buffers, with the compositor doing blur and composition. Phase 0 chose this over a subsurface scene graph (D-04). No GPU context in the always-on process, the same lesson as the Windows WARP decision (37 MB saved). |
 | Event loop | One UI thread on `calloop`. Wayland, timers, D-Bus and inotify are all file descriptors, so the dock sleeps at 0 % CPU. |
 | System services | D-Bus (`zbus`): MPRIS, UPower, NetworkManager, logind, StatusNotifierItem, portals and BlueZ. |
@@ -145,7 +145,7 @@ It rewrites the platform layer: windows, rendering, app tracking, launching, sys
 |---|---|---|---|
 | **1** | KDE Plasma 6.6+ on Wayland (6.8+ is Wayland-only) | Beta (Phases 0–5) | Tested before every release on at least 2 distributions. Bugs block a release. |
 | **2** | Hyprland, Sway, niri, labwc, Wayfire, river, COSMIC | Backend in Phase 3 (optional for the beta); polished in Phase 10 | Tested on Hyprland and Sway in CI (headless) and manually before releases. Missing protocols degrade features; they never cause crashes. |
-| **3** | GNOME 50+ | Community extension now (D-19); official support in Phase 10 | Best effort. Each GNOME release (every 6 months) may need an extension update. |
+| **3** | GNOME 50+ | Official support in Phase 10; a community extension earlier if someone contributes it (D-19) | Best effort. Each GNOME release (every 6 months) may need an extension update. |
 | Not planned | X11 sessions (Xfce, Cinnamon, MATE, LTS distributions) | Phase 10, optional, only with demonstrated demand | — |
 
 ### 4.2 Why KDE Plasma first (recommended, Open to change)
@@ -164,10 +164,10 @@ GNOME is the largest Linux desktop (Ubuntu, Fedora Workstation, Debian), so it m
 | Option | Description | Cost / risk |
 |---|---|---|
 | **A. Companion extension "adopts" the Muelle window (recommended to evaluate first)** | Muelle runs as a normal Wayland toplevel. A small GNOME Shell extension (GJS):<br>- identifies the window by app id;<br>- positions it, keeps it above other windows and on all workspaces, and reserves screen space (struts);<br>- applies blur;<br>- exposes window list, activation and minimize geometry over D-Bus;<br>- optionally hides Ubuntu Dock or Dash to Dock while active. | A small extension, and the dock code is shared. It needs an extension update for each GNOME release and review on extensions.gnome.org. A precedent exists: other third-party docks already ship a companion extension. |
-| B. Re-implement the dock inside GNOME Shell (GJS/St) | A full extension like Dash to Dock. | The dock is duplicated in another language, so every feature is written twice. It is also the only option that runs today: accepted as a community extension, not as the main dock (D-19). |
+| B. Re-implement the dock inside GNOME Shell (GJS/St) | A full extension like Dash to Dock. | The dock is duplicated in another language, so every feature is written twice. It is also the only option that runs today: welcome as a community extension, not as the main dock (D-19). |
 | C. Run the dock under XWayland as an X11 "dock" window | `_NET_WM_WINDOW_TYPE_DOCK` plus struts. | **Verify** how Mutter treats X11 dock windows in a Wayland session. Likely fragile. Last resort. |
 
-**What applies (D-19):** a community extension of type B may live in `apps/dock-gnome` on `linux-port`. Option A is still the first candidate for official support, and Phase 10 compares the two with measurements. Whatever the extension learns about previews, struts and window lists serves A as well.
+**What applies (D-19):** a community extension of type B may live in `apps/dock-gnome` on `linux-port`. Option A is still the first candidate for official support, and Phase 10 compares the two with measurements if both exist. Whatever the extension learns about previews, struts and window lists serves A as well.
 
 Rules for `apps/dock-gnome`:
 - **Apart from the rest.** Only its folder and its install script. No changes to the Rust crates, the Windows code or `spikes`; its problems never hold up the beta or a Windows release.
@@ -545,7 +545,7 @@ windock/
 │  ├─ dock-linux/                    # NEW: muelle-linux binary
 │  │  └─ src/ main.rs app.rs app/{lifecycle,events,input,visibility,menus,drag,…}.rs scene.rs
 │  │          draw/{glass,icons,labels,indicators}.rs menu.rs popups/ menubar/ (Phase 6) strings.rs
-│  ├─ dock-gnome/                    # COMMUNITY: GNOME Shell extension (D-19), GJS, outside the Cargo workspace
+│  ├─ dock-gnome/                    # COMMUNITY, only if contributed: GNOME Shell extension (D-19), GJS, outside the Cargo workspace
 │  └─ settings/src-tauri/src/platform/{mod.rs, windows.rs, linux.rs}   # NEW split
 ├─ packaging/
 │  ├─ winget/                        # existing
@@ -631,7 +631,7 @@ Tier column: **K** = KDE, **W** = wlroots family, **C** = COSMIC, **G** = GNOME 
 
 ✓ planned · ~ degraded · ? to verify · \* COSMIC blur support to verify.
 
-The G column is the official support of Phase 10. What the community extension does today is in its own README (D-19).
+The G column is the official support of Phase 10. A community extension, if there is one, says in its own README what it does (D-19).
 
 ### 9.1 New in Muelle since this plan was written (0.1.41 to 2026-12-23)
 
@@ -734,7 +734,7 @@ Relative sizes are rough, for one developer: **S** ≈ up to 1 week, **M** ≈ 1
 | 3 Live apps | Next |
 | 4 and 5, then the beta | Planned |
 | 6 to 11 | Planned, after the beta |
-| GNOME extension | Community work beside the phases (D-19) |
+| GNOME extension | Not started here; open to a community contribution (D-19) |
 
 ### Stage A — Beta (Phases 0–5)
 
@@ -886,7 +886,7 @@ These phases are independent enough to be reordered by user demand. Each one kee
 #### Phase 10 — Desktop coverage (L)
 
 - Tier 2 polish: Hyprland (IPC geometry for intelligent hide), Sway, niri, labwc, COSMIC. Each gets a short support-matrix entry.
-- GNOME: a spike of the companion extension (option A in 4.3), measured against the community extension (D-19); then one of them becomes the official one, with extensions.gnome.org review, and a per-release update checklist.
+- GNOME: a spike of the companion extension (option A in 4.3), measured against the community extension if there is one (D-19); then the official one, with extensions.gnome.org review, and a per-release update checklist.
 - Optional: an X11 backend (EWMH through `x11rb`: `_NET_CLIENT_LIST`, `_NET_WM_WINDOW_TYPE_DOCK`, struts, `_NET_WM_ICON_GEOMETRY`), **only if users ask for it**.
 
 #### Phase 11 — Hardening and 1.0 (M)
@@ -1045,7 +1045,7 @@ These are the project's existing conventions (`CONTRIBUTING.md`, `plan.md` §3.1
 | R1 | KWin refuses `org_kde_plasma_window_management` for Muelle (AppImage, future policy) | Low for packages, certain for a plain AppImage | High | Spike 0c: granted to an installed program with its desktop file. Native packages with a stable path. Fallback: a KWin script (JS loaded through `org.kde.kwin.Scripting`) that exposes the window list over D-Bus. |
 | R2 | CPU raster misses the frame budget at 4K/144 Hz | Medium | Medium | Spike 0b; design B (subsurfaces); damage-limited redraw; cached mip levels. |
 | R3 | The non-persistent takeover of the Plasma panel (D-11) fails on some Plasma or KWin version | Low–Medium | High | Found and tested in spike 0f, not yet in a real session. If the scripts are refused, the dock leaves the panel alone and coexists; it never falls back to a persistent change. |
-| R4 | GNOME extension maintenance burden | High | Medium | Tier 3; a community extension with an owner, apart from the Rust code (D-19). If nobody maintains it, it is marked as such and nothing else depends on it. |
+| R4 | GNOME extension maintenance burden | High | Medium | Tier 3; a community extension only with an owner, apart from the Rust code (D-19). If nobody maintains it, it is marked as such and nothing else depends on it. |
 | R5 | Protocol churn (staging protocols change) | Medium | Low–Medium | Capability detection; feature flags per protocol version; protocol crates pinned and updated deliberately. |
 | R6 | App-id matching errors (wrong icon, duplicate entries) | High | Medium | Fixture-driven matcher tests; a diagnostics view of unmatched windows; a user override (pin by window class). |
 | R7 | Linux work slows down or breaks Windows releases | Low–Medium | High | cfg gating, binary naming (7.3), Windows CI as a gate, shared-crate reviews. |
@@ -1125,7 +1125,7 @@ Initial entries. Only D-10 is still **proposed**. D-12 to D-19 came up during th
 | D-16 | Where `muelle-xdg` goes beyond the specifications | 7.7 | Accepted |
 | D-17 | The log also goes to stderr under the journal or in a terminal | 11 | Accepted |
 | D-18 | Icons are drawn by a process of their own, without a cache on disk | 5.5 | Accepted |
-| D-19 | A community GNOME extension beside the main dock | 4.3 | Accepted |
+| D-19 | A community GNOME extension is welcome beside the main dock | 4.3 | Accepted; no contribution confirmed yet |
 
 ### D-12 — Phase 0 cfg gating: how §7.3 was applied (2026-12-17, Linux port)
 Context: `cargo check --workspace` stopped on Linux in `windows-future` (16 errors). The `windows` crate itself pulls it in, so `--keep-going` could not reach any Windows-only package until the `windows*` dependencies were gated.
@@ -1235,9 +1235,9 @@ Decision: accepted as proposed. Spike (c) supports D-08: KWin gives its window l
 Consequences: Phases 4 and 5 build on them. A better way found there replaces them with a new entry.
 Status: accepted
 
-### D-19 — A community GNOME extension beside the main dock (2026-12-23, maintainers)
+### D-19 — A community GNOME extension is welcome beside the main dock (2026-12-23, maintainers)
 Context: in [#232](https://github.com/crafter-station/Muelle/issues/232#issuecomment-8010195884) @StephenLovino offered a working GNOME Shell extension, a dock of type B (section 4.3), tried on Zorin OS 18 (GNOME 46, Wayland). This plan had rejected B unless A fails, but A does not exist yet, and GNOME users have nothing until Phase 10.
-Decision: accept it as a community extension in `apps/dock-gnome` on `linux-port`, under the rules of section 4.3 and with its author as its maintainer. KDE stays first, and the extension is not part of the beta. Phase 10 compares it with a spike of option A (work per GNOME release, cost at rest and while magnifying, features) and chooses the official one.
+Decision: if its author sends it, it can go into `apps/dock-gnome` on `linux-port` as a community extension, under the rules of section 4.3 and with its author as its maintainer. Nobody has committed to it yet, so no phase depends on it. KDE stays first, and the extension is not part of the beta. If it is there by Phase 10, it is compared with a spike of option A (work per GNOME release, cost at rest and while magnifying, features) to choose the official one; if not, Phase 10 goes on with A.
 Alternatives: only a reference in a fork (its users and fixes would be lost to the project); a separate repository (possible later, if its releases need their own pace); making it the main GNOME dock now (every feature written twice, before A was tried).
 Consequences: the version of 2026-12-23 needs work before it is merged: it checks its settings file and the open windows once per second, all in one file of 4,100 lines, and its branch also has an older Rust dock of its own, which stays out.
 Status: accepted
