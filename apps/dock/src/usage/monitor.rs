@@ -266,6 +266,9 @@ impl Monitor {
             force,
         );
         if !plan.run_worker {
+            if active != self.last_active.get() {
+                self.record_active(active);
+            }
             self.running.store(false, Ordering::Release);
             return;
         }

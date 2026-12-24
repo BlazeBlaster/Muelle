@@ -3,7 +3,7 @@ use super::{
     claude::parse_claude,
     clients::{ActiveClients, console_image},
     codex::{parse_codex, parse_local_codex},
-    gemini::{agy_executable, parse_antigravity, parse_gemini},
+    gemini::{agy_executable, parse_antigravity, parse_antigravity_legacy, parse_gemini},
     monitor::{ANTIGRAVITY_REFRESH_INTERVAL, RefreshPlan, merge, plan_refresh},
     opencode::{opencode_auth_path, opencode_key, opencode_token, parse_opencode},
     zai::{parse_zai, zai_key, zai_token},
@@ -426,6 +426,85 @@ fn antigravity_refreshes_at_lower_cadence_without_blocking_other_providers() {
         RefreshPlan {
             run_worker: true,
             query_antigravity: true,
+        }
+    );
+}
+
+#[test]
+fn antigravity_ide_uses_model_quota_without_inventing_cadence() {
+    let windows = parse_antigravity_legacy(&json!({"userStatus": {
+        "cascadeModelConfigData": {"clientModelConfigs": [
+            {"label": "Gemini 3 Pro (High)", "quotaInfo": {"remainingFraction": 0.4, "resetTime": "2026-11-16T02:00:00Z"}},
+            {"label": "Gemini 3 Flash", "quotaInfo": {"remainingFraction": 0.9}},
+            {"label": "Claude Sonnet", "quotaInfo": {"remainingFraction": 0.1}},
+            {"label": "Gemini 3 Flash Lite", "quotaInfo": {"remainingFraction": 0.05}}
+        ]}
+    }}));
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].title(), "Pro");
+    assert_eq!(windows[0].used_percent, 60);
+    assert_eq!(windows[1].title(), "Flash");
+    assert_eq!(windows[1].used_percent, 10);
+}
+
+#[test]
+fn closing_another_provider_while_antigravity_is_fresh_updates_active_state() {
+    let monitor = Monitor::new(0, 0);
+
+    let mut both = ActiveClients::default();
+    both.providers.0[Provider::Gemini as usize] = true;
+    both.providers.0[Provider::Codex as usize] = true;
+    both.antigravity = true;
+
+    let mut agy_only = ActiveClients::default();
+    agy_only.providers.0[Provider::Gemini as usize] = true;
+    agy_only.antigravity = true;
+
+    let now = std::time::Instant::now();
+    monitor.last_started.set(Some(now));
+    monitor.last_antigravity_started.set(Some(now));
+    monitor.last_active.set(both);
+    {
+        let mut stored = monitor
+            .current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        stored.providers[Provider::Gemini as usize] = ready(vec![Window {
+            label: None,
+            minutes: 300,
+            used_percent: 12,
+            resets_at: None,
+        }]);
+    }
+    *monitor
+        .clients
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = (agy_only, Some(now));
+
+    // Closing Codex while Antigravity is still within its 15-minute window
+    // must not spawn a worker, yet still record the client transition without
+    // clearing Antigravity's measured reading.
+    monitor.refresh(false);
+    assert!(!monitor.is_refreshing());
+    assert!(monitor.last_active.get() == agy_only);
+    assert_eq!(
+        monitor.snapshot().get(Provider::Gemini).compact_text(),
+        "12%"
+    );
+
+    // Reopening Codex before the 5-minute interval is now recognized as a
+    // client change and refreshes Codex without re-querying Antigravity early.
+    assert_eq!(
+        plan_refresh(
+            both,
+            monitor.last_active.get(),
+            Some(std::time::Duration::from_secs(60)),
+            Some(std::time::Duration::from_secs(60)),
+            false,
+        ),
+        RefreshPlan {
+            run_worker: true,
+            query_antigravity: false,
         }
     );
 }

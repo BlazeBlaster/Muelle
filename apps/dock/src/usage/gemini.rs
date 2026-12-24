@@ -6,11 +6,13 @@ use serde_json::Value;
 use std::{
     env,
     ffi::OsStr,
+    fs,
     io::Read,
     os::windows::{io::AsRawHandle, process::CommandExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
+    time::Duration,
 };
 use windows::Win32::{
     Foundation::{HANDLE, WAIT_TIMEOUT},
@@ -150,7 +152,17 @@ pub(super) fn agy_executable(
 pub(super) fn fetch_antigravity() -> Option<ProviderUsage> {
     let path_var = env::var_os("PATH");
     let local_app_data = env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    let executable = agy_executable(path_var.as_deref(), local_app_data.as_deref())?;
+    if let Some(executable) = agy_executable(path_var.as_deref(), local_app_data.as_deref()) {
+        // When the official CLI is installed, rely on it exclusively rather
+        // than probing local daemon endpoints.
+        return fetch_antigravity_cli(&executable);
+    }
+    // Desktop-only installations without the standalone `agy` CLI fall back to
+    // the local desktop service.
+    fetch_antigravity_daemon()
+}
+
+fn fetch_antigravity_cli(executable: &Path) -> Option<ProviderUsage> {
     let mut child = Command::new(executable)
         .args(["usage", "--json"])
         .creation_flags(CREATE_NO_WINDOW)
@@ -184,6 +196,83 @@ pub(super) fn fetch_antigravity() -> Option<ProviderUsage> {
     let value: Value = serde_json::from_slice(&stdout).ok()?;
     let windows = parse_antigravity(&value);
     (!windows.is_empty()).then(|| ready(windows))
+}
+
+fn fetch_antigravity_daemon() -> Option<ProviderUsage> {
+    let daemon = home()?.join(".gemini/antigravity/daemon");
+    let mut files = fs::read_dir(daemon)
+        .ok()?
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("hub_") && name.ends_with(".json"))
+        })
+        .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+        .collect::<Vec<_>>();
+    files.sort_unstable_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    let client = Client::builder()
+        .timeout(Duration::from_millis(700))
+        .danger_accept_invalid_certs(true)
+        .build()
+        .ok()?;
+    for (_, path) in files.into_iter().take(8) {
+        let Ok(contents) = fs::read(path) else {
+            continue;
+        };
+        let Ok(info) = serde_json::from_slice::<Value>(&contents) else {
+            continue;
+        };
+        let Some(token) = info.get("csrfToken").and_then(Value::as_str) else {
+            continue;
+        };
+        if token.is_empty() || token.len() > 512 {
+            continue;
+        }
+        for (scheme, port) in [
+            ("https", info.get("httpsPort").and_then(Value::as_u64)),
+            ("http", info.get("httpPort").and_then(Value::as_u64)),
+        ] {
+            let Some(port) = port.filter(|port| (1..=65535).contains(port)) else {
+                continue;
+            };
+            for method in [
+                "RetrieveUserQuotaSummary",
+                "GetUserStatus",
+                "GetCommandModelConfigs",
+            ] {
+                let endpoint = format!(
+                    "{scheme}://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{method}"
+                );
+                let Ok(response) = client
+                    .post(endpoint)
+                    .header("X-Codeium-Csrf-Token", token)
+                    .header("Connect-Protocol-Version", "1")
+                    .header("Content-Type", "application/json")
+                    .body(r#"{"metadata":{"ideName":"antigravity","extensionName":"antigravity","locale":"en","ideVersion":"unknown"}}"#)
+                    .send()
+                else {
+                    continue;
+                };
+                let Ok(body) = response.error_for_status().and_then(|value| value.text()) else {
+                    continue;
+                };
+                let Ok(value) = serde_json::from_str::<Value>(&body) else {
+                    continue;
+                };
+                let windows = if method == "RetrieveUserQuotaSummary" {
+                    parse_antigravity(&value)
+                } else {
+                    parse_antigravity_legacy(&value)
+                };
+                if !windows.is_empty() {
+                    return Some(ready(windows));
+                }
+            }
+        }
+    }
+    None
 }
 
 pub(super) fn parse_antigravity(value: &Value) -> Vec<Window> {
@@ -254,6 +343,53 @@ pub(super) fn parse_antigravity(value: &Value) -> Vec<Window> {
     }
     windows.sort_unstable_by_key(|window| window.minutes);
     windows
+}
+
+pub(super) fn parse_antigravity_legacy(value: &Value) -> Vec<Window> {
+    let configs = value
+        .pointer("/userStatus/cascadeModelConfigData/clientModelConfigs")
+        .or_else(|| value.get("clientModelConfigs"))
+        .and_then(Value::as_array);
+    let Some(configs) = configs else {
+        return Vec::new();
+    };
+    ["Pro", "Flash"]
+        .into_iter()
+        .filter_map(|family| {
+            let (_, model) = configs
+                .iter()
+                .filter(|model| {
+                    let label = model
+                        .get("label")
+                        .or_else(|| model.get("displayName"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    label.contains("gemini")
+                        && label.contains(&family.to_ascii_lowercase())
+                        && !label.contains("lite")
+                        && !label.contains("image")
+                })
+                .filter_map(|model| {
+                    let fraction = model.pointer("/quotaInfo/remainingFraction")?.as_f64()?;
+                    (fraction.is_finite() && (0.0..=1.0).contains(&fraction))
+                        .then_some((fraction, model))
+                })
+                .min_by(|left, right| left.0.total_cmp(&right.0))?;
+            let fraction = model.pointer("/quotaInfo/remainingFraction")?.as_f64()?;
+            let resets_at = model
+                .pointer("/quotaInfo/resetTime")
+                .and_then(Value::as_str)
+                .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+                .map(|time| time.with_timezone(&Utc));
+            Some(Window {
+                label: Some(family.to_owned()),
+                minutes: 0,
+                used_percent: ((1.0 - fraction) * 100.0).round() as u8,
+                resets_at,
+            })
+        })
+        .collect()
 }
 
 pub(super) fn parse_gemini(value: &Value) -> Vec<Window> {
