@@ -171,12 +171,12 @@ struct Host {
     /// The window while Muelle has it away from home, 0 for none: a
     /// lock-free check for every cloak event.
     away: AtomicIsize,
-    /// Where Windows had the window before Muelle moved it.
-    home: Mutex<Option<(isize, (i32, i32))>>,
-    /// The window and the position Muelle last asked for. The move is
-    /// asynchronous: until the window's thread makes it, its own rect is out
-    /// of date, as when Start is opened again during its closing animation.
-    asked: Mutex<Option<(isize, (i32, i32))>>,
+    /// The window, and its rect before Muelle moved it.
+    home: Mutex<Option<(isize, RECT)>>,
+    /// The move Muelle last asked for. It is asynchronous: until the window's
+    /// thread makes it, its own rect is out of date, as when Start is opened
+    /// again during its closing animation.
+    asked: Mutex<Option<Asked>>,
     matches: fn(HWND) -> bool,
 }
 
@@ -190,6 +190,14 @@ impl Host {
             matches,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct Asked {
+    id: isize,
+    at: (i32, i32),
+    /// Where the window was when the move was asked for.
+    from: (i32, i32),
 }
 
 static START: Host = Host::new(super::flyouts::is_start_host);
@@ -241,40 +249,81 @@ pub(super) fn start_is_shown() -> bool {
         && !crate::tracker::is_cloaked(host)
 }
 
-/// The top left corner of `id`, `host`'s window, at home: where Windows had it
-/// before Muelle moved it; or where it was found, if that is on the primary
-/// display, as Windows keeps it there; or else, after a dock that ended
-/// without putting it back, the primary display's work area, which Windows
-/// gives it.
+/// The top left corner of `id`, `host`'s window now `rect` large, at home:
+/// where Windows had it before Muelle moved it; or where it was found, if that
+/// is on the primary display, as Windows keeps it there; or else, after a dock
+/// that ended without putting it back, the primary display's work area, which
+/// Windows gives it.
 fn home_of(host: &Host, id: isize, rect: RECT) -> Option<(i32, i32)> {
     let recorded = host
         .home
         .lock()
         .ok()
         .and_then(|home| home.filter(|(known, _)| *known == id).map(|(_, at)| at));
-    if recorded.is_some() {
-        return recorded;
-    }
     let primary = crate::system::primary_monitor()?;
-    let centre = windows::Win32::Foundation::POINT {
-        x: rect.left + (rect.right - rect.left) / 2,
-        y: rect.top + (rect.bottom - rect.top) / 2,
-    };
-    let on_primary = (primary.screen.left..primary.screen.right).contains(&centre.x)
-        && (primary.screen.top..primary.screen.bottom).contains(&centre.y);
-    Some(if on_primary {
+    if let Some(home) = recorded {
+        let size = (rect.right - rect.left, rect.bottom - rect.top);
+        return Some(resized_home(home, size, primary.screen));
+    }
+    Some(if centre_is_in(rect, primary.screen) {
         (rect.left, rect.top)
     } else {
         (primary.work_left, primary.work_top)
     })
 }
 
-/// The position Muelle last asked for `id`, `host`'s window, if any.
-fn asked_for(host: &Host, id: isize) -> Option<(i32, i32)> {
-    host.asked
-        .lock()
-        .ok()
-        .and_then(|asked| asked.filter(|(known, _)| *known == id).map(|(_, at)| at))
+fn centre_is_in(rect: RECT, area: RECT) -> bool {
+    let x = rect.left + (rect.right - rect.left) / 2;
+    let y = rect.top + (rect.bottom - rect.top) / 2;
+    (area.left..area.right).contains(&x) && (area.top..area.bottom).contains(&y)
+}
+
+/// The top left corner of a host recorded at `home` that is now `size`: the
+/// same foot, and still centred if it was. Search's host is sized only when
+/// first shown, and keeping the old corner put it far from the middle.
+fn resized_home(home: RECT, size: (i32, i32), primary: RECT) -> (i32, i32) {
+    let (width, height) = (home.right - home.left, home.bottom - home.top);
+    if (width, height) == size {
+        return (home.left, home.top);
+    }
+    let centred = |width: i32| primary.left + (primary.right - primary.left - width) / 2;
+    let x = if (home.left - centred(width)).abs() <= 1 {
+        centred(size.0)
+    } else {
+        home.left
+    };
+    (x, home.bottom - size.1)
+}
+
+/// Whether Windows itself placed the window, now `rect`, on the primary
+/// display since Muelle's move: it is neither where that move takes it nor
+/// where it started. Where it is now is then its home.
+fn windows_placed(asked: Asked, rect: RECT, primary: RECT) -> bool {
+    let now = (rect.left, rect.top);
+    now != asked.at && now != asked.from && centre_is_in(rect, primary)
+}
+
+/// Where `id`, `host`'s window now `rect`, is, or will be once a move already
+/// asked for is made. Forgets that move and the home recorded before it if
+/// Windows has placed the window since: putting it "back" would undo that.
+fn current_of(host: &Host, id: isize, rect: RECT) -> (i32, i32) {
+    let now = (rect.left, rect.top);
+    let Ok(mut asked) = host.asked.lock() else {
+        return now;
+    };
+    let Some(last) = asked.filter(|last| last.id == id) else {
+        return now;
+    };
+    let placed = crate::system::primary_monitor()
+        .is_some_and(|primary| windows_placed(last, rect, primary.screen));
+    if !placed {
+        return last.at;
+    }
+    *asked = None;
+    if let Ok(mut home) = host.home.lock() {
+        *home = None;
+    }
+    now
 }
 
 /// Moves the hidden hosts of Start and Search to the clicked display. An
@@ -300,20 +349,16 @@ fn move_host(host: &Host, window: HWND, anchor: StartAnchor) -> windows::core::R
     // SAFETY: Reads the rect of a window that may be gone, into a local.
     unsafe { GetWindowRect(window, &mut rect)? };
     let id = window.0 as isize;
-    // Where the host is, or will be once a move already asked for is made.
-    let current = asked_for(host, id).unwrap_or((rect.left, rect.top));
+    let current = current_of(host, id, rect);
     let size = (rect.right - rect.left, rect.bottom - rect.top);
+    let at_current = RECT {
+        left: current.0,
+        top: current.1,
+        right: current.0 + size.0,
+        bottom: current.1 + size.1,
+    };
     let (Some(home), Some(primary), Some(to)) = (
-        home_of(
-            host,
-            id,
-            RECT {
-                left: current.0,
-                top: current.1,
-                right: current.0 + size.0,
-                bottom: current.1 + size.1,
-            },
-        ),
+        home_of(host, id, at_current),
         crate::system::primary_monitor(),
         crate::system::monitor_at(POINT {
             x: anchor.x,
@@ -328,17 +373,34 @@ fn move_host(host: &Host, window: HWND, anchor: StartAnchor) -> windows::core::R
         return Ok(());
     }
     if let Ok(mut recorded) = host.home.lock() {
-        *recorded = Some((id, home));
+        *recorded = Some((
+            id,
+            RECT {
+                left: home.0,
+                top: home.1,
+                right: home.0 + size.0,
+                bottom: home.1 + size.1,
+            },
+        ));
     }
     host.away
         .store(if at == home { 0 } else { id }, Ordering::Release);
-    set_position(host, window, at)
+    set_position(host, window, (rect.left, rect.top), at)
 }
 
 /// Move only: never activate, resize or restack the shell's window.
-fn set_position(host: &Host, window: HWND, at: (i32, i32)) -> windows::core::Result<()> {
+fn set_position(
+    host: &Host,
+    window: HWND,
+    from: (i32, i32),
+    at: (i32, i32),
+) -> windows::core::Result<()> {
     if let Ok(mut asked) = host.asked.lock() {
-        *asked = Some((window.0 as isize, at));
+        *asked = Some(Asked {
+            id: window.0 as isize,
+            at,
+            from,
+        });
     }
     // SAFETY: Moves another process's window without waiting for it.
     unsafe {
@@ -410,7 +472,7 @@ fn restore(host: &Host) {
         return;
     }
     let id = window.0 as isize;
-    let current = asked_for(host, id).unwrap_or((rect.left, rect.top));
+    let current = current_of(host, id, rect);
     let size = (rect.right - rect.left, rect.bottom - rect.top);
     let Some(home) = home_of(
         host,
@@ -430,7 +492,7 @@ fn restore(host: &Host) {
     if current == home {
         return;
     }
-    if let Err(error) = set_position(host, window, home) {
+    if let Err(error) = set_position(host, window, (rect.left, rect.top), home) {
         crate::log::line(&format!("inicio: no se pudo devolver: {error}"));
     }
 }
@@ -1016,6 +1078,53 @@ mod tests {
         // the foot is on the display.
         assert_eq!(x + size.0 / 2, 4800);
         assert!((small.top..small.bottom).contains(&(y + size.1 - 1)));
+    }
+
+    #[test]
+    fn a_host_windows_has_placed_since_the_move_is_not_put_back() {
+        let rect = |left, top, width, height| RECT {
+            left,
+            top,
+            right: left + width,
+            bottom: top + height,
+        };
+        let primary = rect(0, 0, 3840, 2160);
+        // Search's host before its first use, lifted over the dock.
+        let asked = Asked {
+            id: 1,
+            at: (0, -125),
+            from: (0, 0),
+        };
+        // Still on its way, or arrived.
+        assert!(!windows_placed(asked, rect(0, 0, 3840, 2160), primary));
+        assert!(!windows_placed(asked, rect(0, -125, 3840, 2160), primary));
+        // Windows sized and centred it on showing it.
+        assert!(windows_placed(asked, rect(1169, 518, 1502, 1558), primary));
+    }
+
+    #[test]
+    fn a_resized_host_goes_home_centred_on_the_same_foot() {
+        let primary = RECT {
+            left: 0,
+            top: 0,
+            right: 3840,
+            bottom: 2160,
+        };
+        let narrow = RECT {
+            left: 1631,
+            top: 518,
+            right: 2209,
+            bottom: 2076,
+        };
+        assert_eq!(resized_home(narrow, (578, 1558), primary), (1631, 518));
+        assert_eq!(resized_home(narrow, (1502, 1558), primary), (1169, 518));
+        // Aligned to the left, the left edge stays.
+        let left = RECT {
+            left: 57,
+            right: 1057,
+            ..narrow
+        };
+        assert_eq!(resized_home(left, (1502, 1000), primary), (57, 1076));
     }
 
     #[test]

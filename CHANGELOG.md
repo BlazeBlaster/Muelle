@@ -10,6 +10,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### English
 
+- Typing in Start no longer makes Search appear off to one side or in the top
+  left corner after Start was opened from the Dock.
 - The Dock's media card has a button to go back to the previous track, beside
   play and next. When the Dock runs out of room and shortens the card, only
   play and next stay; the player still has all three.
@@ -71,6 +73,8 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 ### Español
 
+- Al escribir en Inicio, la búsqueda ya no aparece desplazada a un lado ni en
+  la esquina superior izquierda después de abrir Inicio desde el Dock.
 - Ya no aparece una línea fina arriba de la pantalla mientras una ventana
   maximizada entra o sale del Dock con el efecto genio (#319).
 - Un reproductor multimedia para el Dock, para quien oculta la barra
