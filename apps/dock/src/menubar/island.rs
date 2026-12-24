@@ -506,6 +506,7 @@ pub(crate) fn usage_moment(
             if previous.state != State::Ready
                 || current.state != State::Ready
                 || previous.local_account != current.local_account
+                || previous.antigravity != current.antigravity
             {
                 return None;
             }

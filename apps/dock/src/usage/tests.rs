@@ -368,50 +368,41 @@ fn antigravity_refreshes_at_lower_cadence_without_blocking_other_providers() {
     both.providers.0[Provider::Codex as usize] = true;
 
     let five_min = std::time::Duration::from_secs(5 * 60);
+    let antigravity = RefreshPlan {
+        providers: agy_only.providers,
+        antigravity: true,
+    };
+    let mut codex = RefreshPlan::default();
+    codex.providers.0[Provider::Codex as usize] = true;
 
     // First detection of Antigravity runs immediately.
     assert_eq!(
         plan_refresh(agy_only, ActiveClients::default(), None, None, false),
-        RefreshPlan {
-            run_worker: true,
-            query_antigravity: true,
-        }
+        antigravity
     );
 
     // At 5 minutes, Antigravity alone stays idle until its lower cadence elapses.
     assert_eq!(
         plan_refresh(agy_only, agy_only, Some(five_min), Some(five_min), false),
-        RefreshPlan {
-            run_worker: false,
-            query_antigravity: false,
-        }
+        RefreshPlan::default()
     );
 
     // Manual refresh always queries Antigravity immediately.
     assert_eq!(
         plan_refresh(agy_only, agy_only, Some(five_min), Some(five_min), true),
-        RefreshPlan {
-            run_worker: true,
-            query_antigravity: true,
-        }
+        antigravity
     );
 
     // When Codex is also running, the 5-minute refresh skips Antigravity.
     assert_eq!(
         plan_refresh(both, both, Some(five_min), Some(five_min), false),
-        RefreshPlan {
-            run_worker: true,
-            query_antigravity: false,
-        }
+        codex
     );
 
     // Opening Codex while Antigravity is already fresh does not re-query Antigravity.
     assert_eq!(
         plan_refresh(both, agy_only, Some(five_min), Some(five_min), false),
-        RefreshPlan {
-            run_worker: true,
-            query_antigravity: false,
-        }
+        codex
     );
 
     // Once the Antigravity interval elapses, both refresh together.
@@ -424,8 +415,8 @@ fn antigravity_refreshes_at_lower_cadence_without_blocking_other_providers() {
             false,
         ),
         RefreshPlan {
-            run_worker: true,
-            query_antigravity: true,
+            providers: both.providers,
+            antigravity: true,
         }
     );
 }
@@ -475,6 +466,7 @@ fn closing_another_provider_while_antigravity_is_fresh_updates_active_state() {
             used_percent: 12,
             resets_at: None,
         }]);
+        stored.providers[Provider::Gemini as usize].antigravity = true;
     }
     *monitor
         .clients
@@ -492,6 +484,9 @@ fn closing_another_provider_while_antigravity_is_fresh_updates_active_state() {
         "12%"
     );
 
+    let mut codex = RefreshPlan::default();
+    codex.providers.0[Provider::Codex as usize] = true;
+
     // Reopening Codex before the 5-minute interval is now recognized as a
     // client change and refreshes Codex without re-querying Antigravity early.
     assert_eq!(
@@ -502,10 +497,7 @@ fn closing_another_provider_while_antigravity_is_fresh_updates_active_state() {
             Some(std::time::Duration::from_secs(60)),
             false,
         ),
-        RefreshPlan {
-            run_worker: true,
-            query_antigravity: false,
-        }
+        codex
     );
 }
 

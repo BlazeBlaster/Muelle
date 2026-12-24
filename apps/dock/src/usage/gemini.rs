@@ -7,25 +7,16 @@ use std::{
     env,
     ffi::OsStr,
     fs,
-    io::Read,
-    os::windows::{io::AsRawHandle, process::CommandExt},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
-    thread,
+    process::Command,
     time::Duration,
-};
-use windows::Win32::{
-    Foundation::{HANDLE, WAIT_TIMEOUT},
-    System::Threading::WaitForSingleObject,
 };
 
 use super::{Provider, ProviderUsage, Window, auth, home, ready, sign_in, unavailable};
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Upper bound for one `agy usage --json` invocation so a stalled CLI never
 /// blocks the usage worker (a cold CLI start can take ~10-15 s).
-const ANTIGRAVITY_CLI_TIMEOUT_MS: u32 = 25_000;
-const MAX_CLI_OUTPUT_BYTES: u64 = 1024 * 1024;
+const ANTIGRAVITY_CLI_TIMEOUT: Duration = Duration::from_secs(25);
 
 pub(super) fn fetch_gemini(client: &Client, antigravity: bool) -> ProviderUsage {
     // Antigravity and Gemini CLI have distinct accounts and quotas. Query
@@ -34,7 +25,9 @@ pub(super) fn fetch_gemini(client: &Client, antigravity: bool) -> ProviderUsage 
     if antigravity {
         // A failed IDE query must not fall through to another client's account
         // or claim that signing into Gemini CLI would repair Antigravity.
-        return fetch_antigravity().unwrap_or_else(unavailable);
+        let mut usage = fetch_antigravity().unwrap_or_else(unavailable);
+        usage.antigravity = true;
+        return usage;
     }
     let config = env::var_os("GEMINI_CLI_HOME").map(PathBuf::from);
     let home = home();
@@ -163,36 +156,11 @@ pub(super) fn fetch_antigravity() -> Option<ProviderUsage> {
 }
 
 fn fetch_antigravity_cli(executable: &Path) -> Option<ProviderUsage> {
-    let mut child = Command::new(executable)
-        .args(["usage", "--json"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let reader = child.stdout.take().map(|stdout| {
-        thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = stdout.take(MAX_CLI_OUTPUT_BYTES).read_to_end(&mut bytes);
-            bytes
-        })
-    });
-    // SAFETY: `child` owns this process handle throughout the bounded wait.
-    let timed_out = unsafe {
-        WaitForSingleObject(HANDLE(child.as_raw_handle()), ANTIGRAVITY_CLI_TIMEOUT_MS)
-            == WAIT_TIMEOUT
-    };
-    if timed_out {
-        let _ = child.kill();
-    }
-    let status = child.wait();
-    let stdout = reader
-        .and_then(|reader| reader.join().ok())
-        .unwrap_or_default();
-    if timed_out || !status.is_ok_and(|status| status.success()) {
-        return None;
-    }
+    let stdout = super::process::output(
+        Command::new(executable).args(["usage", "--json"]),
+        ANTIGRAVITY_CLI_TIMEOUT,
+    )
+    .ok()?;
     let value: Value = serde_json::from_slice(&stdout).ok()?;
     let windows = parse_antigravity(&value);
     (!windows.is_empty()).then(|| ready(windows))
