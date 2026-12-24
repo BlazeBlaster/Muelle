@@ -403,7 +403,7 @@ export function WeatherStylePreview({ style, wallpaper }: { style: WeatherStyle;
 
 /** Width of each mini card, for `DockCardsPreview` to fit them all. */
 const MINI_CARD_WIDTH: Record<DockWidget, number> = {
-  clock: 66, weather: 136, media: 128, usage: 128, monitor: 146, shelf: 78, quote: 112, status: 92,
+  clock: 66, weather: 136, media: 140, usage: 128, monitor: 146, shelf: 78, quote: 112, status: 92,
 };
 
 function MiniClock({ locale }: { locale: string }) {
@@ -427,6 +427,7 @@ const MINI_MEDIA = <span className="mini-media">
         <span className="mini-media-bar"><i /></span>
       </span>
       <span className="mini-media-controls">
+        <span className="mini-media-next" data-previous="" />
         <span className="mini-media-play" />
         <span className="mini-media-next" />
       </span>

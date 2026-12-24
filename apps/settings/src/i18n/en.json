@@ -247,7 +247,7 @@
   "dockClock": "Clock",
   "dockClockHint": "The time and date. Click it for the calendar.",
   "dockMusic": "Media",
-  "dockMusicHint": "What is playing, with play and next. Click it to open the player.",
+  "dockMusicHint": "What is playing, with previous, play and next. Click it to open the player.",
   "dockShelf": "File shelf",
   "dockShelfHint": "Drop files here to keep a copy, then click it and drag them into any app. Up to 512 MB per file and 2 GB in all; it empties when Muelle quits.",
   "dockQuote": "Phrase",

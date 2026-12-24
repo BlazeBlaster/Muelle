@@ -57,9 +57,9 @@ pub fn card_length(widget: DockWidget, icon: f32, edge: DockEdge, sizes: Sizes) 
         (DockWidget::Clock, true) => 1.5,
         (DockWidget::Clock, false) => 2.2,
         (DockWidget::Media, true) => 1.6,
-        // The cover and its two buttons.
+        // The cover, play and next.
         (DockWidget::Media, false) if short => 2.4,
-        (DockWidget::Media, false) => 4.6,
+        (DockWidget::Media, false) => 5.2,
         // The same whatever the number of AIs: only what is inside changes.
         (DockWidget::Usage, true) => 1.8,
         (DockWidget::Usage, false) if short => 2.6,

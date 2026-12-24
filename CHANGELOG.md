@@ -12,6 +12,21 @@ copia la sección de la versión que se publica a la release de GitHub.
 
 - Typing in Start no longer makes Search appear off to one side or in the top
   left corner after Start was opened from the Dock.
+- The Dock's media card has a button to go back to the previous track, beside
+  play and next. When the Dock runs out of room and shortens the card, only
+  play and next stay; the player still has all three.
+
+### Español
+
+- La tarjeta multimedia del Dock tiene un botón para volver a la pista
+  anterior, junto a reproducir y siguiente. Si al Dock le falta espacio y
+  acorta la tarjeta, quedan solo reproducir y siguiente; el reproductor sigue
+  teniendo los tres.
+
+## [0.1.50]
+
+### English
+
 - No more thin line at the top of the screen while a maximized window flies
   into or out of the Dock with the genie effect (#319).
 - A media player for the Dock, for those who hide the menu bar: a card like

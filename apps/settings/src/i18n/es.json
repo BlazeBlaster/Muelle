@@ -247,7 +247,7 @@
   "dockClock": "Reloj",
   "dockClockHint": "La hora y la fecha. Haz clic para ver el calendario.",
   "dockMusic": "Multimedia",
-  "dockMusicHint": "Lo que está sonando, con reproducir y siguiente. Haz clic para abrir el reproductor.",
+  "dockMusicHint": "Lo que está sonando, con anterior, reproducir y siguiente. Haz clic para abrir el reproductor.",
   "dockShelf": "Estantería de archivos",
   "dockShelfHint": "Suelta archivos aquí para guardar una copia; luego haz clic y arrástralos a cualquier app. Hasta 512 MB por archivo y 2 GB en total; se vacía al salir de Muelle.",
   "dockQuote": "Frase",

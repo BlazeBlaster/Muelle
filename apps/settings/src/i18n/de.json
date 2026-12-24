@@ -247,7 +247,7 @@
   "dockClock": "Uhr",
   "dockClockHint": "Uhrzeit und Datum. Klicken öffnet den Kalender.",
   "dockMusic": "Medien",
-  "dockMusicHint": "Was gerade läuft, mit Wiedergabe und Weiter. Klicken öffnet den Player.",
+  "dockMusicHint": "Was gerade läuft, mit Zurück, Wiedergabe und Weiter. Klicken öffnet den Player.",
   "dockShelf": "Dateiablage",
   "dockShelfHint": "Lege Dateien hier ab, um eine Kopie zu behalten; klicke dann darauf und ziehe sie in jede App. Bis zu 512 MB pro Datei und 2 GB insgesamt; beim Beenden von Muelle wird sie geleert.",
   "dockQuote": "Spruch",

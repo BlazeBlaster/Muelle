@@ -247,7 +247,7 @@
   "dockClock": "时钟",
   "dockClockHint": "显示时间和日期。点击可查看日历。",
   "dockMusic": "媒体",
-  "dockMusicHint": "显示正在播放的内容，并提供播放和下一首按钮。点击可打开播放器。",
+  "dockMusicHint": "显示正在播放的内容，并提供上一首、播放和下一首按钮。点击可打开播放器。",
   "dockShelf": "文件架",
   "dockShelfHint": "将文件拖放到这里以保存副本，之后点击卡片并将其拖入任何应用。每个文件最多 512 MB，总计最多 2 GB；退出 Muelle 时清空。",
   "dockQuote": "短句",
